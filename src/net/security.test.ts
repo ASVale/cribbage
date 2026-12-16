@@ -265,12 +265,13 @@ describe('bot cover', () => {
     host.substituteBot(1)
     await until(() => view(host).cuts[1] !== null)
     const rev = view(host).rev
+    const cut = view(host).cuts[1]
     b.ids.forEach(id => net.silence(id, false))
     // The guest's act from before the bot moved arrives late.
     net.inject(`game:${code}`, guestPeer, hostPeer, { t: 'act', action: { type: 'cutForDeal', index: 30 }, rev: old })
     await tick(200)
     expect(view(host).rev).toBeLessThanOrEqual(rev + 1)
-    expect(view(host).cuts[1]).not.toBe(30 % 52)
+    expect(view(host).cuts[1]).toBe(cut)
   })
 })
 
