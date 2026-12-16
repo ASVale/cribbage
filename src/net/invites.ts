@@ -34,12 +34,17 @@ export function setInGame(on: boolean) {
   inboxes.forEach(i => i.sync())
 }
 
+/**
+ * Listens for invitations. Only friends can invite: `friend` looks an id up in the friends list, and the invitation shows
+ * the stored name and picture, never what the sender claims.
+ */
 export function openInbox(
   profile: PlayerProfile,
   turn: Settings['turn'],
   onInvite: (i: Invite) => void,
-  connect: Connect = trysteroConnect,
+  opts: { friend: (id: string) => PlayerProfile | null; connect?: Connect },
 ): () => void {
+  const connect = opts.connect ?? trysteroConnect
   let transport: Transport | null = null
   let stopped = false
   const lastFrom = new Map<string, number>()
@@ -47,10 +52,13 @@ export function openInbox(
 
   const handle = (raw: unknown, peerId: string) => {
     if (!isObj(raw) || raw.t !== 'invite' || sizeOf(raw) > MAX_INVITE_BYTES) return
-    const from = cleanProfile(raw.from)
+    const claimed = cleanProfile(raw.from)
     const code = typeof raw.code === 'string' ? normalizeCode(raw.code) : null
     const { players, target } = raw
-    if (!from || !from.name || from.id === profile.id || !code) return
+    if (!claimed || claimed.id === profile.id || !code) return
+    const known = opts.friend(claimed.id)
+    if (!known) return
+    const from: PlayerProfile = { id: known.id, name: known.name, avatar: known.avatar }
     if ((players !== 2 && players !== 3) || (target !== 121 && target !== 61)) return
 
     const now = Date.now()

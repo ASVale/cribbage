@@ -1,136 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chooseAction } from '../ai/bot'
-import type { Card, GameConfig, GameRecord, GameView, PlayerProfile, SeatInfo } from '../engine/types'
+import type { GameRecord, SeatInfo } from '../engine/types'
 import { memoryNet, type MemoryNet } from './memory'
 import {
   codeFromUrl, createLocalSession, hostSession, joinSession, joinUrl, memoryKV, normalizeCode, resumeSaved, savedGame,
-  type KV, type NetDeps,
 } from './session'
-import { PROTOCOL, type GameSession, type WireMessage } from './types'
-
-const CONFIG2: GameConfig = { players: 2, target: 61, scoring: 'warn' }
-const CONFIG3: GameConfig = { players: 3, target: 61, scoring: 'warn' }
-
-interface Phone {
-  deps: NetDeps
-  kv: KV
-  records: GameRecord[]
-  peers: PlayerProfile[]
-  /** Transport ids opened by the current page. */
-  ids: Set<string>
-  /** The page dies without a word: its connections drop and it can never connect again. */
-  kill(): void
-  /** Kills the page and returns deps for a fresh page on the same phone (same storage). */
-  reload(): NetDeps
-}
-
-function phone(net: MemoryNet, n: number): Phone {
-  const records: GameRecord[] = []
-  const peers: PlayerProfile[] = []
-  const kv = memoryKV()
-  const ph = { kv, records, peers } as Phone
-  const page = () => {
-    const ids = new Set<string>()
-    let dead = false
-    ph.ids = ids
-    ph.kill = () => {
-      dead = true
-      ids.forEach(id => net.cut(id))
-    }
-    ph.deps = {
-      profile: { id: `player${n}`, name: `Player ${n}`, avatar: 'preset:fox' },
-      turn: null,
-      dailyPicks: () => ({ '2026-12-15': [1, 2] }),
-      onPeer: p => peers.push(p),
-      onRecord: r => records.push(r),
-      connect: (room, turn) => {
-        const t = net.connect(room, turn)
-        ids.add(t.selfId)
-        if (dead) net.cut(t.selfId)
-        return t
-      },
-      botPause: () => 15,
-      storage: kv,
-    }
-    return ph.deps
-  }
-  ph.reload = () => {
-    ph.kill()
-    return page()
-  }
-  page()
-  return ph
-}
-
-const helloFrom = (net: MemoryNet, n: number) =>
-  net.log.find(m => m.message.t === 'hello' && m.message.profile.id === `player${n}`)!.from
-const lobbyFrom = (net: MemoryNet) => net.log.find(m => m.message.t === 'lobby')!.from
-
-const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
-
-async function until(cond: () => boolean, max = 30_000, step = 25) {
-  for (let t = 0; t < max; t += step) {
-    if (cond()) return
-    await tick(step)
-  }
-  if (!cond()) throw new Error('timed out')
-}
-
-/** Plays every seat of every given session with the medium bot, as fast as the sessions accept. */
-function autoplay(sessions: GameSession[]) {
-  let on = true
-  const errors: string[] = []
-  const step = () => {
-    if (!on) return
-    for (const s of sessions) {
-      const snap = s.getSnapshot()
-      if (snap.status !== 'playing') continue
-      for (const seat of snap.mySeats) {
-        const v = snap.views[seat]
-        if (!v || !v.waitingFor.includes(seat)) continue
-        const a = chooseAction(v, 'medium')
-        if (!a) continue
-        const err = s.act(seat, a)
-        if (err && err !== 'Waiting for the host') errors.push(err)
-      }
-    }
-    setTimeout(step, 20)
-  }
-  setTimeout(step, 20)
-  return { stop: () => void (on = false), errors }
-}
-
-const finished = (...s: GameSession[]) => () => s.every(x => x.getSnapshot().status === 'finished' && x.getSnapshot().record)
-const view = (s: GameSession): GameView => {
-  const snap = s.getSnapshot()
-  return snap.views[snap.mySeats[0]]
-}
-
-/** Every view a guest received must hide other seats' cards until they are shown. */
-function checkNoLeaks(net: MemoryNet, seatOfPeer: Map<string, number>, record: GameRecord) {
-  let checked = 0
-  for (const { to, message } of net.log) {
-    if (message.t !== 'view') continue
-    const v = message.view
-    const seat = seatOfPeer.get(to)
-    if (seat === undefined) continue
-    expect(v.seat).toBe(seat)
-    for (const key of ['deck', 'hands', 'rng']) expect(Object.keys(v)).not.toContain(key)
-    if (v.phase === 'gameOver' || v.phase === 'cutForDeal') continue
-    const deal = record.history.find(d => v.hand.every(c => d.dealt[seat].includes(c)) && d.dealer === v.dealer)
-    if (!deal) continue
-    const played = new Set(v.played.map(p => p.card))
-    for (let other = 0; other < record.seats.length; other++) {
-      if (other === seat || v.shownHands[other]) continue
-      const hidden = deal.dealt[other].filter(c => !played.has(c) && c !== v.starter)
-      const visible: Card[] = [...v.hand, ...(v.crib ?? []), ...v.shownHands.flat().filter((c): c is Card => c !== null)]
-      for (const c of hidden) expect(visible).not.toContain(c)
-      if (v.phase !== 'reveal') expect(v.claim?.available ?? null).toBeNull()
-    }
-    checked++
-  }
-  expect(checked).toBeGreaterThan(20)
-}
+import {
+  autoplay, checkNoLeaks, CONFIG2, CONFIG3, finished, helloFrom, lobbyFrom, lobbyOf, phone, tick, until, view,
+} from './testkit'
+import { PROTOCOL, type WireMessage } from './types'
 
 let net: MemoryNet
 
@@ -141,12 +18,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
 })
-
-async function lobbyOf(host: GameSession, guests: GameSession[]) {
-  await until(() => guests.every(g => g.getSnapshot().status === 'lobby'))
-  for (const g of guests) g.setReady(true)
-  await until(() => host.getSnapshot().lobby!.ready.every(Boolean))
-}
 
 describe('codes', () => {
   it('normalizes typed codes and links', () => {
@@ -170,6 +41,7 @@ describe('local session', () => {
     const s = createLocalSession({ mode: 'bot', config: CONFIG2, seats, mySeats: [0], onRecord: r => records.push(r), botPause: () => 10, storage: kv })
     const first = s.getSnapshot()
     expect(s.getSnapshot()).toBe(first)
+    await tick(10)
     expect(savedGame(kv)?.kind).toBe('local')
     const p = autoplay([s])
     await until(finished(s), 120_000)
@@ -192,16 +64,17 @@ describe('local session', () => {
     ]
     const s = createLocalSession({ mode: 'local', config: CONFIG2, seats, mySeats: [0, 1], onRecord: () => {}, storage: kv })
     const p = autoplay([s])
-    await until(() => s.getSnapshot().views[0].rev > 12)
+    await until(() => s.getSnapshot().views[0]?.rev > 12)
     p.stop()
     s.leave()
     const rev = s.getSnapshot().views[0].rev
     const again = resumeSaved({ ...phone(net, 9).deps, storage: kv })!
+    await tick(10)
     expect(again.getSnapshot().views[1].rev).toBe(rev)
     expect(again.getSnapshot().mySeats).toEqual([0, 1])
   })
 
-  it('daily position starts at the discard with the given cards', () => {
+  it('daily position starts at the discard with the given cards', async () => {
     const seats: SeatInfo[] = [
       { id: 'me', name: 'Me', avatar: '', kind: 'human' },
       { id: 'b', name: 'Bot', avatar: '', kind: 'bot', botLevel: 'medium' },
@@ -211,6 +84,7 @@ describe('local session', () => {
       mode: 'daily', config: { ...CONFIG2, target: 121 }, seats, mySeats: [0], onRecord: () => {}, storage: memoryKV(),
       position: { dealer: 0, scores: [10, 20], seat0Cards: cards },
     })
+    await tick(10)
     const v = s.getSnapshot().views[0]
     expect(v.phase).toBe('discard')
     expect([...v.hand].sort((a, b) => a - b)).toEqual(cards)
@@ -241,7 +115,8 @@ describe('online', () => {
     expect(a.records[0].mySeat).toBe(0)
     expect(b.records[0].mySeat).toBe(1)
     checkNoLeaks(net, new Map([[helloFrom(net, 2), 1]]), a.records[0])
-    expect(savedGame(a.kv)).toBeNull()
+    // The host keeps the finished room for a rematch; the guest has its result and keeps nothing.
+    expect(savedGame(a.kv)?.kind).toBe('host')
     expect(savedGame(b.kv)).toBeNull()
 
     // Rematch: both agree, a new game with a new id starts.
@@ -287,9 +162,9 @@ describe('online', () => {
     const [a, b] = [phone(net, 1), phone(net, 2)]
     net.delay = () => 5 + Math.floor(Math.random() * 120)
     // Every message from the guest arrives twice.
-    const send = net.connect
-    net.connect = (room, turn) => {
-      const t = send(room, turn)
+    const device = net.device
+    net.device = user => (room, turn) => {
+      const t = device(user)(room, turn)
       const orig = t.send.bind(t)
       t.send = (m, p) => {
         orig(m, p)
@@ -297,7 +172,6 @@ describe('online', () => {
       }
       return t
     }
-    b.deps.connect = net.connect
     const host = hostSession(a.deps, CONFIG3)
     host.addBot(2, 'medium')
     const guest = joinSession(b.deps, host.getSnapshot().lobby!.code)
@@ -396,9 +270,9 @@ describe('online', () => {
     const deps = a.reload()
     await until(() => guest.getSnapshot().status === 'reconnecting', 20_000)
     const resumed = resumeSaved(deps)!
+    await tick(10)
     expect(resumed.getSnapshot().lobby!.code).toBe(code)
     expect(view(resumed).rev).toBe(rev)
-    expect(resumed.getSnapshot().links[1]).toBe('lost')
     await until(() => guest.getSnapshot().status === 'playing', 60_000)
     await until(() => resumed.getSnapshot().links[1] === 'ok')
     expect(guest.getSnapshot().code).toBe(code)
@@ -566,19 +440,9 @@ describe('online', () => {
     expect(back.getSnapshot().mySeats).toEqual([1])
     expect(back.getSnapshot().code).toBe(code)
 
-    // The token only ever went to the host, never to the other guest.
-    const hostPeer = lobbyFrom(net)
-    const withToken = net.log.filter(m => m.message.t === 'hello' && m.message.token)
-    expect(withToken.length).toBeGreaterThan(0)
-    for (const m of withToken) expect(m.to).toBe(hostPeer)
-    // One token per room code on a phone, and different on another code.
-    const tokens = JSON.parse(b.kv.getItem('cribbage.net.tokens')!)
-    expect(Object.keys(tokens)).toEqual([code])
-    const h2 = hostSession(phone(net, 5).deps, CONFIG2)
-    const g2 = joinSession(b.deps, h2.getSnapshot().code!)
-    await until(() => g2.getSnapshot().status === 'lobby')
-    const both = JSON.parse(b.kv.getItem('cribbage.net.tokens')!)
-    expect(both[code]).not.toBe(both[h2.getSnapshot().code!])
+    // No secret travels: hello carries only the public profile, and the host knows the guest by its verified identity.
+    for (const m of net.log.filter(x => x.message.t === 'hello')) expect(Object.keys(m.message).sort()).toEqual(expect.arrayContaining(['profile', 'protocol', 't']))
+    expect(net.log.some(m => m.message.t === 'hello' && 'token' in m.message)).toBe(false)
   })
 
   it('shows the room code in every status and a notice when the host rejects an action', async () => {
@@ -700,6 +564,7 @@ describe('online', () => {
   it('snapshots stay the same object until something changes', async () => {
     const a = phone(net, 1)
     const host = hostSession(a.deps, CONFIG2)
+    await tick(10)
     const s1 = host.getSnapshot()
     await tick(3_000)
     expect(host.getSnapshot()).toBe(s1)

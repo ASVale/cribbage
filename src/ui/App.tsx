@@ -3,7 +3,7 @@ import type { PlayerProfile } from '../engine/types'
 import { Avatar, Icon, Sheet, type IconName } from './kit'
 import { getActive, netDeps, onActiveChange, setActive } from './screens/active'
 import { Daily } from './screens/Daily'
-import { codeFromUrl, dateKey, friendFromUrl, joinSession, openInbox, useAppData } from './screens/deps'
+import { codeFromUrl, dateKey, friendFromUrl, getData, joinSession, openInbox, useAppData } from './screens/deps'
 import { FriendPage, Friends } from './screens/Friends'
 import { GameRoute } from './screens/GameRoute'
 import { Install, Rules } from './screens/Help'
@@ -75,7 +75,8 @@ export function App() {
   const turn = data.settings.turn
   useEffect(() => {
     if (!profile || session || inGame) return
-    return openInbox(profile, turn, i => setInvite(i))
+    const friend = (id: string) => getData().friends.find(f => f.id === id) ?? null
+    return openInbox(profile, turn, i => setInvite(i), { friend })
   }, [profile, turn, session, inGame])
 
   useEffect(() => { window.scrollTo(0, 0) }, [route, param])

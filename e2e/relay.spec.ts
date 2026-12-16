@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test'
 interface RelayState {
   joinedAt: number | null
   peer: string | null
+  users: string[]
   rtts: number[]
   big: number | null
   blocked: boolean
@@ -53,10 +54,28 @@ test('two browsers meet over the public relays and exchange messages', async ({ 
   await expect.poll(async () => (await state(b)).big, { timeout: 15_000 }).toBe(200_000)
 
   const [sa, sb] = await Promise.all([state(a), state(b)])
+
+  // Identities: each side sees one verified userId for the other, they differ, and a reload keeps the same one.
+  expect(sa.users).toHaveLength(1)
+  expect(sb.users).toHaveLength(1)
+  expect(sa.users[0]).not.toBe(sb.users[0])
+  const bUser = sa.users[0]
+  await a.evaluate(() => window.relayClose())
+  await a.reload()
+  await a.waitForFunction(() => typeof window.startRelay === 'function')
+  const again = Date.now()
+  await a.evaluate(r => window.startRelay(r), room)
+  await expect.poll(async () => (await state(a)).users.length, { timeout: 60_000, intervals: [250] }).toBeGreaterThan(0)
+  const rejoinMs = Date.now() - again
+  const sa2 = await state(a)
+  expect(sa2.users[0]).toBe(bUser)
+  await expect.poll(async () => (await state(b)).users, { timeout: 30_000 }).toEqual([sb.users[0]])
   const sockets = await a.evaluate(() => window.relaySockets())
   const failed = Object.entries(sockets).filter(([, s]) => s !== 'open').map(([u, s]) => `${u} ${s}`)
   const report = {
     meetMs,
+    rejoinAfterReloadMs: rejoinMs,
+    identityStableAcrossReload: (await state(b)).users.length === 1,
     joinedAfterMs: { a: sa.joinedAt, b: sb.joinedAt },
     rttMs: { a: sa.rtts, b: sb.rtts },
     blocked: sa.blocked || sb.blocked,

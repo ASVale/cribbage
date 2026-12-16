@@ -16,15 +16,17 @@
     // Opens a transport on `room`, answers pings, and records timings. Only random test data is sent.
     window.startRelay = room => {
       const t0 = performance.now()
-      const state = { joinedAt: null, peer: null, rtts: [], big: null, blocked: false, messages: 0 }
+      const state = { joinedAt: null, peer: null, users: [], rtts: [], big: null, blocked: false, messages: 0 }
       const t = trysteroConnect(room, null)
-      t.onPeerJoin(peer => {
+      t.onPeerJoin((peer, user) => {
         if (state.joinedAt === null) state.joinedAt = Math.round(performance.now() - t0)
         state.peer = peer
+        if (!state.users.includes(user)) state.users.push(user)
         say(`peer joined after ${state.joinedAt} ms`)
       })
-      t.onMessage((m, peer) => {
+      t.onMessage((m, peer, user) => {
         state.messages++
+        if (!state.users.includes(user)) state.users.push(user)
         if (m.t === 'ping') t.send({ t: 'pong', at: m.at }, peer)
         else if (m.t === 'pong') state.rtts.push(Math.round(performance.now() - m.at))
         else if (m.t === 'big') state.big = m.data.length

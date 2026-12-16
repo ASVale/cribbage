@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { memoryNet, type MemoryNet } from './memory'
-import { hostSession, joinSession, memoryKV, type NetDeps } from './session'
+import { hostSession, joinSession, memoryKV, memoryLock, type NetDeps } from './session'
 
 let net: MemoryNet
 const deps = (n: number, ids: string[]): NetDeps => ({
   profile: { id: `p${n}`, name: `P${n}`, avatar: '' }, turn: null, dailyPicks: () => ({}), onPeer: () => {}, onRecord: () => {},
   connect: (room, turn) => {
-    const t = net.connect(room, turn)
+    const t = net.device(`device${n}`)(room, turn)
     ids.push(t.selfId)
     return t
   },
   storage: memoryKV(),
+  lock: memoryLock(),
 })
 
 beforeEach(() => {

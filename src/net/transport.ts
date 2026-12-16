@@ -15,14 +15,17 @@ export const roomKeys = (room: string) => ({ id: `crib-${room}`, password: `crib
 
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('')
 
-/** Transport over Trystero's Nostr strategy. Default STUN servers are kept; a TURN server from settings is added after them. */
+/**
+ * Transport over Trystero's Nostr strategy. Default STUN servers are kept; a TURN server from settings is added after them.
+ * identity 'local' gives each device a persistent signed userId (key pair in IndexedDB) that peers verify on connecting.
+ */
 export const trysteroConnect: Connect = (room, turn) => {
   const keys = roomKeys(room)
   const turnConfig: TurnServerConfig[] | undefined = turn?.url
     ? [{ urls: turn.url, username: turn.username || undefined, credential: turn.credential || undefined }]
     : undefined
   const r = joinRoom(
-    { appId: APP_ID, password: keys.password, identity: 'none', maxReceiveBytes: MAX_RECEIVE_BYTES, ...(turnConfig ? { turnConfig } : {}) },
+    { appId: APP_ID, password: keys.password, identity: 'local', maxReceiveBytes: MAX_RECEIVE_BYTES, ...(turnConfig ? { turnConfig } : {}) },
     keys.id,
   )
   const channel = r.makeAction<JsonValue>('m')
@@ -41,12 +44,12 @@ export const trysteroConnect: Connect = (room, turn) => {
     },
     onMessage(handler) {
       channel.onMessage((data, ctx) => {
-        if (!closed) handler(data as unknown as WireMessage, ctx.peerId)
+        if (!closed) handler(data as unknown as WireMessage, ctx.peerId, ctx.userId)
       })
     },
     onPeerJoin(handler) {
       r.onPeerJoin(ctx => {
-        if (!closed) handler(ctx.peerId)
+        if (!closed) handler(ctx.peerId, ctx.userId)
       })
     },
     onPeerLeave(handler) {

@@ -6,7 +6,10 @@ import type { Transport, WireMessage } from './types'
  * Messages go through JSON (like the real wire) after `delay` ms.
  */
 export interface MemoryNet {
+  /** A transport with a fresh identity each time (like a browser without storage). */
   connect: Connect
+  /** Transports of one device: they all share `userId`, as tabs and reloads of one phone do. */
+  device(userId: string): Connect
   /** Delivery delay in ms, or a function per message. */
   delay: number | ((m: WireMessage, from: string, to: string) => number)
   /** Return true to lose a message. */
@@ -22,16 +25,19 @@ export interface MemoryNet {
   silence(id: string, on: boolean): void
   /** Open transports in a room. */
   peers(room: string): string[]
-  /** Send a raw value as if it came from `from` (for hostile-input tests). */
-  inject(room: string, from: string, to: string, message: unknown): void
+  /** Send a raw value as if it came from peer `from`; it carries that peer's identity unless `asUser` is given. */
+  inject(room: string, from: string, to: string, message: unknown, asUser?: string): void
+  /** The identity behind a transport id. */
+  userOf(id: string): string | undefined
 }
 
 interface Node {
   id: string
+  user: string
   room: string
   open: boolean
-  message: ((m: WireMessage, from: string) => void)[]
-  join: ((id: string) => void)[]
+  message: ((m: WireMessage, from: string, user: string) => void)[]
+  join: ((id: string, user: string) => void)[]
   leave: ((id: string) => void)[]
   blocked: (() => void)[]
 }
@@ -53,7 +59,7 @@ export function memoryNet(): MemoryNet {
       if (!linked(from, to) || silent.has(from.id) || silent.has(to.id)) return
       const copy = JSON.parse(text)
       net.log.push({ room: to.room, from: from.id, to: to.id, message: copy })
-      to.message.forEach(h => h(copy, from.id))
+      to.message.forEach(h => h(copy, from.id, from.user))
     }, ms)
   }
 
@@ -67,8 +73,8 @@ export function memoryNet(): MemoryNet {
     }
     later(() => {
       if (!linked(a, b)) return
-      a.join.forEach(h => h(b.id))
-      b.join.forEach(h => h(a.id))
+      a.join.forEach(h => h(b.id, b.user))
+      b.join.forEach(h => h(a.id, a.user))
     }, 5)
   }
 
@@ -79,38 +85,42 @@ export function memoryNet(): MemoryNet {
     })
   }
 
+  function open(room: string, user: string): Transport {
+    const node: Node = { id: `peer${next++}`, user, room, open: true, message: [], join: [], leave: [], blocked: [] }
+    for (const other of inRoom(room)) meet(node, other)
+    nodes.set(node.id, node)
+    const t: Transport = {
+      selfId: node.id,
+      send(message: WireMessage, peerId?: string) {
+        if (!node.open || cut.has(node.id)) return
+        for (const to of inRoom(room)) {
+          if (to === node || (peerId && to.id !== peerId) || cut.has(to.id)) continue
+          if (net.drop(message, node.id, to.id)) continue
+          deliver(node, to, message)
+        }
+      },
+      onMessage: h => void node.message.push(h),
+      onPeerJoin: h => void node.join.push(h),
+      onPeerLeave: h => void node.leave.push(h),
+      onBlocked: h => void node.blocked.push(h),
+      close() {
+        if (!node.open) return
+        const others = inRoom(room).filter(n => n !== node && !cut.has(n.id) && !cut.has(node.id))
+        node.open = false
+        for (const o of others) later(() => o.open && o.leave.forEach(h => h(node.id)))
+      },
+    }
+    return t
+  }
+
   const net: MemoryNet = {
     delay: 1,
     drop: () => false,
     blockedRooms: new Set(),
     log: [],
-    connect(room) {
-      const node: Node = { id: `peer${next++}`, room, open: true, message: [], join: [], leave: [], blocked: [] }
-      for (const other of inRoom(room)) meet(node, other)
-      nodes.set(node.id, node)
-      const t: Transport = {
-        selfId: node.id,
-        send(message: WireMessage, peerId?: string) {
-          if (!node.open || cut.has(node.id)) return
-          for (const to of inRoom(room)) {
-            if (to === node || (peerId && to.id !== peerId) || cut.has(to.id)) continue
-            if (net.drop(message, node.id, to.id)) continue
-            deliver(node, to, message)
-          }
-        },
-        onMessage: h => void node.message.push(h),
-        onPeerJoin: h => void node.join.push(h),
-        onPeerLeave: h => void node.leave.push(h),
-        onBlocked: h => void node.blocked.push(h),
-        close() {
-          if (!node.open) return
-          const others = inRoom(room).filter(n => n !== node && !cut.has(n.id) && !cut.has(node.id))
-          node.open = false
-          for (const o of others) later(() => o.open && o.leave.forEach(h => h(node.id)))
-        },
-      }
-      return t
-    },
+    connect: room => open(room, `user${next}`),
+    device: user => room => open(room, user),
+    userOf: id => nodes.get(id)?.user,
     cut(id) {
       const node = nodes.get(id)
       if (!node || cut.has(id)) return
@@ -127,11 +137,12 @@ export function memoryNet(): MemoryNet {
       else silent.delete(id)
     },
     peers: room => inRoom(room).map(n => n.id),
-    inject(room, from, to, message) {
+    inject(room, from, to, message, asUser) {
       const target = nodes.get(to)
       if (!target || target.room !== room || !target.open) return
       const text = JSON.stringify(message)
-      later(() => target.message.forEach(h => h(text === undefined ? undefined : JSON.parse(text), from)))
+      const user = asUser ?? nodes.get(from)?.user ?? 'nobody'
+      later(() => target.message.forEach(h => h(text === undefined ? undefined : JSON.parse(text), from, user)))
     },
   }
   return net

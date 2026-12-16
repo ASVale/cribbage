@@ -19,6 +19,7 @@ export const ERROR_TEXT: Record<SessionError, { title: string; text: string }> =
   'host-left': { title: 'The host left', text: 'The room has closed. Start your own room or join another.' },
   taken: { title: 'Already in this game', text: 'You are already in this game on another phone. Carry on there, or ask the host to free your seat.' },
   offline: { title: 'You are offline', text: 'Check that this phone has Wi-Fi or mobile data, then try again.' },
+  'other-tab': { title: 'Open in another tab', text: 'This game is already open in another tab or window on this phone. Carry on there, or close it and try again.' },
 }
 
 /** Friend to invite once the new room is open. Set by the friends screen. */

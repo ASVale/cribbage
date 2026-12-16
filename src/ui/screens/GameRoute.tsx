@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import type { GameSession } from '../../net/types'
 import { getActive, netDeps, onActiveChange, setActive } from './active'
 import { addFriend, GameScreen, resumeSaved } from './deps'
 import { go } from './parts'
@@ -28,6 +29,21 @@ export function GameRoute() {
   }, [session])
 
   if (!session) return null
+  return <SessionScreen session={session} />
+}
+
+/** GameScreen, or a plain message when the game is already open in another tab. */
+function SessionScreen({ session }: { session: GameSession }) {
+  const snap = useSyncExternalStore(session.subscribe, session.getSnapshot)
+  if (snap.status === 'failed' && snap.error === 'other-tab') {
+    return (
+      <div className="gs gs-center">
+        <h2>Open in another tab</h2>
+        <p className="dim">This game is already open in another tab or window on this phone. Carry on there, or close it and try again.</p>
+        <button className="btn primary" onClick={() => { setActive(null); go('#/') }}>Back</button>
+      </div>
+    )
+  }
   return (
     <GameScreen
       session={session}

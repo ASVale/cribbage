@@ -229,6 +229,29 @@ export function updatePeer(p: PlayerProfile, daily: DailyPicks) {
 
 // ---- Games and daily results
 
+/** Different photos kept across all game records. Photos arrive from other phones, so they are capped. */
+export const MAX_RECORD_PHOTOS = 40
+
+/** A seat photo is kept if it is already stored (mine, a friend's, an earlier game's) or there is room for one more. */
+function capPhotos(d: AppData, rec: GameRecord): GameRecord {
+  const known = new Set<string>()
+  if (d.profile?.avatar.startsWith('data:')) known.add(d.profile.avatar)
+  for (const f of d.friends) if (f.avatar.startsWith('data:')) known.add(f.avatar)
+  const inRecords = new Set<string>()
+  for (const x of d.records) for (const s of x.seats) if (s.avatar.startsWith('data:')) inRecords.add(s.avatar)
+  let room = MAX_RECORD_PHOTOS - inRecords.size
+  const seats = rec.seats.map(s => {
+    if (!s.avatar.startsWith('data:') || known.has(s.avatar) || inRecords.has(s.avatar)) return s
+    if (room > 0) {
+      room--
+      inRecords.add(s.avatar)
+      return s
+    }
+    return { ...s, avatar: presetFor(s.id) }
+  })
+  return seats.every((s, i) => s === rec.seats[i]) ? rec : { ...rec, seats }
+}
+
 export function addRecord(r: GameRecord) {
   let rec: GameRecord
   try {
@@ -238,10 +261,17 @@ export function addRecord(r: GameRecord) {
   }
   const d = getData()
   if (d.records.length >= MAX_RECORDS || d.records.some(x => x.id === rec.id)) return
+  rec = capPhotos(d, rec)
   let at = d.records.length
   while (at > 0 && d.records[at - 1].endedAt > rec.endedAt) at--
   const records = [...d.records.slice(0, at), rec, ...d.records.slice(at)]
   commit(compactOld({ ...d, records }, FULL_RECORDS))
+}
+
+export function deleteRecord(id: string) {
+  const d = getData()
+  if (!d.records.some(r => r.id === id)) return
+  commit({ ...d, records: d.records.filter(r => r.id !== id) })
 }
 
 /** The first result for a day stands; a later save may only add how the position was played out. */

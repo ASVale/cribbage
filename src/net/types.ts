@@ -1,7 +1,7 @@
 import type { Action, GameConfig, GameMode, GameRecord, GameView, PlayerProfile, SeatInfo } from '../engine/types'
 
-/** 2: 'hello' carries a seat token; a hello without one only asks who the host is. */
-export const PROTOCOL = 2
+/** 3: seats and hosts are tied to verified device identities. */
+export const PROTOCOL = 3
 
 export type Emote = 'nice' | 'ouch' | 'lucky' | 'thinking' | 'hurry' | 'gg' | 'hello' | 'laugh'
 
@@ -26,7 +26,8 @@ export type SessionError =
   | 'no-host'         // nobody answered on that room code
   | 'blocked'         // found each other, but the direct connection could not be made
   | 'full' | 'started' | 'version' | 'kicked' | 'host-left' | 'offline'
-  | 'taken'           // that player is already seated from another phone (wrong or missing seat token)
+  | 'taken'           // that player is already seated from another phone
+  | 'other-tab'       // this game is already open in another tab or window on this phone
 
 export interface SessionSnapshot {
   mode: GameMode
@@ -72,12 +73,16 @@ export interface GameSession {
   leave(): void
 }
 
-/** Implemented over Trystero for real use and in memory for tests. */
+/**
+ * Implemented over Trystero for real use and in memory for tests.
+ * `userId` is the remote device's verified identity: a key pair kept on that device (IndexedDB), checked during the
+ * connection handshake, so it cannot be copied by someone who only knows public data. The same across reloads and rooms.
+ */
 export interface Transport {
   readonly selfId: string
   send(message: WireMessage, peerId?: string): void
-  onMessage(handler: (message: WireMessage, peerId: string) => void): void
-  onPeerJoin(handler: (peerId: string) => void): void
+  onMessage(handler: (message: WireMessage, peerId: string, userId: string) => void): void
+  onPeerJoin(handler: (peerId: string, userId: string) => void): void
   onPeerLeave(handler: (peerId: string) => void): void
   /** Signalling worked but a direct connection could not be made. */
   onBlocked(handler: () => void): void
@@ -86,12 +91,8 @@ export interface Transport {
 
 export type WireMessage =
   // guest to host
-  /**
-   * Without token: asks whether this peer is the host (the host answers 'pong'). Sent to every peer.
-   * With token: takes or retakes a seat. Sent only to the peer that answered. The token is a random secret per room code,
-   * kept on the guest's device; the host binds it to the player id on first join.
-   */
-  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks; token?: string }
+  /** Sent to every peer that joins; only the host answers. Seats are bound to the sender's verified device identity. */
+  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks }
   | { t: 'ready'; ready: boolean }
   | { t: 'act'; action: Action; rev: number }
   | { t: 'rematch' }

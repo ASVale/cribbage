@@ -1,0 +1,100 @@
+import { expect, test } from '@playwright/test'
+import { isOver, newPhone, scoresOf, step, type Phone } from './driver'
+
+/** Complete games through the real app and the real public relays, one browser profile per player. */
+async function playOnline(phones: Phone[], onTick?: (tick: number) => Promise<void>) {
+  let last = '', since = Date.now()
+  for (let tick = 0; tick < 6000; tick++) {
+    const acted = await Promise.all(phones.map(step))
+    if ((await Promise.all(phones.map(isOver))).every(Boolean)) return
+    if (process.env.TRACE && tick % 25 === 0) for (const p of phones) {
+      const line = await p.page.evaluate(() => {
+        const q = (s: string) => document.querySelector<HTMLElement>(s)?.innerText.replace(/\s+/g, ' ') ?? ''
+        return [document.querySelector('.gs')?.getAttribute('data-phase'), q('.me-score'), q('.bar-actions'), q('.table-prompt'), q('.count-hint'), q('.gs-banner')].join(' | ')
+      }).catch(String)
+      console.log(tick, new Date().toISOString().slice(14, 23), p.name, line)
+    }
+    const now = (await Promise.all(phones.map(p => p.page.locator('.gs').first().innerText().catch(() => '')))).join('#')
+    if (now !== last) { last = now; since = Date.now() }
+    else if (Date.now() - since > 30_000) {
+      for (const p of phones) await p.page.screenshot({ path: test.info().outputPath(`stuck-${p.name}.png`) })
+      const moves = await Promise.all(phones.map(p => p.page.evaluate(() => new Promise<string>(done => {
+        const out: string[] = []
+        const look = () => {
+          out.push(['.gs', '.gs-mid', '.gs-hand', '.pile button[data-card]'].map(q => {
+            const r = document.querySelector(q)?.getBoundingClientRect()
+            return r ? `${r.left.toFixed(1)},${r.top.toFixed(1)} ${r.width.toFixed(1)}x${r.height.toFixed(1)}` : '-'
+          }).join(' | '))
+          if (out.length < 8) requestAnimationFrame(look); else done(`vis=${document.visibilityState} inner=${innerWidth}x${innerHeight} scale=${visualViewport?.scale}\n` + out.join('\n'))
+        }
+        look()
+      }))))
+      console.log(moves.join('\n\n'))
+      throw new Error(`Stuck for 30 s. Last failed taps:\n${phones.map(p => `${p.name}: ${p.missed}`).join('\n')}`)
+    }
+    await onTick?.(tick)
+    if (!acted.some(Boolean)) await phones[0].page.waitForTimeout(60)
+  }
+  throw new Error('The game did not finish')
+}
+
+async function openRoom(host: Phone, players: 2 | 3) {
+  await host.page.goto('./#/online')
+  if (players === 3) await host.page.evaluate(() => {}) // player count is set in the lobby below
+  await host.page.getByRole('button', { name: 'Create a room' }).click()
+  const code = host.page.locator('.room-code')
+  await expect(code).toBeVisible({ timeout: 30_000 })
+  const letters = (await code.innerText()).replace(/\s/g, '')
+  expect(letters).toMatch(/^[A-Z]{5}$/)
+  if (players === 3) {
+    await host.page.getByText(/Game settings/).click()
+    await host.page.getByRole('radio', { name: /^3/ }).or(host.page.getByText('3 players', { exact: true })).first().click()
+  }
+  return letters
+}
+
+for (const players of [2, 3] as const) {
+  test(`${players} players finish an online game, with both a guest and the host reloading`, async ({ browser, baseURL }) => {
+    test.setTimeout(600_000)
+    const host = await newPhone(browser, 'Hosty', baseURL!)
+    const code = await openRoom(host, players)
+    const guests: Phone[] = []
+    for (let i = 1; i < players; i++) {
+      const t0 = Date.now()
+      const g = await newPhone(browser, `Guest${i}`, `${baseURL}/#join=${code}`)
+      const ready = g.page.getByRole('button', { name: /ready/i }).first()
+      await expect(ready).toBeVisible({ timeout: 40_000 })
+      console.log(`Guest${i} in the lobby after ${Date.now() - t0} ms`)
+      await ready.click()
+      guests.push(g)
+    }
+    const start = host.page.getByRole('button', { name: 'Start game' })
+    await expect(start).toBeEnabled({ timeout: 20_000 })
+    await start.click()
+    const phones = [host, ...guests]
+    const resume = async (p: Phone, what: string) => {
+      const t0 = Date.now()
+      await p.page.reload()
+      const cont = p.page.getByText(/Continue game|Rejoin/i).first()
+      await expect(p.page.locator('.gs[data-phase]').or(cont).first()).toBeVisible({ timeout: 60_000 })
+      if (await cont.isVisible()) await cont.click()
+      await expect(p.page.locator('.gs[data-phase]')).toBeVisible({ timeout: 60_000 })
+      console.log(`${what} back in the game after ${Date.now() - t0} ms`)
+    }
+    let stage = 0
+    await playOnline(phones, async tick => {
+      if (stage === 0 && tick > 60) { stage = 1; await resume(guests[0], 'Guest') }
+      else if (stage === 1 && tick > 140) { stage = 2; await resume(host, 'Host') }
+    })
+    expect(stage).toBe(2)
+    const all = await Promise.all(phones.map(scoresOf))
+    console.log('final scores', JSON.stringify(all), 'taps', phones.map(p => p.taps).join('/'), 'phases', [...host.seen].join(','))
+    for (const s of all) expect(s).toEqual(all[0])
+    expect(Math.max(...all[0])).toBe(121)
+    for (const p of phones) {
+      expect(p.errors, `${p.name} console`).toEqual([])
+      const records = await p.page.evaluate(() => JSON.parse(localStorage.getItem('cribbage.data.v1') ?? '{}').records?.length)
+      expect(records, `${p.name} game saved once`).toBe(1)
+    }
+  })
+}

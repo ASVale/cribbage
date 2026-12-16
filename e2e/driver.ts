@@ -1,0 +1,105 @@
+import type { Browser, Page } from '@playwright/test'
+import { handCombos, matchSelection, pegCombos, comboKey } from '../src/engine/score'
+import type { Combo } from '../src/engine/types'
+
+/** A phone-sized player in its own browser profile, driven only through what is on screen. */
+export interface Phone { page: Page; name: string; errors: string[]; taps: number; seen: Set<string>; missed: string }
+
+export async function newPhone(browser: Browser, name: string, url: string): Promise<Phone> {
+  const context = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  const phone: Phone = { page, name, errors: [], taps: 0, seen: new Set(), missed: '' }
+  page.on('pageerror', e => phone.errors.push(String(e)))
+  page.on('console', m => { if (m.type() === 'error' && !/WebSocket|ERR_|Failed to load resource/.test(m.text())) phone.errors.push(m.text()) })
+  await page.goto(url)
+  await page.locator('input').first().fill(name)
+  await page.locator('button[type=submit]').click()
+  return phone
+}
+
+const cardsOf = (page: Page, selector: string) =>
+  page.locator(selector).evaluateAll(els => els.map(e => Number((e as HTMLElement).dataset.card)))
+
+/** Distinct selections that take every combination. */
+function selections(all: Combo[]): number[][] {
+  const taken: Combo[] = [], out: number[][] = []
+  for (const c of [...all].sort((a, b) => b.cards.length - a.cards.length)) {
+    if (taken.some(t => comboKey(t) === comboKey(c))) continue
+    const m = matchSelection(all, taken, c.cards)
+    if (m.ok) { taken.push(...m.combos); out.push(c.cards) }
+  }
+  return out
+}
+
+/** Do whatever the screen asks of this player, once. Returns false if there is nothing to do. */
+export async function step(p: Phone): Promise<boolean> {
+  const { page } = p
+  const quick = { timeout: 1500 }
+  const tap = async (loc: ReturnType<Page['locator']>) => { await loc.click(quick); p.taps++ }
+  try {
+    const cover = page.getByRole('button', { name: /^I am / })
+    if (await cover.isVisible()) { await tap(cover); return true }
+    const phase = await page.locator('.gs').first().getAttribute('data-phase', quick).catch(() => null)
+    if (!phase) return false
+    p.seen.add(phase)
+    const deal = page.getByRole('button', { name: 'Deal', exact: true })
+    if (await deal.isVisible()) { await tap(deal); return true }
+    const cut = page.getByRole('button', { name: 'Cut the deck' })
+    if (await cut.isVisible()) {
+      const box = (await cut.boundingBox())!
+      await cut.click({ ...quick, position: { x: box.width * (0.1 + Math.random() * 0.8), y: box.height / 2 } }); p.taps++
+      return true
+    }
+    const heels = page.getByRole('button', { name: /Tap for his heels/ })
+    if (await heels.isVisible()) { await tap(heels); return true }
+    if (phase === 'discard') {
+      const main = page.locator('.bar-main')
+      if (!(await main.isVisible())) return false
+      const held = await cardsOf(page, '.gs-hand button[data-card]')
+      const need = held.length === 6 ? 2 : 1
+      for (const c of held.slice(0, need)) await tap(page.locator(`.gs-hand button[data-card="${c}"]`))
+      await tap(main)
+      return true
+    }
+    if (phase === 'play') {
+      const held = await cardsOf(page, '.gs-hand button[data-card]')
+      if (!held.length) return false
+      await tap(page.locator(`.gs-hand button[data-card="${held[0]}"]`))
+      return true
+    }
+    const done = page.locator('.bar-done')
+    if ((phase === 'pegClaim' || phase === 'count') && await done.isVisible()) {
+      const root = phase === 'count' ? '.count-cards' : '.pile'
+      const cards = await cardsOf(page, `${root} button[data-card]`)
+      let all: Combo[]
+      if (phase === 'count') {
+        const starter = (await cardsOf(page, '.count-starter button[data-card]'))[0]
+        const crib = /crib/i.test(await page.locator('.count-title').innerText())
+        all = handCombos(cards.filter(c => c !== starter), starter, crib)
+      } else all = pegCombos(cards, 'go')
+      for (const sel of selections(all)) {
+        // Pile cards overlap, so tap near the left edge, where a person would.
+        const pick = async (c: number) => { await page.locator(`${root} button[data-card="${c}"]`).click({ ...quick, position: { x: 9, y: 24 } }); p.taps++ }
+        for (const c of sel) await pick(c)
+        await tap(page.locator('.bar-main'))
+        const taken = await page.waitForFunction(() => document.querySelector<HTMLButtonElement>('.bar-main')?.disabled !== false, null, { timeout: 700 })
+          .then(() => true, () => false)
+        // Not a score after all (a go that was not there): put the cards back and carry on.
+        if (!taken) for (const c of await cardsOf(page, `${root} button[data-card][aria-pressed="true"]`)) await pick(c)
+      }
+      await tap(done)
+      await page.waitForTimeout(120)
+      return true
+    }
+    if (phase === 'muggins' && await done.isVisible()) { await tap(done); await page.waitForTimeout(120); return true }
+    if (phase === 'reveal') {
+      const go = page.getByRole('button', { name: 'Continue' })
+      if (await go.isVisible()) { await tap(go); return true }
+    }
+  } catch (e) { p.missed = String(e).slice(0, 900) /* the screen moved on while we were tapping; look again */ }
+  return false
+}
+
+export const isOver = (p: Phone) => p.page.locator('.gs-over').isVisible()
+export const scoresOf = async (p: Phone) =>
+  (await p.page.locator('.over-score').allInnerTexts()).map(t => Number(t.trim().match(/(\d+)$/)![1]))
