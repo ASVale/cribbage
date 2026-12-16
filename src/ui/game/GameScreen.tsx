@@ -1,0 +1,541 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { byRank, cardName } from '../../engine/score'
+import type { Action, Card, GameEvent, GameView, PlayerProfile } from '../../engine/types'
+import type { GameSession, SessionSnapshot } from '../../net/types'
+import { useAppData } from '../../store/store'
+import { Board } from '../board/Board'
+import { PlayingCard } from '../cards/PlayingCard'
+import { buzz, play } from '../feedback'
+import { Avatar } from '../kit'
+import { CountPanel } from './CountPanel'
+import { CutPanel } from './CutPanel'
+import { GameOver } from './GameOver'
+import {
+  chooseSeat, emoteText, isPrivate, lastPlayedSeries, latestView, missedCombos, nameOf, othersFrom,
+  seriesCards, throwCount, waitText,
+} from './model'
+import { flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
+import { Bubble, IconButton, SeatChip, type BubbleData } from './parts'
+import { EmoteSheet, MenuSheet } from './Sheets'
+import { BAD_CLAIM, describeEvent, tallyPhrase, tallyRows } from './speech'
+import { Table } from './Table'
+import './game.css'
+
+interface GameScreenProps {
+  session: GameSession
+  onExit: () => void
+  onAddFriend?: (p: PlayerProfile) => void
+}
+
+/** Size of an element, kept up to date with a ResizeObserver. */
+function useSize<T extends HTMLElement>(): [(el: T | null) => void, { w: number; h: number }] {
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  const obs = useRef<ResizeObserver | null>(null)
+  const ref = useCallback((el: T | null) => {
+    obs.current?.disconnect()
+    if (!el) return
+    const measure = () => {
+      const r = el.getBoundingClientRect()
+      setSize(s => (Math.abs(s.w - r.width) < 1 && Math.abs(s.h - r.height) < 1 ? s : { w: r.width, h: r.height }))
+    }
+    measure()
+    obs.current = new ResizeObserver(measure)
+    obs.current.observe(el)
+  }, [])
+  return [ref, size]
+}
+
+/** Keep the screen on while a game is open; the lock is dropped when the page hides, so ask again on return. */
+function useWakeLock(on: boolean) {
+  useEffect(() => {
+    if (!on || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return
+    let lock: WakeLockSentinel | null = null
+    let dead = false
+    const ask = async () => {
+      if (document.visibilityState !== 'visible' || dead) return
+      try { lock = await navigator.wakeLock.request('screen') } catch { /* not allowed now */ }
+      if (dead) void lock?.release()
+    }
+    const vis = () => { if (document.visibilityState === 'visible') void ask() }
+    void ask()
+    document.addEventListener('visibilitychange', vis)
+    return () => {
+      dead = true
+      document.removeEventListener('visibilitychange', vis)
+      void lock?.release().catch(() => {})
+    }
+  }, [on])
+}
+
+/** Done and Continue ignore taps this long after their step appears, so a double tap cannot finish the next step. */
+export const SETTLE_MS = 600
+
+const ACTIVE_PHASES = new Set(['discard', 'cutStarter', 'heels', 'play', 'pegClaim', 'count', 'muggins'])
+
+/** The whole game, from cut for deal to the result and review. */
+export function GameScreen({ session, onExit, onAddFriend }: GameScreenProps) {
+  const snap = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
+  const { settings } = useAppData()
+  const k = motionScale(settings.speed)
+
+  // Pass-and-play: which seat is shown, and whose private cards were last revealed.
+  const [shown, setShown] = useState(() => snap.mySeats[0] ?? 0)
+  const [privateSeat, setPrivateSeat] = useState<number | null>(() => snap.mySeats[0] ?? null)
+  const latest = latestView(snap)
+  const seat = chooseSeat(snap, shown)
+  useEffect(() => { if (seat !== shown) setShown(seat) }, [seat, shown])
+  const view: GameView | null = snap.views[seat] ?? latest
+  const multi = snap.mySeats.length > 1
+  const cover = !!view && multi && isPrivate(view) && seat !== privateSeat && view.phase !== 'gameOver'
+  const me = view?.seat ?? seat
+
+  // Selection, keyed to the step it belongs to so it clears itself when the step changes.
+  const [mugAt, setMugAt] = useState(-1)
+  const mugOn = !!view?.canMugPeg && mugAt === view.played.length
+  const selKey = view ? `${view.id}:${me}:${view.phase}:${view.dealNo}:${view.claim?.seat}:${view.claim?.item}:${view.claim?.claimed.length}:${view.claim?.taken[me]?.length}:${mugOn}:${view.played.length}` : ''
+  const [selState, setSelState] = useState<{ key: string; cards: Card[] }>({ key: '', cards: [] })
+  const sel = selState.key === selKey ? selState.cards : []
+
+  // When the current step (not each claim within it) first appeared.
+  const stepKey = view ? `${view.id}:${view.dealNo}:${view.phase}:${view.claim?.seat}:${view.claim?.item}:${me}` : ''
+  const step = useRef({ key: '', at: 0 })
+  const [settled, setSettled] = useState(true)
+  useLayoutEffect(() => {
+    // Keyed on the step, not on effect runs, so StrictMode's second run still sets a timer.
+    if (step.current.key !== stepKey) step.current = { key: stepKey, at: Date.now() }
+    const left = SETTLE_MS - (Date.now() - step.current.at)
+    if (left <= 0) { setSettled(true); return }
+    setSettled(false)
+    const t = window.setTimeout(() => setSettled(true), left)
+    return () => clearTimeout(t)
+  }, [stepKey])
+  const settling = () => Date.now() - step.current.at < SETTLE_MS
+
+  const [msg, setMsg] = useState<{ text: string; key: number } | null>(null)
+  const [bubbles, setBubbles] = useState<Record<number, BubbleData>>({})
+  const [say, setSay] = useState('')
+  const [menu, setMenu] = useState(false)
+  const [emotes, setEmotes] = useState(false)
+  const [cutShow, setCutShow] = useState<{ cuts: (Card | null)[]; dealer: number } | null>(null)
+
+  const seatEls = useRef(new Map<number, HTMLElement>())
+  const deckEl = useRef<HTMLElement | null>(null)
+  const cribEl = useRef<HTMLElement | null>(null)
+  const handEl = useRef<HTMLDivElement | null>(null)
+  const origins = useRef(new Map<Card, DOMRect>())
+  const throwClones = useRef<{ node: Element; rect: DOMRect }[]>([])
+  const bubbleN = useRef(0)
+  const timers = useRef(new Map<string, number>())
+
+  const [midRef, mid] = useSize<HTMLDivElement>()
+  const [handRef, handSize] = useSize<HTMLDivElement>()
+  const setHand = useCallback((el: HTMLDivElement | null) => { handEl.current = el; handRef(el) }, [handRef])
+
+  useWakeLock(!!view && view.phase !== 'gameOver')
+
+  const later = useCallback((key: string, ms: number, fn: () => void) => {
+    const old = timers.current.get(key)
+    if (old) clearTimeout(old)
+    timers.current.set(key, window.setTimeout(() => { timers.current.delete(key); fn() }, ms))
+  }, [])
+  useEffect(() => () => timers.current.forEach(t => clearTimeout(t)), [])
+
+  const bubble = useCallback((s: number, text: string, kind: BubbleData['kind'], ms = 2200) => {
+    const key = ++bubbleN.current
+    setBubbles(b => ({ ...b, [s]: { key, text, kind } }))
+    later(`bubble${s}`, ms, () => setBubbles(b => { const n = { ...b }; if (n[s]?.key === key) delete n[s]; return n }))
+  }, [later])
+
+  const showMsg = useCallback((text: string) => {
+    setMsg({ text, key: Date.now() })
+    later('msg', 3200, () => setMsg(null))
+  }, [later])
+
+  // ---- Events: each one animates once, in order; on first sight (or rejoin) jump straight to the current state.
+  const lastN = useRef<{ id: string; n: number } | null>(null)
+  const prevWaiting = useRef<boolean>(false)
+  useLayoutEffect(() => {
+    if (!latest) return
+    const maxN = latest.events.reduce((m, e) => Math.max(m, e.n), -1)
+    const seen = lastN.current
+    if (!seen) { lastN.current = { id: latest.id, n: maxN }; return }
+    const from = seen.id === latest.id ? seen.n : -1
+    const fresh = latest.events.filter(e => e.n > from)
+    lastN.current = { id: latest.id, n: Math.max(from, maxN) }
+    if (!fresh.length) return
+    const words: string[] = []
+    fresh.forEach((e, i) => {
+      const t = describeEvent(e, latest, [me])
+      if (t) words.push(t)
+      handleEvent(e, i)
+    })
+    if (words.length) setSay(words.slice(-3).join(' '))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [latest?.id, latest?.rev])
+
+  function handleEvent(e: GameEvent, i: number) {
+    if (!view || !latest) return
+    const v = snap.views[me] ?? latest
+    const seatRect = (s: number) => seatEls.current.get(s)?.getBoundingClientRect()
+    switch (e.type) {
+      case 'cutForDeal':
+        play('card')
+        flipIn(document.querySelector(`[data-cut-seat="${e.seat}"] .pc`), k)
+        break
+      case 'recut':
+        showMsg('A tie. Cut again.')
+        break
+      case 'dealerChosen': {
+        const cuts: (Card | null)[] = latest.seats.map(() => null)
+        for (const x of latest.events) if (x.type === 'cutForDeal' && x.n <= e.n) cuts[x.seat] = x.card
+        setCutShow({ cuts, dealer: e.seat })
+        later('cut', 2600, () => setCutShow(null))
+        break
+      }
+      case 'deal': {
+        play('card')
+        const deck = deckEl.current?.getBoundingClientRect()
+        if (deck) handEl.current?.querySelectorAll('[data-hand-card]').forEach((el, j) => flipFrom(el, deck, k, { delay: 70 * j, duration: 420, rotate: -8 }))
+        break
+      }
+      case 'discarded': {
+        play('card')
+        const to = cribEl.current?.getBoundingClientRect()
+        if (!to) break
+        if (e.seat === me && throwClones.current.length) {
+          throwClones.current.forEach((c, j) => flyClone(c.node, c.rect, to, k, { delay: j * 60, rotate: 12 }))
+          throwClones.current = []
+        } else {
+          const from = seatRect(e.seat)
+          const back = document.querySelector(`[data-seat-backs="${e.seat}"] .pc`) ?? document.querySelector('.crib .pc, .deck .pc')
+          if (from && back) for (let j = 0; j < e.count; j++) {
+            const r = new DOMRect(from.left + from.width / 2 - 12, from.top + from.height / 2 - 17, 24, 34)
+            flyClone(back, r, to, k, { delay: j * 70, rotate: 10 })
+          }
+        }
+        break
+      }
+      case 'starter':
+        play('card')
+        flipIn(document.querySelector('[data-starter]'), k, 60)
+        break
+      case 'played': {
+        play('card')
+        const el = document.querySelector(`[data-pile-card="${e.card}"]`)
+        const from = origins.current.get(e.card) ?? seatRect(e.seat)
+        origins.current.delete(e.card)
+        if (el && from) flipFrom(el.firstElementChild ?? el, from, k, { duration: 360, rotate: e.seat === me ? 0 : -10 })
+        break
+      }
+      case 'go':
+        bubble(e.seat, 'Go', 'go', 1800)
+        break
+      case 'claimed': {
+        play('score')
+        if (e.seat !== me || v.phase === 'heels' || e.combos[0]?.kind === 'heels') bubble(e.seat, tallyPhrase(tallyRows(e.combos)), 'say', 2600)
+        break
+      }
+      case 'points':
+        if (e.points > 0) {
+          const why = e.reason === 'muggins' ? ' muggins' : e.reason === 'heels' ? ' heels' : ''
+          later(`pts${e.seat}${e.n}`, 120 * i, () => bubble(e.seat, `+${e.points}${why}`, 'points', 1800))
+        }
+        break
+      case 'badClaim':
+        if (snap.mySeats.includes(e.seat)) {
+          play('bad')
+          buzz('light')
+          showMsg(BAD_CLAIM[e.reason])
+          shake(document.querySelector('.count-cards, .pile, .gs-hand-cards'), k || 1)
+        }
+        break
+      case 'gameOver':
+        play(snap.mySeats.includes(e.winner) ? 'win' : 'lose')
+        buzz('heavy')
+        break
+    }
+  }
+
+  // Your turn: a soft chime and tap, once per change.
+  useEffect(() => {
+    if (!view) return
+    const mine = view.waitingFor.includes(me) && (view.phase === 'play' || view.phase === 'count' || view.phase === 'cutStarter')
+    if (mine && !prevWaiting.current) { play('turn'); buzz('light') }
+    prevWaiting.current = mine
+  }, [view, me])
+
+  // Emote bubbles: only ones that arrive while the screen is open.
+  const emoteSeen = useRef(snap.emotes.map(e => e?.n ?? 0))
+  useEffect(() => {
+    snap.emotes.forEach((e, s) => {
+      if (e && e.n > (emoteSeen.current[s] ?? 0)) {
+        emoteSeen.current[s] = e.n
+        bubble(s, emoteText(e.emote), 'emote', 2600)
+      }
+    })
+  }, [snap.emotes, bubble])
+
+  // The host turned down an action (online): say so.
+  const noticeSeen = useRef(snap.notice?.n ?? 0)
+  useEffect(() => {
+    if (snap.notice && snap.notice.n > noticeSeen.current) {
+      noticeSeen.current = snap.notice.n
+      throwClones.current = []
+      play('bad')
+      showMsg(snap.notice.error)
+    }
+  }, [snap.notice, showMsg])
+
+  // Reveal: carry on by itself after a moment if nothing was missed.
+  const revealClean = !!view && view.phase === 'reveal' && !missedCombos(view).length && !view.claim?.taken.some(t => t.length)
+  const myPendingAcks = view?.phase === 'reveal' ? snap.mySeats.filter(s => view.claim?.pending.includes(s)) : []
+  const ackAll = useCallback((manual?: boolean) => {
+    if (manual && Date.now() - step.current.at < SETTLE_MS) return
+    const v = latestView(session.getSnapshot())
+    for (const s of session.getSnapshot().mySeats) if (v?.phase === 'reveal' && v.claim?.pending.includes(s)) session.act(s, { type: 'ack' })
+  }, [session])
+  useEffect(() => {
+    if (!revealClean || !myPendingAcks.length) return
+    const t = window.setTimeout(ackAll, settings.speed === 'fast' ? 2500 : 4000)
+    return () => clearTimeout(t)
+  }, [revealClean, myPendingAcks.length, view?.rev, ackAll, settings.speed])
+
+  // ---- Actions
+  const act = (a: Action, s = me) => {
+    const err = session.act(s, a)
+    if (err) showMsg(err)
+    return err
+  }
+  const toggle = (c: Card, max = 99) => {
+    play('tap')
+    const cards = sel.includes(c) ? sel.filter(x => x !== c) : [...sel, c].slice(-max)
+    setSelState({ key: selKey, cards })
+  }
+  const setSel = (cards: Card[]) => setSelState({ key: selKey, cards })
+
+  // ---- Render
+  if (!view) {
+    return (
+      <div className="gs gs-center">
+        {snap.status === 'failed'
+          ? <><h2>Could not connect</h2><p className="dim">{failText(snap)}</p><button className="btn primary" onClick={() => { session.leave(); onExit() }}>Back</button></>
+          : <><div className="spinner" aria-hidden /><p className="dim">{snap.status === 'reconnecting' ? 'Reconnecting' : 'Connecting'}</p>
+            <button className="btn ghost" onClick={() => { session.leave(); onExit() }}>Cancel</button></>}
+      </div>
+    )
+  }
+
+  const leave = () => { session.leave(); onExit() }
+
+  if (cover) {
+    const who = view.seats[seat]
+    return (
+      <div className="gs gs-cover">
+        <Avatar profile={who} size={96} ring={`var(--peg-${seat})`} />
+        <h1>Pass to {who.name}</h1>
+        <p className="dim">Only {who.name} should look at the next screen.</p>
+        <button type="button" className="btn primary big" autoFocus onClick={() => { play('tap'); setPrivateSeat(seat) }}>I am {who.name}</button>
+      </div>
+    )
+  }
+
+  if (view.phase === 'gameOver') {
+    return (
+      <div className="gs gs-over">
+        <GameOver view={view} me={me} snap={snap} onRematch={() => session.requestRematch()} onExit={leave} onAddFriend={onAddFriend} />
+        <div className="sr-only" aria-live="polite">{say}</div>
+      </div>
+    )
+  }
+
+  const phase = view.phase
+  const waiting = view.waitingFor.includes(me)
+  const others = othersFrom(view, me)
+  const claim = view.claim
+  const countPhase = phase === 'count' || phase === 'muggins' || phase === 'reveal'
+  const showCut = phase === 'cutForDeal' || !!cutShow
+  const pegClaimMine = phase === 'pegClaim' && claim?.seat === me
+  const pickSeries = pegClaimMine ? view.series : mugOn ? lastPlayedSeries(view) : null
+  const canCut = phase === 'cutStarter' && waiting
+  const canHeels = phase === 'heels' && waiting
+  const need = throwCount(view)
+
+  // Card sizes from the space available.
+  const tableH = Math.max(120, mid.h - handSize.h)
+  const roomy = mid.w >= 360 && tableH >= 300
+  const tw = Math.round(Math.max(42, Math.min(roomy ? 92 : 74, (tableH - 34) / 1.4 / 1.12, mid.w / (roomy ? 4.6 : 5.4))))
+  const handCards = [...view.hand].sort(byRank)
+  const n = Math.max(handCards.length, 4)
+  // Four cards always sit side by side; five or six overlap.
+  const hw = Math.round(Math.max(48, Math.min(98, (handSize.h - 24) / 1.4, (handSize.w - 16) / (1 + (n - 1) * 0.72), (handSize.w - 34) / 4)))
+  const hstep = handCards.length > 1 ? Math.min(hw * 1.07, (handSize.w - 16 - hw) / (handCards.length - 1)) : 0
+
+  const onHandTap = (c: Card) => {
+    if (phase === 'discard' && waiting) return toggle(c, need)
+    if (phase === 'play' && waiting && !mugOn) {
+      const el = handEl.current?.querySelector(`[data-hand-card="${c}"] .pc`)
+      if (el) origins.current.set(c, el.getBoundingClientRect())
+      buzz('light')
+      act({ type: 'play', card: c })
+    }
+  }
+  const handTappable = (c: Card) => (phase === 'discard' && waiting) || (phase === 'play' && waiting && !mugOn && view.playable.includes(c))
+
+  const throwCards = () => {
+    throwClones.current = sel.map(c => {
+      const el = handEl.current?.querySelector(`[data-hand-card="${c}"] .pc`)
+      return el ? { node: el, rect: el.getBoundingClientRect() } : null
+    }).filter((x): x is { node: Element; rect: DOMRect } => !!x)
+    buzz('light')
+    if (act({ type: 'discard', cards: sel })) throwClones.current = []
+  }
+  const score = () => { if (sel.length) act({ type: 'claim', cards: sel }) }
+  const done = () => {
+    if (settling()) return
+    play('tap')
+    act({ type: 'finish' })
+  }
+
+  // Prompt over the table.
+  let prompt: string | null = null
+  if (canCut) prompt = 'Tap the deck to cut the starter'
+  else if (canHeels) prompt = 'His heels: tap the jack'
+  else if (pegClaimMine) prompt = claim?.warned ? 'There is more to find. Keep looking, or finish.' : 'Tap scoring cards, then Score'
+  else if (mugOn) prompt = `Tap points ${view.seats[view.played[view.played.length - 1]?.seat ?? 0]?.name ?? ''} missed, then Score`
+  else if (phase === 'pegClaim' && claim && claim.claimed.length) prompt = `${nameOf(view, claim.seat, me)}: ${tallyPhrase(tallyRows(claim.claimed))}`
+
+  const status = waitText(view, me)
+  const bar = renderBar()
+
+  function renderBar() {
+    if (showCut) return <span className="bar-status">{phase === 'cutForDeal' ? (waiting ? 'Your cut' : status) : ''}</span>
+    if (phase === 'discard' && waiting) {
+      const label = view!.dealer === me ? 'Throw to your crib' : `Throw to ${view!.seats[view!.dealer].name}'s crib`
+      return (
+        <button type="button" className="btn primary bar-main" disabled={sel.length !== need} onClick={throwCards}>
+          {sel.length === need ? label : `Pick ${need - sel.length === need ? need : need - sel.length} ${need - sel.length === 1 ? 'card' : 'cards'}`}
+        </button>
+      )
+    }
+    if (phase === 'play' && waiting) {
+      if (mugOn) return <>
+        <button type="button" className="btn" onClick={() => setMugAt(-1)}>Back</button>
+        <button type="button" className="btn primary bar-main" disabled={!sel.length} onClick={score}>Score</button>
+      </>
+      return <>
+        <span className="bar-status is-you">{view!.playable.length ? 'Your turn' : 'No card fits'}</span>
+        {view!.canMugPeg && view!.played.length > 0 && <button type="button" className="btn" onClick={() => setMugAt(view!.played.length)}>Missed points?</button>}
+      </>
+    }
+    if ((pegClaimMine) || (phase === 'count' && claim?.seat === me) || (phase === 'muggins' && claim?.pending.includes(me))) {
+      return <>
+        <button type="button" className={`btn bar-done${settled ? '' : ' is-settling'}`} onClick={done}>{claim?.warned ? 'Finish' : 'Done'}</button>
+        <button type="button" className="btn primary bar-main" disabled={!sel.length} onClick={score}>Score</button>
+      </>
+    }
+    if (phase === 'reveal' && myPendingAcks.length) {
+      return <button type="button" className={`btn primary bar-main${revealClean ? ' is-timer' : ''}${settled ? '' : ' is-settling'}`} onClick={() => ackAll(true)}
+        style={{ ['--t' as string]: `${settings.speed === 'fast' ? 2.5 : 4}s` }}>Continue</button>
+    }
+    if (canCut || canHeels) return <span className="bar-status is-you">{canCut ? 'Your cut' : 'Your heels'}</span>
+    return <span className="bar-status">{status ?? ''}</span>
+  }
+
+  const lostSeats = view.seats.map((_, s) => snap.links[s] === 'lost')
+  const midContent = showCut
+    ? <CutPanel view={view} me={me} width={mid.w} height={mid.h} cuts={cutShow?.cuts ?? view.cuts} dealer={cutShow?.dealer ?? null}
+      canCut={phase === 'cutForDeal' && waiting} onCut={i => act({ type: 'cutForDeal', index: i })}
+      note={msg?.text ?? null} onDone={() => setCutShow(null)} />
+    : countPhase && claim
+      ? <CountPanel view={view} me={me} width={mid.w} height={mid.h} selected={sel} onPick={c => toggle(c)} message={msg?.text ?? null} />
+      : null
+
+  return (
+    <div className={`gs gs-p${view.config.players}`} data-phase={phase}>
+      {snap.status === 'reconnecting' && <div className="gs-banner" role="status">Reconnecting to the game</div>}
+      <header className="gs-top">
+        <IconButton label="Game menu" onClick={() => setMenu(true)} className="gs-menu">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><path d="M4 7 H20 M4 12 H20 M4 17 H20" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
+        </IconButton>
+        <div className="gs-opps">
+          {others.map(s => (
+            <SeatChip key={s} view={view} seat={s} me={me} compact={others.length > 1}
+              ref={el => { if (el) seatEls.current.set(s, el); else seatEls.current.delete(s) }}
+              active={view.waitingFor.includes(s) && ACTIVE_PHASES.has(phase)} lost={lostSeats[s]} bubble={bubbles[s]}>
+              {lostSeats[s] && snap.isHost && (
+                <button type="button" className="btn seat-sub-btn" onClick={() => session.substituteBot(s)}>Let the computer play</button>
+              )}
+            </SeatChip>
+          ))}
+        </div>
+        {snap.mode === 'online' && (
+          <IconButton label="Send a reaction" onClick={() => setEmotes(true)} className="gs-emote">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 5.5 H20 V16 H11 L6.5 20 V16 H4 Z" /><path d="M8.5 10.5 H8.6 M12 10.5 H12.1 M15.5 10.5 H15.6" strokeWidth="2.6" strokeLinecap="round" /></svg>
+          </IconButton>
+        )}
+      </header>
+
+      <div className="gs-board">
+        <Board scores={view.scores} prevScores={view.prevScores} seats={view.seats} target={view.config.target} theme={settings.board} />
+      </div>
+
+      <div className="gs-mid" ref={midRef}>
+        {midContent ?? <>
+          <Table view={view} me={me} tw={tw} width={mid.w} pickSeries={pickSeries} selected={sel}
+            onPick={c => toggle(c)} onPickAll={() => pickSeries !== null && setSel(seriesCards(view, pickSeries))}
+            canCut={canCut} onCut={i => act({ type: 'cutStarter', index: i })}
+            canHeels={canHeels} onHeels={() => view.starter !== null && act({ type: 'claim', cards: [view.starter] })}
+            setDeck={el => { deckEl.current = el }} setCrib={el => { cribEl.current = el }} prompt={msg?.text ?? prompt} />
+          <div className="gs-hand" ref={setHand} aria-label="Your cards">
+            <div className="gs-hand-cards" style={{ width: hw + hstep * Math.max(0, handCards.length - 1), height: hw * 1.4 }}>
+              {handCards.map((c, i) => {
+                const tappable = handTappable(c)
+                const dim = phase === 'play' && waiting && !mugOn && !view.playable.includes(c)
+                return (
+                  <span key={c} className="hand-slot" data-hand-card={c} style={{ transform: `translateX(${i * hstep}px)` }}>
+                    <PlayingCard card={c} width={hw} selected={sel.includes(c)} dim={dim}
+                      onTap={tappable ? () => onHandTap(c) : undefined}
+                      label={`${cardName(c)}${dim ? ', cannot play' : ''}`} />
+                  </span>
+                )
+              })}
+            </div>
+          </div>
+        </>}
+      </div>
+
+      <footer className="gs-bar">
+        <div className="me-chip" ref={el => { if (el) seatEls.current.set(me, el); else seatEls.current.delete(me) }} data-seat={me}>
+          <span className="seat-av">
+            <Avatar profile={view.seats[me]} size={36} ring={`var(--peg-${me})`} />
+            {view.dealer === me && phase !== 'cutForDeal' && <span className="dealer-mark" aria-label="Dealer">D</span>}
+          </span>
+          <span className="me-info">
+            <span className="me-name">{multi ? view.seats[me].name : 'You'}</span>
+            <b className="me-score num" aria-label={`${view.scores[me]} points`}>{view.scores[me]}</b>
+          </span>
+          <Bubble b={bubbles[me]} place="above" />
+        </div>
+        <div className="bar-actions">{bar}</div>
+      </footer>
+
+      <div className="sr-only" aria-live="polite">{say}</div>
+      <MenuSheet open={menu} onClose={() => setMenu(false)} config={view.config} onLeave={leave} />
+      <EmoteSheet open={emotes} onClose={() => setEmotes(false)} onPick={e => session.emote(me, e)} />
+    </div>
+  )
+}
+
+function failText(snap: SessionSnapshot) {
+  switch (snap.error) {
+    case 'no-host': return 'Nobody is hosting that room.'
+    case 'blocked': return 'Your network blocked the connection. Try Wi-Fi.'
+    case 'full': return 'That game is full.'
+    case 'started': return 'That game has already started.'
+    case 'version': return 'Your app and the host app are different versions. Reload to update.'
+    case 'kicked': return 'The host removed you from the game.'
+    case 'host-left': return 'The host left the game.'
+    case 'offline': return 'You are offline.'
+    default: return 'Something went wrong.'
+  }
+}
