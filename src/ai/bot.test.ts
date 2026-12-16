@@ -73,9 +73,11 @@ describe('bot legality', () => {
   })
 })
 
-function match(a: BotLevel, b: BotLevel, games: number, scoring: ScoringMode) {
+async function match(a: BotLevel, b: BotLevel, games: number, scoring: ScoringMode) {
   let wins = 0
   for (let g = 0; g < games; g++) {
+    // Long matches yield now and then so the test worker can keep talking to vitest.
+    if (g % 10 === 0) await new Promise(r => setTimeout(r, 0))
     // Alternate seats so the first deal does not favour one side.
     const levels: BotLevel[] = g % 2 ? [a, b] : [b, a]
     const { state } = playGame({ players: 2, target: 121, scoring }, levels, 7000 + g)
@@ -84,17 +86,26 @@ function match(a: BotLevel, b: BotLevel, games: number, scoring: ScoringMode) {
   return wins / games
 }
 
-describe('bot strength', () => {
-  it('hard beats easy clearly', () => {
-    const rate = match('hard', 'easy', 400, 'lost')
-    console.log(`hard vs easy: ${(rate * 100).toFixed(1)}% of 400`)
-    expect(rate).toBeGreaterThan(0.6)
+// Split into one test per match so the test worker can report between them.
+describe('bot strength (400 games each, lost mode)', () => {
+  const rates: Record<string, number> = {}
+  it('hard beats easy clearly', async () => {
+    rates.he = await match('hard', 'easy', 400, 'lost')
+    console.log(`hard vs easy: ${(rates.he * 100).toFixed(1)}%`)
+    expect(rates.he).toBeGreaterThan(0.6)
   }, 300000)
 
-  it('reports medium results', () => {
-    const me = match('medium', 'easy', 200, 'lost')
-    const hm = match('hard', 'medium', 400, 'lost')
-    console.log(`medium vs easy: ${(me * 100).toFixed(1)}% of 200; hard vs medium: ${(hm * 100).toFixed(1)}% of 400`)
-    expect(me).toBeGreaterThan(0.5)
+  it('medium beats easy 70 to 90% of the time', async () => {
+    rates.me = await match('medium', 'easy', 400, 'lost')
+    console.log(`medium vs easy: ${(rates.me * 100).toFixed(1)}%`)
+    expect(rates.me).toBeGreaterThan(0.7)
+    expect(rates.me).toBeLessThan(0.9)
+    expect(rates.he).toBeGreaterThan(rates.me - 0.03)
+  }, 300000)
+
+  it('hard beats medium', async () => {
+    rates.hm = await match('hard', 'medium', 400, 'lost')
+    console.log(`hard vs medium: ${(rates.hm * 100).toFixed(1)}%`)
+    expect(rates.hm).toBeGreaterThan(0.5)
   }, 300000)
 })

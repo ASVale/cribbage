@@ -9,7 +9,6 @@ const EASY_MISS = { longFifteen: 0.45, nobs: 0.5, flush: 0.25, other: 0 }
 /** Easy only: weight of each throw in the better half of the ranking, best first. */
 const EASY_THROW_DECAY = 0.55
 
-const pick = <T>(xs: T[], random: () => number) => xs[Math.floor(random() * xs.length)]
 const seriesOf = (view: GameView, series: number) => view.played.filter(p => p.series === series).map(p => p.card)
 const pegPoints = (series: Card[], card: Card) => sumPoints(pegCombos([...series, card], null))
 
@@ -33,9 +32,9 @@ export function chooseAction(view: GameView, level: BotLevel, random: () => numb
     }
     case 'pegClaim': {
       const left = remaining(pegCombos(seriesOf(view, view.series), pegEnd(view)), claim!.claimed)
-      return ownerStep(view, level, left, random)
+      return ownerStep(view, level, left)
     }
-    case 'count': return ownerStep(view, level, remaining(countAvailable(view), claim!.claimed), random)
+    case 'count': return ownerStep(view, level, remaining(countAvailable(view), claim!.claimed))
     case 'muggins': {
       const left = remaining(countAvailable(view), [...claim!.claimed, ...claim!.taken.flat()])
       if (left.length && !justFailed(view) && random() < MUG_FIND[level]) return { type: 'claim', cards: left[0].cards }
@@ -53,11 +52,10 @@ function justFailed(view: GameView): boolean {
 }
 
 /** One step of the owner's own count: claim the next combination, or finish. */
-function ownerStep(view: GameView, level: BotLevel, left: Combo[], random: () => number): Action {
+function ownerStep(view: GameView, level: BotLevel, left: Combo[]): Action {
   if (!left.length || justFailed(view)) return { type: 'finish' }
   if (level !== 'easy' || view.claim!.item === 'peg') return { type: 'claim', cards: left[0].cards }
   const seen = left.find(c => !overlooks(view, c))
-  void random
   return seen ? { type: 'claim', cards: seen.cards } : { type: 'finish' }
 }
 
