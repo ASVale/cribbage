@@ -1,0 +1,87 @@
+# Cribbage
+
+A cribbage game for phones. Play friends online, pass one phone round, or play the computer. It is a web page that installs to the home screen, so there is no app store.
+
+**Play:** https://asvale.github.io/cribbage/
+
+## Put it on a phone
+
+**iPhone:** open the link in Safari, tap Share, then Add to Home Screen. Do this before setting your name: the home screen app keeps its own data, apart from Safari.
+
+**Android:** open the link in Chrome, open the three-dot menu, then tap Install app or Add to Home screen.
+
+## Play a friend online
+
+1. One player opens Online and hosts a game. Their phone runs the game, so it must stay on and open.
+2. They share the link, the QR code or the five-letter room code.
+3. The others join. On an iPhone, links open in Safari, so type the code if you use the home screen app.
+
+If a phone reloads or drops out, it can rejoin the same game.
+
+## Good to know
+
+- Nothing scores by itself. Tap the cards that score, then Score, then Done.
+- The host picks what happens to missed points: a warning, points lost, or muggins.
+- Games, friends and stats are stored on each phone. Profile has backup and restore.
+- There is no game server. Free public relays help phones find each other, then they talk directly.
+- Some mobile networks block direct connections. Switch to Wi-Fi, or enter a TURN relay under Profile, Advanced.
+- The host's phone holds the deck. The app never shows it, but someone who altered the app could look.
+
+---
+
+# Upkeep
+
+Read `.ai/context.md` and `docs/PLAN.md` before changing anything.
+
+## Run it
+
+```
+npm ci
+npm run dev
+```
+
+Node 20.12 works. Do not move to Vite 7 or Vitest 4 without a newer Node.
+
+## Check a change
+
+| Command | What it checks |
+|---|---|
+| `npm test` | Rules, scoring, computer players, daily hand, networking, saved data |
+| `npm run build` | Types and the production build |
+| `npm run e2e` | Full games played by tapping the real screens. Needs Chrome and internet, and takes over ten minutes |
+| `npx tsx scripts/verify-scoring.ts` | Every possible hand against the published score distribution |
+| `npx tsx scripts/simulate.ts` | Thousands of random games against the rules |
+
+To test a built copy or the live site, set `BASE_URL` to its address before `npm run e2e`.
+
+## Publish a change
+
+Push to `main`. GitHub Actions runs the tests, builds and publishes. Installed phones pick up the new version the next time or two they open the app.
+
+## Google sign-in
+
+The button appears only when a Google client ID is set. Without one the app works the same, with a name and avatar.
+
+1. In the Google Cloud console, open Google Auth Platform and register the app. Choose External users.
+2. Under Clients, create a client of type Web application.
+3. Add `https://asvale.github.io` as an authorised JavaScript origin, with no path. A redirect address is not needed.
+4. Under Audience, set the publishing status to In production so any Google account can sign in.
+5. Save the client ID, then publish again:
+
+```
+gh variable set GOOGLE_CLIENT_ID --repo ASVale/cribbage --body "YOUR_CLIENT_ID"
+gh workflow run deploy.yml --repo ASVale/cribbage
+```
+
+Google says changes can take from five minutes to a few hours. The client ID is public. Do not create or store a client secret.
+
+Signing in fills in the name and photo and gives the same player identity on every phone. It does not copy games or stats between phones, because there is no server to hold them.
+
+## Things that catch people out
+
+- If you change a network message, raise `PROTOCOL` in `src/net/types.ts`, so old and new versions refuse each other cleanly.
+- If you change saved data, keep reading the old shape. The storage key is `cribbage.data.v1`.
+- The daily hand comes from the date. Changing its generator changes every past hand.
+- Regenerate the crib averages with `npx tsx scripts/gen-crib-tables.ts`, and the icons with `npx tsx scripts/make-icons.ts`.
+- Run browser tests against a built copy while editing. The dev server reloads games in progress.
+- The game screen (`.gs`) must fill the width of the page. When they shrank to fit their contents, the cards shook.

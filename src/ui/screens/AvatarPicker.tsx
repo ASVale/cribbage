@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { Avatar, Icon, PICKABLE_AVATARS } from '../kit'
 
 /** Centre square of the picture, shrunk to 128 px JPEG. */
-async function squarePhoto(file: File): Promise<string> {
+export async function squarePhoto(file: Blob): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()

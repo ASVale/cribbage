@@ -37,6 +37,8 @@ export interface AppData {
   friends: Friend[]
   records: GameRecord[]
   daily: Record<string, DailyResult>
+  /** The profile was made after a Google sign in on this phone. Local only: never sent to other players. */
+  google?: true
 }
 
 export interface StatsFilter {

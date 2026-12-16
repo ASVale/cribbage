@@ -41,6 +41,7 @@ export function Profile() {
         <div className="grow" style={{ minWidth: 0 }}>
           <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{profile.name}</h2>
           <p className="dim small">{data.records.length} games · {data.friends.length} friends</p>
+          {data.google && <p className="dim small">Signed in with Google</p>}
         </div>
         <button className="btn" onClick={() => setEditing(true)}><Icon name="edit" size={18} />Edit</button>
       </div>
@@ -71,7 +72,7 @@ export function Profile() {
       </Section>
 
       <Section title="Your data">
-        <p className="dim small" style={{ marginTop: -4 }}>Everything is kept on this phone only. Save a backup before you change phones or clear the browser.</p>
+        <p className="dim small" style={{ marginTop: -4 }}>Everything is kept on this phone only{data.google ? ', even when signed in with Google' : ''}. Save a backup before you change phones or clear the browser.</p>
         <div className="list">
           <button className="list-row" onClick={download}><span className="row-icon"><Icon name="download" /></span>
             <span className="grow"><span className="row-title">Save a backup</span><span className="row-sub">Downloads a small file</span></span></button>

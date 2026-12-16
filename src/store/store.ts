@@ -157,15 +157,24 @@ function askToKeepStorage() {
   } catch { /* not available */ }
 }
 
-/** Creates the id the first time. Throws if the name or avatar is not acceptable (check with nameError first). */
-export function saveProfile(p: { name: string; avatar: string }): PlayerProfile {
+const PLAYER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+
+/**
+ * Creates the id the first time. Throws if the name or avatar is not acceptable (check with nameError first).
+ * googleId (derived from a Google sign in, see src/auth) is used only when there is no profile yet; an existing
+ * id never changes.
+ */
+export function saveProfile(p: { name: string; avatar: string; googleId?: string }): PlayerProfile {
   const name = p.name.trim()
   const problem = nameError(name)
   if (problem) throw new Error(problem)
   if (!validAvatar(p.avatar)) throw new Error('That picture cannot be used.')
+  if (p.googleId !== undefined && !PLAYER_ID.test(p.googleId)) throw new Error('That player id cannot be used.')
   const d = getData()
-  const profile = { id: d.profile?.id ?? newId(), name, avatar: p.avatar }
-  commit({ ...d, profile })
+  const fromGoogle = !d.profile && p.googleId !== undefined
+  const profile = { id: d.profile?.id ?? p.googleId ?? newId(), name, avatar: p.avatar }
+  // A friend with this id is this same Google account (added from another phone), so it is dropped.
+  commit(fromGoogle ? { ...d, profile, google: true, friends: d.friends.filter(f => f.id !== profile.id) } : { ...d, profile })
   if (!d.profile) askToKeepStorage()
   return profile
 }

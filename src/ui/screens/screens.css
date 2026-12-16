@@ -128,6 +128,10 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 36px;
 .brand { display: flex; flex-direction: column; align-items: center; gap: var(--s3); text-align: center; }
 .brand-mark { width: 88px; height: 88px; }
 .brand h1 { font-size: 32px; }
+.google-signin { display: flex; flex-direction: column; align-items: center; gap: var(--s3); text-align: center; }
+.google-button { min-height: 44px; display: flex; justify-content: center; }
+.or-divider { display: flex; align-items: center; gap: var(--s3); width: 100%; color: var(--text-dim); font-size: 14px; }
+.or-divider::before, .or-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .avatar-preview { display: flex; justify-content: center; }
 .avatar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: var(--s2) 10px; }
 .avatar-choice {

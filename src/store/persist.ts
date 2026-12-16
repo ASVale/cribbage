@@ -382,6 +382,7 @@ export function serialize(d: AppData): string {
   }
   return '{"v":1,"profile":' + JSON.stringify(d.profile) + ',"settings":' + JSON.stringify(d.settings)
     + ',"friends":' + JSON.stringify(d.friends) + ',"daily":' + JSON.stringify(d.daily)
+    + (d.google ? ',"google":true' : '')
     + ',"avatars":' + JSON.stringify(photos) + ',"records":[' + parts.join(',') + ']}'
 }
 
@@ -440,5 +441,8 @@ export function readData(v: unknown): AppData {
     records.push(rec)
   }
   records.sort((a, b) => a.endedAt - b.endedAt)
-  return { v: 1, profile, settings, friends, records, daily }
+  const out: AppData = { v: 1, profile, settings, friends, records, daily }
+  // Optional and local only; anything other than true (or a missing profile) reads as not set.
+  if (o.google === true && profile) out.google = true
+  return out
 }

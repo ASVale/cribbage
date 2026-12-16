@@ -92,6 +92,7 @@ export function Install() {
     <Page>
       <TopBar title="Add to home screen" back="#/profile" />
       <p className="dim">Cribbage then opens full screen like an app and works offline. On iPhone this also stops the browser from clearing your games and friends.</p>
+      {ios && <p className="dim">The home screen app keeps its own data, apart from Safari. Add it first, then set your name there. If you already have games here, save a backup in Profile and restore it in the app. To join a game from the app, type the room code.</p>}
       {canPrompt() && (
         <button className="btn primary big wide" onClick={() => promptInstall()}><Icon name="install" size={22} />Install Cribbage</button>
       )}

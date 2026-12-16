@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
+import { GoogleSignIn, type GoogleResult } from '../../auth/GoogleSignIn'
 import { Avatar, PICKABLE_AVATARS } from '../kit'
-import { AvatarPicker } from './AvatarPicker'
+import { AvatarPicker, squarePhoto } from './AvatarPicker'
 import { nameError, saveProfile } from './deps'
 import { Page, PegTrack } from './parts'
 
@@ -26,15 +27,29 @@ export function Welcome({ next, continueText }: { next: string; continueText?: s
   const [name, setName] = useState('')
   const [avatar, setAvatar] = useState(() => `preset:${PICKABLE_AVATARS[Math.floor(Math.random() * PICKABLE_AVATARS.length)].id}`)
   const [tried, setTried] = useState(false)
+  const [googleId, setGoogleId] = useState<string | null>(null)
   const error = nameError(name)
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTried(true)
     if (error) return
-    saveProfile({ name: name.trim(), avatar })
+    saveProfile({ name: name.trim(), avatar, ...(googleId ? { googleId } : {}) })
     location.hash = next
   }
+
+  // Google only fills in the form; nothing is saved until Start playing.
+  const fromGoogle = useCallback(async (g: GoogleResult) => {
+    setGoogleId(g.id)
+    if (g.name) setName(g.name)
+    if (!g.picture) return
+    try {
+      const res = await fetch(g.picture, { credentials: 'omit', referrerPolicy: 'no-referrer' })
+      const blob = await res.blob()
+      if (!res.ok || !blob.type.startsWith('image/')) return
+      setAvatar(await squarePhoto(blob))
+    } catch { /* keep the preset */ }
+  }, [])
 
   return (
     <Page className="welcome">
@@ -44,6 +59,9 @@ export function Welcome({ next, continueText }: { next: string; continueText?: s
         <p className="dim">Play with friends, phone to phone. No account needed.</p>
       </div>
       <PegTrack filled={0} total={24} />
+      {googleId
+        ? <p className="note">Signed in with Google. Check your name and picture, then press {continueText ?? 'Start playing'}. Games and stats stay on this phone.</p>
+        : <GoogleSignIn onSignIn={fromGoogle} />}
       <form className="stack" onSubmit={submit} noValidate>
         <div className="avatar-preview"><Avatar profile={{ name: name || '?', avatar }} size={88} ring="var(--green)" /></div>
         <div>

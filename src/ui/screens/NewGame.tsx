@@ -8,14 +8,15 @@ import { createLocalSession, nameError, updateSettings, useAppData } from './dep
 import { go, Page, Segmented, TopBar } from './parts'
 import { NAME_MAX } from './Welcome'
 
-const BOT_LOOK: Record<BotLevel, { name: string; avatar: string }> = {
-  easy: { name: 'Pip', avatar: 'preset:bot-easy' },
-  medium: { name: 'Otto', avatar: 'preset:bot-medium' },
-  hard: { name: 'Wren', avatar: 'preset:bot-hard' },
+/** The second name is for a second opponent of the same level. */
+const BOT_LOOK: Record<BotLevel, { names: [string, string]; avatar: string }> = {
+  easy: { names: ['Pip', 'Dot'], avatar: 'preset:bot-easy' },
+  medium: { names: ['Otto', 'Ivy'], avatar: 'preset:bot-medium' },
+  hard: { names: ['Wren', 'Rook'], avatar: 'preset:bot-hard' },
 }
 export function botSeat(level: BotLevel, seat: number, taken: string[] = []): SeatInfo {
-  let name = BOT_LOOK[level].name
-  if (taken.includes(name)) name += ` ${seat + 1}`
+  const [first, second] = BOT_LOOK[level].names
+  const name = taken.includes(first) ? second : first
   return { id: `bot-${level}-${seat}`, name, avatar: BOT_LOOK[level].avatar, kind: 'bot', botLevel: level }
 }
 const levelName = (l?: BotLevel) => LEVELS.find(x => x.value === l)?.label ?? ''
@@ -71,7 +72,7 @@ export function NewGame({ kind }: { kind: 'local' | 'bot' }) {
         {Array.from({ length: config.players }, (_, i) => {
           if (kind === 'bot') {
             if (i === 0) return null
-            const bot = botSeat(levels[i - 1], i)
+            const bot = seatsFor()[i]
             return (
               <div key={i} className="seat-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
                 <div className="row">

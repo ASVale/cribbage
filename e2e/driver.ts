@@ -69,6 +69,8 @@ export async function step(p: Phone): Promise<boolean> {
     }
     const done = page.locator('.bar-done')
     if ((phase === 'pegClaim' || phase === 'count') && await done.isVisible()) {
+      // The step can change between the two looks above. Never press Done on a step that was not read.
+      if (await page.locator('.gs').first().getAttribute('data-phase', quick) !== phase) return true
       const root = phase === 'count' ? '.count-cards' : '.pile'
       const cards = await cardsOf(page, `${root} button[data-card]`)
       let all: Combo[]
