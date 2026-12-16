@@ -1,0 +1,81 @@
+/* Design tokens and shared component classes. See .ai/design-system.md. */
+:root {
+  --bg: #211f1c;
+  --bg-deep: #181614;
+  --surface: #2b2825;
+  --raised: #383430;
+  --line: #45403a;
+  --text: #f4f1ec;
+  --text-dim: #b9b1a6;
+  --green: #5fa843;
+  --green-hi: #74c155;
+  --green-lo: #40762c;
+  --red: #e5534b;
+  --amber: #f0b23e;
+  --blue: #4f9cf0;
+  --peg-0: #e5534b;
+  --peg-1: #4f9cf0;
+  --peg-2: #f0b23e;
+  --felt: #2f5d43;
+  --felt-deep: #234834;
+  --card: #fffdf8;
+  --card-red: #c8322b;
+  --card-black: #1d1b19;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s6: 24px; --s8: 32px;
+  --shadow: 0 2px 8px rgb(0 0 0 / .35);
+  --ease: cubic-bezier(.2, .9, .3, 1);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --font: 'Nunito Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--text); font: 600 16px/1.4 var(--font);
+  -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; touch-action: manipulation;
+}
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 26px; font-weight: 900; line-height: 1.15; }
+h2 { font-size: 20px; font-weight: 800; line-height: 1.2; }
+h3 { font-size: 16px; font-weight: 800; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+input { user-select: text; -webkit-user-select: text; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.dim { color: var(--text-dim); }
+.small { font-size: 13px; }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Buttons have a solid lower edge and press down, like a board-game site. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  min-height: 48px; padding: 0 20px; border: 0; border-radius: var(--r-md);
+  background: var(--raised); color: var(--text); font-weight: 800; text-decoration: none;
+  box-shadow: 0 4px 0 #24211e; transition: transform 80ms, box-shadow 80ms, background 120ms;
+}
+.btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #24211e; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--green); color: #fff; box-shadow: 0 4px 0 var(--green-lo); text-shadow: 0 1px 1px rgb(0 0 0 / .3); }
+.btn.primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--green-lo); }
+.btn.danger { background: #8f2f2a; box-shadow: 0 4px 0 #5f1f1b; }
+.btn.ghost { background: transparent; box-shadow: none; }
+.btn.wide { width: 100%; }
+.btn.big { min-height: 60px; font-size: 20px; }
+.panel { background: var(--surface); border-radius: var(--r-lg); padding: var(--s4); }
+.field {
+  width: 100%; min-height: 48px; padding: 0 14px; border-radius: var(--r-md);
+  border: 2px solid var(--line); background: var(--bg-deep); color: var(--text); font-size: 16px;
+}
+.field:focus { outline: none; border-color: var(--green); }
+.row { display: flex; align-items: center; gap: var(--s3); }
+.stack { display: flex; flex-direction: column; gap: var(--s3); }
+.grow { flex: 1; min-width: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
