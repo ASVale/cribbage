@@ -1,6 +1,7 @@
 import type { Action, GameConfig, GameMode, GameRecord, GameView, PlayerProfile, SeatInfo } from '../engine/types'
 
-export const PROTOCOL = 1
+/** 2: 'hello' carries a seat token; a hello without one only asks who the host is. */
+export const PROTOCOL = 2
 
 export type Emote = 'nice' | 'ouch' | 'lucky' | 'thinking' | 'hurry' | 'gg' | 'hello' | 'laugh'
 
@@ -25,10 +26,13 @@ export type SessionError =
   | 'no-host'         // nobody answered on that room code
   | 'blocked'         // found each other, but the direct connection could not be made
   | 'full' | 'started' | 'version' | 'kicked' | 'host-left' | 'offline'
+  | 'taken'           // that player is already seated from another phone (wrong or missing seat token)
 
 export interface SessionSnapshot {
   mode: GameMode
   isHost: boolean
+  /** Room code, for host and guest in every status. null for local games. */
+  code: string | null
   status: SessionStatus
   error: SessionError | null
   lobby: LobbyState | null
@@ -44,6 +48,8 @@ export interface SessionSnapshot {
   rematch: boolean[]
   /** Set once when the game finishes. */
   record: GameRecord | null
+  /** The host turned down this device's last action. `n` increases with each one. */
+  notice: { text: 'rejected'; error: string; n: number } | null
 }
 
 /** The only thing the UI talks to during a game, whatever the mode. Snapshots are immutable (useSyncExternalStore). */
@@ -80,7 +86,12 @@ export interface Transport {
 
 export type WireMessage =
   // guest to host
-  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks }
+  /**
+   * Without token: asks whether this peer is the host (the host answers 'pong'). Sent to every peer.
+   * With token: takes or retakes a seat. Sent only to the peer that answered. The token is a random secret per room code,
+   * kept on the guest's device; the host binds it to the player id on first join.
+   */
+  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks; token?: string }
   | { t: 'ready'; ready: boolean }
   | { t: 'act'; action: Action; rev: number }
   | { t: 'rematch' }

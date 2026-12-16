@@ -368,12 +368,14 @@ describe('online', () => {
     const late = joinSession(b.reload(), code)
     await until(() => late.getSnapshot().status === 'finished' && !!late.getSnapshot().record)
     expect(b.records).toHaveLength(1)
-    // A phone that missed the end entirely (no record yet) gets it on rejoining.
+    expect(late.getSnapshot().code).toBe(code)
+    // Another phone using the same (public) player id gets nothing.
     const other = phone(net, 2)
     const g = joinSession(other.deps, code)
-    await until(() => !!g.getSnapshot().record)
-    expect(other.records).toHaveLength(1)
-    expect(other.records[0].mySeat).toBe(1)
+    await until(() => g.getSnapshot().status === 'failed')
+    expect(g.getSnapshot().error).toBe('taken')
+    expect(g.getSnapshot().record).toBeNull()
+    expect(other.records).toHaveLength(0)
   })
 
   it('host reload resumes the same room and game', async () => {
@@ -399,6 +401,12 @@ describe('online', () => {
     expect(resumed.getSnapshot().links[1]).toBe('lost')
     await until(() => guest.getSnapshot().status === 'playing', 60_000)
     await until(() => resumed.getSnapshot().links[1] === 'ok')
+    expect(guest.getSnapshot().code).toBe(code)
+    // The seat binding survived the host's reload.
+    const impostor = joinSession(phone(net, 2).deps, code)
+    await until(() => impostor.getSnapshot().status === 'failed')
+    expect(impostor.getSnapshot().error).toBe('taken')
+    expect(resumed.getSnapshot().links[1]).toBe('ok')
     const p2 = autoplay([resumed, guest])
     await until(finished(resumed, guest), 300_000)
     p2.stop()
@@ -427,6 +435,15 @@ describe('online', () => {
     t.onPeerJoin(p => t.send({ t: 'hello', protocol: PROTOCOL + 1, profile: { id: 'x1', name: 'Old', avatar: '' } }, p))
     await until(() => replies.length > 0)
     expect(replies[0]).toEqual({ t: 'refuse', error: 'version' })
+    const old = joinSession({ ...phone(net, 6).deps }, code)
+    const realSend = net.drop
+    net.drop = (m, from) => {
+      if (m.t === 'hello' && m.profile.id === 'player6') (m as { protocol: number }).protocol = PROTOCOL - 1
+      return realSend(m, from, '')
+    }
+    await until(() => old.getSnapshot().status === 'failed')
+    expect(old.getSnapshot().error).toBe('version')
+    net.drop = realSend
 
     g1.setReady(true)
     await until(() => host.getSnapshot().lobby!.ready[1])
@@ -510,6 +527,89 @@ describe('online', () => {
     expect(view(host).rev).toBe(rev + 1)
     expect(net.log.filter(m => m.message.t === 'act').length).toBeGreaterThanOrEqual(1)
     expect(guest.act(1, { type: 'cutForDeal', index: 9 })).not.toBeNull()
+  })
+
+  it('a seat cannot be taken with the player id alone, in the lobby or mid-game', async () => {
+    const [a, b, c] = [phone(net, 1), phone(net, 2), phone(net, 3)]
+    const host = hostSession(a.deps, CONFIG3)
+    const code = host.getSnapshot().lobby!.code
+    const guest = joinSession(b.deps, code)
+    await until(() => guest.getSnapshot().status === 'lobby')
+    // Lobby: a second phone claims to be player2.
+    const thief = phone(net, 2)
+    const lobbyImpostor = joinSession(thief.deps, code)
+    await until(() => lobbyImpostor.getSnapshot().status === 'failed')
+    expect(lobbyImpostor.getSnapshot().error).toBe('taken')
+    expect(host.getSnapshot().lobby!.seats.filter(s => s?.id === 'player2')).toHaveLength(1)
+    expect(guest.getSnapshot().status).toBe('lobby')
+    expect(guest.getSnapshot().mySeats).toEqual([1])
+
+    const g3 = joinSession(c.deps, code)
+    await lobbyOf(host, [guest, g3])
+    host.start()
+    const p = autoplay([host, guest, g3])
+    await until(() => view(host).rev > 10)
+    // Mid-game, while the real player is connected, and again while their link is lost.
+    const midImpostor = joinSession(phone(net, 2).deps, code)
+    await until(() => midImpostor.getSnapshot().status === 'failed')
+    expect(midImpostor.getSnapshot().error).toBe('taken')
+    p.stop()
+    b.kill()
+    await until(() => host.getSnapshot().links[1] === 'lost', 20_000)
+    const takeover = joinSession(phone(net, 2).deps, code)
+    await until(() => takeover.getSnapshot().status === 'failed')
+    expect(takeover.getSnapshot().error).toBe('taken')
+    expect(host.getSnapshot().links[1]).toBe('lost')
+    // The real phone, after a reload, still gets back in.
+    const back = resumeSaved(b.reload())!
+    await until(() => back.getSnapshot().status === 'playing')
+    expect(back.getSnapshot().mySeats).toEqual([1])
+    expect(back.getSnapshot().code).toBe(code)
+
+    // The token only ever went to the host, never to the other guest.
+    const hostPeer = lobbyFrom(net)
+    const withToken = net.log.filter(m => m.message.t === 'hello' && m.message.token)
+    expect(withToken.length).toBeGreaterThan(0)
+    for (const m of withToken) expect(m.to).toBe(hostPeer)
+    // One token per room code on a phone, and different on another code.
+    const tokens = JSON.parse(b.kv.getItem('cribbage.net.tokens')!)
+    expect(Object.keys(tokens)).toEqual([code])
+    const h2 = hostSession(phone(net, 5).deps, CONFIG2)
+    const g2 = joinSession(b.deps, h2.getSnapshot().code!)
+    await until(() => g2.getSnapshot().status === 'lobby')
+    const both = JSON.parse(b.kv.getItem('cribbage.net.tokens')!)
+    expect(both[code]).not.toBe(both[h2.getSnapshot().code!])
+  })
+
+  it('shows the room code in every status and a notice when the host rejects an action', async () => {
+    const [a, b] = [phone(net, 1), phone(net, 2)]
+    const host = hostSession(a.deps, CONFIG2)
+    const code = host.getSnapshot().code!
+    expect(code).toBe(host.getSnapshot().lobby!.code)
+    const guest = joinSession(b.deps, code.toLowerCase())
+    expect(guest.getSnapshot()).toMatchObject({ status: 'connecting', code })
+    await lobbyOf(host, [guest])
+    expect(guest.getSnapshot().code).toBe(code)
+    host.start()
+    await until(() => guest.getSnapshot().status === 'playing')
+    expect(guest.getSnapshot().code).toBe(code)
+    expect(guest.getSnapshot().notice).toBeNull()
+    expect(guest.act(1, { type: 'discard', cards: [0, 1] })).toBeNull()
+    await until(() => guest.getSnapshot().notice !== null)
+    expect(guest.getSnapshot().notice).toMatchObject({ text: 'rejected', n: 1 })
+    expect(guest.act(1, { type: 'discard', cards: [0, 1] })).toBeNull()
+    await until(() => guest.getSnapshot().notice?.n === 2)
+    expect(guest.act(1, { type: 'cutForDeal', index: 4 })).toBeNull()
+    await until(() => view(guest).cuts[1] !== null)
+    expect(guest.getSnapshot().notice?.n).toBe(2)
+    const local = createLocalSession({
+      mode: 'local', config: CONFIG2, seats: [{ id: 'x', name: 'X', avatar: '', kind: 'human' }, { id: 'y', name: 'Y', avatar: '', kind: 'human' }],
+      mySeats: [0, 1], onRecord: () => {}, storage: memoryKV(),
+    })
+    expect(local.getSnapshot().code).toBeNull()
+    const lonely = joinSession(phone(net, 7).deps, 'BCDFG')
+    await until(() => lonely.getSnapshot().status === 'failed', 25_000)
+    expect(lonely.getSnapshot().code).toBe('BCDFG')
   })
 
   it('emotes reach the other phones', async () => {

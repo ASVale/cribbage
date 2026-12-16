@@ -43,7 +43,8 @@ const EMOTE_GAP_MS = 700
 const PEER_MSGS_PER_SEC = 40
 
 const BOT_NAMES: Record<BotLevel, string> = { easy: 'Easy bot', medium: 'Medium bot', hard: 'Hard bot' }
-const ERRORS: SessionError[] = ['no-host', 'blocked', 'full', 'started', 'version', 'kicked', 'host-left', 'offline']
+const ERRORS: SessionError[] = ['no-host', 'blocked', 'full', 'started', 'version', 'kicked', 'host-left', 'offline', 'taken']
+const TOKEN = /^[A-Za-z0-9_-]{16,64}$/
 
 /** Natural pace: quick for acknowledgements, a moment's thought for anything else. */
 export const naturalPause: BotPause = a =>
@@ -57,6 +58,7 @@ const range = (n: number) => Array.from({ length: n }, (_, i) => i)
 
 const SAVE_KEY = 'cribbage.net.game'
 const RECORDED_KEY = 'cribbage.net.recorded'
+const TOKENS_KEY = 'cribbage.net.tokens'
 
 /** Where a device keeps its saved game. localStorage in the app; each simulated phone gets its own in tests. */
 export interface KV {
@@ -102,7 +104,10 @@ export const deviceKV: KV = {
 }
 
 type Saved =
-  | { v: 1; kind: 'host'; at: number; code: string; profileId: string; lobby: LobbyState; state: GameState; subs: number[]; lastActRev: number[]; endedAt: number | null }
+  | {
+    v: 1; kind: 'host'; at: number; code: string; profileId: string; lobby: LobbyState; state: GameState; subs: number[]
+    lastActRev: number[]; endedAt: number | null; tokens?: Record<string, string>
+  }
   | { v: 1; kind: 'guest'; at: number; code: string; players: string[]; scores: number[] }
   | { v: 1; kind: 'local'; at: number; mode: GameMode; state: GameState; mySeats: number[] }
 
@@ -145,6 +150,23 @@ function claimRecord(kv: KV, id: string): boolean {
   return true
 }
 
+/**
+ * This device's secret for a room code. Random, never derived from anything public, one per code so a host cannot reuse it
+ * in another room. Sent only to the host.
+ */
+function seatToken(kv: KV, code: string): string {
+  let all: Record<string, string> = {}
+  try {
+    const v = JSON.parse(kv.getItem(TOKENS_KEY) ?? '{}')
+    if (isObj(v)) all = v as Record<string, string>
+  } catch { /* start over */ }
+  if (typeof all[code] === 'string' && TOKEN.test(all[code])) return all[code]
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('')
+  const kept = Object.entries(all).slice(-19)
+  kv.setItem(TOKENS_KEY, JSON.stringify(Object.fromEntries([...kept, [code, token]])))
+  return token
+}
+
 export function resumeSaved(deps: NetDeps): GameSession | null {
   const kv = deps.storage ?? deviceKV
   const s = readSaved(kv)
@@ -156,7 +178,7 @@ export function resumeSaved(deps: NetDeps): GameSession | null {
   }
   if (s.profileId !== deps.profile.id) return null
   return runHost(deps, s.lobby.config, {
-    code: s.code, lobby: s.lobby, state: s.state, subs: s.subs, lastActRev: s.lastActRev, endedAt: s.endedAt,
+    code: s.code, lobby: s.lobby, state: s.state, subs: s.subs, lastActRev: s.lastActRev, endedAt: s.endedAt, tokens: s.tokens ?? {},
   })
 }
 
@@ -179,10 +201,10 @@ function snapshotStore(initial: SessionSnapshot) {
   }
 }
 
-const blankSnapshot = (mode: GameMode, isHost: boolean, players: number): SessionSnapshot => ({
-  mode, isHost, status: 'connecting', error: null, lobby: null, mySeats: [], views: {},
+const blankSnapshot = (mode: GameMode, isHost: boolean, players: number, code: string | null): SessionSnapshot => ({
+  mode, isHost, code, status: 'connecting', error: null, lobby: null, mySeats: [], views: {},
   links: range(players).map((): 'ok' | 'lost' => 'ok'), emotes: range(players).map(() => null), rematch: range(players).map(() => false),
-  record: null,
+  record: null, notice: null,
 })
 
 const bumpEmote = (emotes: SessionSnapshot['emotes'], seat: number, emote: Emote) =>
@@ -269,7 +291,7 @@ function runLocal(o: {
   let state = o.state
   let closed = false
   const players = state.config.players
-  const snap = snapshotStore({ ...blankSnapshot(o.mode, false, players), mySeats: [...o.mySeats] })
+  const snap = snapshotStore({ ...blankSnapshot(o.mode, false, players, null), mySeats: [...o.mySeats] })
 
   const bots = botDriver({
     state: () => (closed ? null : state),
@@ -361,7 +383,10 @@ export function hostSession(deps: NetDeps, config: GameConfig): GameSession {
 function runHost(
   deps: NetDeps,
   initialConfig: GameConfig,
-  resume: { code: string; lobby: LobbyState; state: GameState; subs: number[]; lastActRev: number[]; endedAt: number | null } | null,
+  resume: {
+    code: string; lobby: LobbyState; state: GameState; subs: number[]; lastActRev: number[]; endedAt: number | null
+    tokens: Record<string, string>
+  } | null,
 ): GameSession {
   const connect = deps.connect ?? trysteroConnect
   const kv = deps.storage ?? deviceKV
@@ -374,6 +399,8 @@ function runHost(
   let endedAt = resume?.endedAt ?? null
   let lastActRev: number[] = resume?.lastActRev ?? range(lobby.config.players).map(() => -1)
   const subs = new Set<number>(resume?.subs ?? [])
+  /** Player id -> seat token, bound on first join. Only the phone holding the token can take or retake that seat. */
+  let tokens: Record<string, string> = { ...resume?.tokens }
   let rematch: boolean[] = range(lobby.config.players).map(() => false)
   let seatPeer: (string | null)[] = range(lobby.config.players).map(() => null)
   const peers = new Map<string, HostPeer>()
@@ -389,7 +416,7 @@ function runHost(
   const startedAt = Date.now()
   const probeId = `probe-${String(startedAt).padStart(15, '0')}-${randomId()}`
 
-  const snap = snapshotStore({ ...blankSnapshot('online', true, lobby.config.players), mySeats: [0] })
+  const snap = snapshotStore({ ...blankSnapshot('online', true, lobby.config.players, code), mySeats: [0] })
   const players = () => lobby.config.players
   const pause = deps.botPause ?? naturalPause
 
@@ -412,7 +439,7 @@ function runHost(
     const prev = snap.get()
     const l = links()
     snap.set({
-      status, lobby, views,
+      status, code, lobby, views,
       links: l.every((x, i) => x === prev.links[i]) && l.length === prev.links.length ? prev.links : l,
       rematch,
     })
@@ -424,7 +451,7 @@ function runHost(
       return
     }
     writeSaved(kv, {
-      v: 1, kind: 'host', at: Date.now(), code, profileId: deps.profile.id, lobby, state, subs: [...subs], lastActRev, endedAt,
+      v: 1, kind: 'host', at: Date.now(), code, profileId: deps.profile.id, lobby, state, subs: [...subs], lastActRev, endedAt, tokens,
     })
   }
 
@@ -526,10 +553,17 @@ function runHost(
     const seat = p.seat
     seatPeer[seat] = null
     if (!state) {
+      unbind(seat)
       lobby = { ...lobby, seats: lobby.seats.map((s, i) => (i === seat ? null : s)), ready: lobby.ready.map((r, i) => (i === seat ? false : r)) }
     }
     broadcast()
     publish()
+  }
+
+  /** A lobby seat that empties releases its player id, so the seat can be taken afresh. */
+  function unbind(seat: number) {
+    const id = lobby.seats[seat]?.id
+    if (id && tokens[id]) tokens = Object.fromEntries(Object.entries(tokens).filter(([k]) => k !== id))
   }
 
   function hello(peerId: string, peer: HostPeer, m: Record<string, unknown>) {
@@ -539,7 +573,14 @@ function runHost(
     // An empty name is another host checking whether this code is taken.
     if (!profile.name) probers.set(peerId, profile.id)
     if (!profile.name || profile.id === deps.profile.id) return send({ t: 'refuse', error: 'full' }, peerId)
+    // Without a token the guest is only asking who the host is.
+    if (m.token === undefined) return send({ t: 'pong' }, peerId)
+    const token = m.token
+    if (typeof token !== 'string' || !TOKEN.test(token)) return
     let seat = seatOf(profile.id)
+    // Player ids are public (friend codes). A seated player id belongs to the phone that first joined with it.
+    const bound = tokens[profile.id]
+    if (seat >= 0 && bound !== undefined && bound !== token) return send({ t: 'refuse', error: 'taken' }, peerId)
     if (state && seat < 0) return send({ t: 'refuse', error: 'started' }, peerId)
     if (!state) {
       if (seat < 0) seat = lobby.seats.indexOf(null)
@@ -559,6 +600,7 @@ function runHost(
     }
     seatPeer[seat] = peerId
     peer.seat = seat
+    tokens = { ...tokens, [profile.id]: token }
     probing = false
     subs.delete(seat)
     deps.onPeer(profile, cleanDaily(m.daily) ?? {})
@@ -665,6 +707,7 @@ function runHost(
     probers.clear()
     peers.clear()
     code = randomCode()
+    tokens = {}
     lobby = { ...lobby, code }
     open()
     publish()
@@ -745,7 +788,9 @@ function runHost(
         const keep = new Set(order.slice(0, n - 1))
         const kept = taken.filter(i => keep.has(i))
         for (const i of taken) {
-          if (keep.has(i) || !seatPeer[i]) continue
+          if (keep.has(i)) continue
+          unbind(i)
+          if (!seatPeer[i]) continue
           send({ t: 'refuse', error: 'kicked' }, seatPeer[i]!)
           peers.delete(seatPeer[i]!)
         }
@@ -777,6 +822,7 @@ function runHost(
     },
     removeSeat(seat) {
       if (state || seat < 1 || seat >= players() || !lobby.seats[seat]) return
+      unbind(seat)
       const p = seatPeer[seat]
       if (p) {
         send({ t: 'refuse', error: 'kicked' }, p)
@@ -822,7 +868,11 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   const connect = deps.connect ?? trysteroConnect
   const kv = deps.storage ?? deviceKV
   const code = normalizeCode(rawCode) ?? rawCode.toUpperCase()
-  const snap = snapshotStore(blankSnapshot('online', false, 3))
+  const snap = snapshotStore(blankSnapshot('online', false, 3, code))
+  const token = seatToken(kv, code)
+  /** Peers asked who the host is, and peers that answered and were sent the token. */
+  const asked = new Set<string>()
+  const candidates = new Set<string>()
   let transport: Transport | null = null
   let hostPeer: string | null = null
   const roomPeers = new Set<string>()
@@ -838,8 +888,16 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   let gaveDaily = false
   let findTimer: ReturnType<typeof setTimeout> | null = null
 
-  const hello = (p: string) =>
-    transport?.send({ t: 'hello', protocol: PROTOCOL, profile: deps.profile, daily: deps.dailyPicks() }, p)
+  /** Ask a peer whether it is the host. Carries no secret. */
+  const ask = (p: string) => {
+    asked.add(p)
+    transport?.send({ t: 'hello', protocol: PROTOCOL, profile: deps.profile }, p)
+  }
+  /** Sent only to a peer that answered as host. */
+  const claimSeat = (p: string) => {
+    candidates.add(p)
+    transport?.send({ t: 'hello', protocol: PROTOCOL, profile: deps.profile, daily: deps.dailyPicks(), token }, p)
+  }
   const toHost = (m: WireMessage) => {
     if (hostPeer) transport?.send(m, hostPeer)
   }
@@ -877,12 +935,14 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   function open() {
     transport?.close()
     roomPeers.clear()
+    asked.clear()
+    candidates.clear()
     const t = connect(gameRoom(code), deps.turn)
     transport = t
     t.onPeerJoin(p => {
       if (t !== transport) return
       roomPeers.add(p)
-      hello(p)
+      ask(p)
     })
     t.onPeerLeave(p => {
       if (t !== transport) return
@@ -902,7 +962,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     if (closed || !found) return
     const s = snap.get()
     if (s.status !== 'reconnecting') snap.set({ status: 'reconnecting' })
-    roomPeers.forEach(hello)
+    roomPeers.forEach(ask)
     scheduleRetry()
   }
 
@@ -928,10 +988,16 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
 
   function onMessage(raw: unknown, peer: string) {
     if (closed || !isObj(raw) || typeof raw.t !== 'string') return
-    const answer = raw.t === 'lobby' || raw.t === 'view' || raw.t === 'refuse'
     if (peer !== hostPeer) {
-      // Only a reply to 'hello' can introduce a (new) host, for example after the host's phone reloaded.
-      if (!answer) return
+      // A peer we asked says it is the host (for example after the host's phone reloaded): give it the seat token.
+      if (raw.t === 'pong' && asked.has(peer)) {
+        asked.delete(peer)
+        return claimSeat(peer)
+      }
+      // Only the answer to the token, from a peer that was sent it, introduces a (new) host.
+      // A refusal (wrong version, full) can already come back to the question.
+      const answers = candidates.has(peer) && (raw.t === 'lobby' || raw.t === 'view' || raw.t === 'refuse')
+      if (!answers && !(raw.t === 'refuse' && asked.has(peer))) return
       hostPeer = peer
     }
     lastHeard = Date.now()
@@ -998,9 +1064,13 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
         if (error) fail(error)
         return
       }
-      case 'nack':
+      case 'nack': {
+        if (typeof raw.rev !== 'number') return
         if (pending && raw.rev === pending.rev) pending = null
+        const n = (snap.get().notice?.n ?? 0) + 1
+        snap.set({ notice: { text: 'rejected', error: typeof raw.error === 'string' ? raw.error.slice(0, 80) : '', n } })
         return
+      }
       case 'emote': {
         const emote = cleanEmote(raw.emote)
         const seat = raw.seat
