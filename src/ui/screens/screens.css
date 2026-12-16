@@ -106,6 +106,8 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 36px;
 .note .icon { margin-top: 1px; color: var(--amber); }
 .note.bad { background: #4a2523; }
 .note.bad .icon { color: #ff8a7f; }
+.app-note { width: calc(100% - 2 * var(--s4)); max-width: calc(480px - 2 * var(--s4)); margin: calc(var(--safe-t) + var(--s2)) auto 0; align-items: center; }
+.app-note + .app-note { margin-top: var(--s2); }
 
 /* Empty states, tiles */
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--s2); padding: var(--s6) var(--s4); background: var(--surface); border-radius: var(--r-lg); }

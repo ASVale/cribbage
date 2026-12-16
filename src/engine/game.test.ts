@@ -214,6 +214,7 @@ describe('muggins', () => {
     s = claim(s, 0, '7S 8H')
     expect(last(s)).toMatchObject({ type: 'points', seat: 0, points: 2, reason: 'muggins' })
     expect(s.history[0].muggins).toEqual([2, 0])
+    expect(s.history[0].mugginsFrom).toEqual([0, 2])
     expect(s.history[0].pegMissed).toEqual([0, 2])
     s = claim(s, 0, '7S 8H')
     expect(last(s)).toMatchObject({ type: 'badClaim' })
@@ -232,8 +233,17 @@ describe('muggins', () => {
     expect(s.scores).toEqual([0, 0])
     s = finish(s, 1)
     expect(last(s)).toMatchObject({ type: 'points', seat: 1, points: 2, reason: 'muggins' })
+    expect(s.history[0].mugginsFrom).toEqual([2, 0]) // seat 0 missed them
     expect(s.phase).toBe('reveal')
     expect(waitingFor(s)).toEqual([0, 1])
+  })
+  it('a deal saved before mugginsFrom existed still plays and is not given one', () => {
+    let s = toCount(toPlay(rig({ scoring: 'muggins', hands: ['7S 8D KS QH AH 2H', '8H 9H 9C 5D AC 2C'], starter: '4D' }), THROWS))
+    const { mugginsFrom: _, ...old } = s.history[0]
+    s = { ...s, history: [old] }
+    s = finish(claim(finish(s, 0), 1, '7S 8D'), 1)
+    expect(s.history[0].muggins).toEqual([0, 2])
+    expect(s.history[0].mugginsFrom).toBeUndefined()
   })
   it('always goes through muggins even with nothing missed', () => {
     let s = toCount(toPlay(rig({ scoring: 'muggins', hands: HANDS, starter: '4D' }), THROWS))

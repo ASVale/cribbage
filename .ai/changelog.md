@@ -7,3 +7,8 @@
 - Browser tests that play complete games: online with 2 and 3 players, computer, same phone, daily.
 - Optional Google sign-in (needs a client ID, see README).
 - Done ignores taps for a moment after a new step appears, so a double tap cannot give up a hand.
+- Saved games and recovery: one warning before any new game would end an unfinished or saved one (Start anyway, Continue that game); rejoining the same room continues it. Continue goes to the room for a saved lobby, and a reload on the room screen comes back to it. Discard on the Continue card; a guest save for a room that is gone is dropped after Back.
+- Updates: the app checks for a new version when it becomes visible (at most every 15 minutes) and reloads into it only when no game is live and nothing is being typed; otherwise an "Update ready" notice. Never during a game.
+- Daily streak counts a day only if played on its own date (`DailyResult.playedOn`). A daily play-out records won or lost even after a reload (game id `daily-<date>-...`).
+- Storage: banner when this phone is not saving; at the record limit or when storage is full the oldest compacted games go; one damaged record, friend or daily entry is skipped on load; data that could not be read can be brought back from the Home screen.
+- Error screen with Reload and Back to home. Room code read out by screen readers. Host Start is disabled while a guest reconnects. Muggins lost counts only this player's points (`DealRecord.mugginsFrom`).

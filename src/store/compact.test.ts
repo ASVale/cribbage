@@ -49,3 +49,26 @@ describe('compaction with the real discard analysis', () => {
     expect(small[0].history[0].dealt[1]).toEqual([])
   })
 })
+
+describe('fields added later', () => {
+  it('keeps mugginsFrom through compacting and storage, and reads records without it', async () => {
+    const { compactRecord, readRecord, serialize, readData, emptyData } = await import('./persist')
+    const { deal, game, hp, human } = await import('./fixtures')
+    const d = { ...deal(2, { dealer: 0, hands: [hp(4, 2), hp(3, 3)], crib: hp(2, 2), pegged: [1, 1], muggins: [0, 2] }), mugginsFrom: [2, 0] }
+    const r = game({ id: 'x', endedAt: 1_800_000_000_000, seats: [human('me', 'Me'), human('o', 'Ann')], mySeat: 0, scores: [100, 121], winner: 1, history: [d] })
+    expect(readRecord(JSON.parse(JSON.stringify(r))).history[0].mugginsFrom).toEqual([2, 0])
+    const stored = readData(JSON.parse(serialize({ ...emptyData(), records: [compactRecord(r)] })))
+    expect(stored.records[0].history[0].mugginsFrom).toEqual([2, 0])
+    const { mugginsFrom: _, ...old } = d
+    const plain = readData(JSON.parse(serialize({ ...emptyData(), records: [compactRecord({ ...r, id: 'y', history: [old] })] })))
+    expect(plain.records[0].history[0].mugginsFrom).toBeUndefined()
+  })
+  it('reads daily results with and without playedOn', async () => {
+    const { readData } = await import('./persist')
+    const base = { date: '2026-12-10', thrown: [1, 2], rank: 3, loss: 1, playedOut: null }
+    const d = readData({ v: 1, daily: { '2026-12-10': base, '2026-12-11': { ...base, date: '2026-12-11', playedOn: '2026-12-16' } } })
+    expect(d.daily['2026-12-10'].playedOn).toBeUndefined()
+    expect(d.daily['2026-12-11'].playedOn).toBe('2026-12-16')
+    expect(() => readData({ v: 1, daily: { '2026-12-10': { ...base, playedOn: 'soon' } } })).toThrow()
+  })
+})

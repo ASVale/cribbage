@@ -64,6 +64,8 @@ export type Saved =
     v: 1; kind: 'guest'; at: number; code: string; players: string[]; scores: number[]
     /** Verified identity of the host first met with this code. Only it is listened to on rejoining. */
     host: string
+    /** Where the guest was when saved. Missing in older saves: treat as 'game'. */
+    stage?: 'lobby' | 'game'
   }
   | { v: 1; kind: 'local'; at: number; mode: GameMode; state: GameState; mySeats: number[] }
 
@@ -86,13 +88,25 @@ export function isLive(s: Saved, now = Date.now()): boolean {
   return now - s.at < LINGER_MS
 }
 
-export function savedGame(kv: KV = deviceKV): { kind: 'host' | 'guest' | 'local'; code?: string; players: string[]; scores: number[]; at: number } | null {
+/** Where a save leaves off: in a room before the game, in a game, or after a finished game (host, for a rematch). */
+export type SavedStage = 'lobby' | 'game' | 'over'
+
+export function savedStage(s: Saved): SavedStage {
+  if (s.kind === 'guest') return s.stage ?? 'game'
+  if (s.kind === 'local') return s.state.phase === 'gameOver' ? 'over' : 'game'
+  return !s.state ? 'lobby' : s.state.phase === 'gameOver' ? 'over' : 'game'
+}
+
+export function savedGame(kv: KV = deviceKV): {
+  kind: 'host' | 'guest' | 'local'; code?: string; players: string[]; scores: number[]; at: number; stage: SavedStage
+} | null {
   const s = readSaved(kv)
   if (!s || !isLive(s)) return null
-  if (s.kind === 'guest') return { kind: s.kind, code: s.code, players: s.players, scores: s.scores, at: s.at }
-  if (s.kind === 'local') return { kind: s.kind, players: s.state.seats.map(x => x.name), scores: s.state.scores, at: s.at }
+  const stage = savedStage(s)
+  if (s.kind === 'guest') return { kind: s.kind, code: s.code, players: s.players, scores: s.scores, at: s.at, stage }
+  if (s.kind === 'local') return { kind: s.kind, players: s.state.seats.map(x => x.name), scores: s.state.scores, at: s.at, stage }
   const seats = s.state ? s.state.seats : s.lobby.seats.flatMap(x => (x ? [x] : []))
-  return { kind: s.kind, code: s.code, players: seats.map(x => x.name), scores: s.state ? s.state.scores : seats.map(() => 0), at: s.at }
+  return { kind: s.kind, code: s.code, players: seats.map(x => x.name), scores: s.state ? s.state.scores : seats.map(() => 0), at: s.at, stage }
 }
 
 export const discardSaved = (kv: KV = deviceKV) => kv.removeItem(SAVE_KEY)

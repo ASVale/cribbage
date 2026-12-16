@@ -173,7 +173,34 @@ describe('dailySummary', () => {
     const x = Object.fromEntries([r('2026-12-31', 1, 0), r('2027-01-01', 1, 0), r('2027-01-02', 1, 0)].map(v => [v.date, v]))
     expect(dailySummary(x, '2027-01-02').streak).toBe(3)
   })
+  it('counts a day for the streak only if it was played on its own date', () => {
+    // Played today: 15th and 16th on time, the 10th to 14th from the archive today.
+    const days = ['2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16']
+    const x = Object.fromEntries(days.map(date => [date, { ...r(date, date === '2026-12-12' ? 1 : 2, 1), playedOn: date >= '2026-12-15' ? date : '2026-12-16' }]))
+    const s = dailySummary(x, '2026-12-16')
+    expect(s.streak).toBe(2)
+    expect(s.bestStreak).toBe(2)
+    expect(s.played).toBe(7) // archive plays still count here
+    expect(s.bestThrows).toBe(1)
+    expect(s.avgLoss).toBe(1)
+  })
   it('is empty without results', () => {
     expect(dailySummary({}, '2026-12-16')).toEqual({ played: 0, streak: 0, bestStreak: 0, bestThrows: 0, avgLoss: null })
+  })
+})
+
+describe('muggins lost in 3 player games', () => {
+  const seats = [human('me', 'Me'), human('a', 'Ann'), human('b', 'Bob')]
+  const d = deal(3, { dealer: 1, hands: [hp(10, 6), hp(8, 5), hp(6, 6)], crib: hp(4, 4), pegged: [2, 2, 2], muggins: [0, 3, 3] })
+  const rec = (deals: typeof d[]) => game({ id: 'm3', endedAt: NOW - 1000, seats, mySeat: 0, scores: [80, 121, 90], winner: 1, history: deals })
+
+  it('counts only the points this player lost', () => {
+    // Ann took 3 from me, Bob took 3 from Ann.
+    const s = computeStats([rec([{ ...d, mugginsFrom: [3, 3, 0] }])], all, NOW)
+    expect(s.mugginsLost).toBe(3)
+    expect(s.mugginsWon).toBe(0)
+  })
+  it('older deals without mugginsFrom keep the estimate', () => {
+    expect(computeStats([rec([d])], all, NOW).mugginsLost).toBe(4) // all 6 taken, capped by the 4 I missed
   })
 })

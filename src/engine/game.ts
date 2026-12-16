@@ -37,7 +37,7 @@ function cloneRecord(r: DealRecord): DealRecord {
   return {
     ...r, dealt: r.dealt.map(h => [...h]), thrown: r.thrown.map(h => [...h]), pegged: [...r.pegged],
     pegMissed: [...r.pegMissed], hands: r.hands.map(h => h && { ...h }), crib: r.crib && { ...r.crib },
-    muggins: [...r.muggins], scoresAfter: [...r.scoresAfter],
+    muggins: [...r.muggins], scoresAfter: [...r.scoresAfter], ...(r.mugginsFrom && { mugginsFrom: [...r.mugginsFrom] }),
   }
 }
 
@@ -63,7 +63,7 @@ function cloneHistory(h: DealRecord[]): DealRecord[] {
   const r = out[out.length - 1]
   if (r) out[out.length - 1] = {
     ...r, thrown: r.thrown.slice(), pegged: r.pegged.slice(), pegMissed: r.pegMissed.slice(), hands: r.hands.slice(),
-    muggins: r.muggins.slice(), scoresAfter: r.scoresAfter.slice(),
+    muggins: r.muggins.slice(), scoresAfter: r.scoresAfter.slice(), ...(r.mugginsFrom && { mugginsFrom: r.mugginsFrom.slice() }),
   }
   return out
 }
@@ -127,7 +127,7 @@ function startDeal(s: GameState, dealer: number, seat0?: Card[]) {
   s.history.push({
     dealer, dealt: s.hands.map(h => [...h]), thrown: range(p).map(() => []), cribExtra: p === 3 ? s.crib[0] : null,
     starter: null, pegged: zeros(p), pegMissed: zeros(p), heels: false, hands: range(p).map(() => null), crib: null,
-    muggins: zeros(p), scoresAfter: [...s.scores],
+    muggins: zeros(p), mugginsFrom: zeros(p), scoresAfter: [...s.scores],
   })
   emit(s, { type: 'deal', dealer })
 }
@@ -321,10 +321,12 @@ function apply(s: GameState, seat: number, a: Action): string | null {
         const miss = s.pegMiss?.combos ?? []
         const m = matchSelection(miss, [], cards)
         if (!m.ok) return badClaim(s, seat, m.reason)
-        s.pegMiss = { seat: s.pegMiss!.seat, combos: remaining(miss, m.combos) }
+        const from = s.pegMiss!.seat
+        s.pegMiss = { seat: from, combos: remaining(miss, m.combos) }
         emit(s, { type: 'claimed', seat, combos: m.combos })
         const points = sumPoints(m.combos)
         rec.muggins[seat] += points
+        if (rec.mugginsFrom) rec.mugginsFrom[from] += points
         peg(s, seat, points, 'muggins')
         return null
       }
@@ -394,6 +396,7 @@ function apply(s: GameState, seat: number, a: Action): string | null {
       c.pending = c.pending.filter(x => x !== seat)
       const points = sumPoints(c.taken[seat])
       rec.muggins[seat] += points
+      if (rec.mugginsFrom) rec.mugginsFrom[c.seat] += points
       peg(s, seat, points, 'muggins')
       if (s.winner === null && !c.pending.length) toReveal(s)
       return null

@@ -36,16 +36,18 @@ export function netDeps(): NetDeps {
     turn: data.settings.turn,
     dailyPicks,
     onPeer: (p, daily) => updatePeer(p, daily),
-    onRecord: (r: GameRecord) => addRecord(r),
+    onRecord: recordGame,
   }
 }
 
-/** Record handler for local games. A daily play-out also marks the day's result. */
-export function recordFor(dailyDate?: string) {
-  return (r: GameRecord) => {
-    addRecord(r)
-    if (!dailyDate) return
-    const day = getData().daily[dailyDate]
-    if (day) saveDaily({ ...day, playedOut: r.winner === r.mySeat ? 'won' : 'lost' })
-  }
+/** Game id for a daily play-out. The date in it lets the result be marked even after a reload. */
+export const dailyGameId = (date: string) => `daily-${date}-${Date.now().toString(36)}`
+const DAILY_ID = /^daily-(\d{4}-\d{2}-\d{2})-/
+
+/** Keeps a finished game. A daily play-out also marks the day's result, also when it was resumed from a save. */
+export function recordGame(r: GameRecord) {
+  addRecord(r)
+  const date = r.mode === 'daily' ? DAILY_ID.exec(r.id)?.[1] : undefined
+  const day = date ? getData().daily[date] : undefined
+  if (day) saveDaily({ ...day, playedOut: r.winner === r.mySeat ? 'won' : 'lost' })
 }

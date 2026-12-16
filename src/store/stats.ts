@@ -49,7 +49,7 @@ function included(r: GameRecord, f: StatsFilter, cutoff: number): boolean {
  * 'me' is each record's mySeat. Points averages use points taken (what was pegged); bestHand, hands20Plus and
  * the histogram use points available. A daily-mode record is left out. Skunks and doubles count each opponent
  * skunked in games I won. mugginsWon is points gained, mugginsLost points opponents took from what I missed
- * (never more than I actually missed that deal).
+ * (for older deals without mugginsFrom, an estimate never more than I actually missed that deal).
  */
 export function computeStats(records: GameRecord[], filter: StatsFilter, now: number = Date.now()): Stats {
   const cutoff = filter.days === 'all' ? -Infinity : now - filter.days * DAY
@@ -129,8 +129,12 @@ export function computeStats(records: GameRecord[], filter: StatsFilter, now: nu
 
       if (dealer && d.heels) s.heels++
       s.mugginsWon += d.muggins[me] ?? 0
-      const taken = d.muggins.reduce((n, p, seat) => (seat === me ? n : n + p), 0)
-      s.mugginsLost += Math.min(taken, missedHere + (d.pegMissed[me] ?? 0))
+      if (d.mugginsFrom) s.mugginsLost += d.mugginsFrom[me] ?? 0
+      else {
+        // Older deals do not say whose misses were taken: estimate, never more than I missed.
+        const taken = d.muggins.reduce((n, p, seat) => (seat === me ? n : n + p), 0)
+        s.mugginsLost += Math.min(taken, missedHere + (d.pegMissed[me] ?? 0))
+      }
 
       const l = dealLoss(r, i)
       if (l !== null) {
@@ -161,10 +165,15 @@ const dayNumber = (key: string) => {
   return Math.round(Date.UTC(y, m - 1, d) / DAY)
 }
 
-/** Daily streak: consecutive days ending today, or yesterday if today is not played yet. */
+/**
+ * Daily streak: consecutive days ending today, or yesterday if today is not played yet. A day counts for the streak
+ * only if it was played on its own date (results saved before playedOn existed count as before). Archive plays
+ * still count for played, best throws and average loss.
+ */
 export function dailySummary(daily: Record<string, DailyResult>, today: string) {
   const entries = Object.entries(daily).filter(([k]) => /^\d{4}-\d{2}-\d{2}$/.test(k))
-  const days = new Set(entries.map(([k]) => dayNumber(k)))
+  const played = entries.length
+  const days = new Set(entries.filter(([k, r]) => r.playedOn === undefined || r.playedOn === k).map(([k]) => dayNumber(k)))
   const t = dayNumber(today)
 
   let streak = 0
@@ -179,5 +188,5 @@ export function dailySummary(daily: Record<string, DailyResult>, today: string) 
 
   const bestThrows = entries.filter(([, r]) => r.rank === 1).length
   const avgLoss = entries.length ? entries.reduce((n, [, r]) => n + r.loss, 0) / entries.length : null
-  return { played: days.size, streak, bestStreak, bestThrows, avgLoss }
+  return { played, streak, bestStreak, bestThrows, avgLoss }
 }

@@ -186,11 +186,13 @@ export function createLocalSession(o: {
   mySeats: number[]
   position?: { dealer: number; scores: number[]; seat0Cards: Card[] }
   onRecord: (r: GameRecord) => void
+  /** Game id, at most 64 characters. A random one if missing. */
+  id?: string
   botPause?: BotPause
   storage?: KV
   lock?: SessionLock
 }): GameSession {
-  const opts = { id: randomId(), now: Date.now() }
+  const opts = { id: o.id ?? randomId(), now: Date.now() }
   const state = o.position
     ? createPosition({ config: o.config, seats: o.seats, seed: randomSeed(), ...o.position, ...opts })
     : createGame(o.config, o.seats, randomSeed(), opts)
@@ -863,8 +865,8 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     return s === null ? null : snap.get().views[s] ?? null
   }
 
-  function saveGuest(players: string[], scores: number[]) {
-    if (hostUser) writeSaved(kv, { v: 1, kind: 'guest', at: Date.now(), code, players, scores, host: hostUser })
+  function saveGuest(players: string[], scores: number[], stage: 'lobby' | 'game') {
+    if (hostUser) writeSaved(kv, { v: 1, kind: 'guest', at: Date.now(), code, players, scores, host: hostUser, stage })
   }
   const dropSave = () => discardIf(kv, s => s.kind === 'guest' && s.code === code)
 
@@ -974,7 +976,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
           emotes: prev.emotes.length === n ? prev.emotes : range(n).map(() => null),
           rematch: prev.rematch.length === n ? prev.rematch : range(n).map(() => false),
         })
-        if (!inGame) saveGuest(l.seats.flatMap(s => (s ? [s.name] : [])), l.seats.flatMap(s => (s ? [0] : [])))
+        if (!inGame) saveGuest(l.seats.flatMap(s => (s ? [s.name] : [])), l.seats.flatMap(s => (s ? [0] : [])), 'lobby')
         const daily = cleanDaily(raw.daily)
         if (!gaveDaily && daily && l.seats[0]) {
           gaveDaily = true
@@ -1006,7 +1008,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
         if (pending && view.rev > pending.rev) pending = null
         else if (pending && wasLost) sendPending()
         // The save stays until the result has arrived, so a phone that reloads at the end still gets it.
-        if (!record || !over) saveGuest(view.seats.map(s => s.name), [...view.scores])
+        if (!record || !over) saveGuest(view.seats.map(s => s.name), [...view.scores], 'game')
         takeEnd()
         return
       }

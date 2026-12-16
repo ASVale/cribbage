@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react'
 import type { BotLevel } from '../../engine/types'
 import type { GameSession, SessionError } from '../../net/types'
 import { Avatar, Icon, Sheet } from '../kit'
 import { dropActive, getActive, netDeps, onActiveChange, setActive } from './active'
 import { ConfigFields, LEVELS } from './ConfigFields'
-import { getData, hostSession, joinSession, joinUrl, normalizeCode, sendInvite, updateSettings, useAppData } from './deps'
+import { getData, hostSession, joinSession, joinUrl, normalizeCode, resumeSaved, sendInvite, updateSettings, useAppData } from './deps'
 import { ArtOnline, go, Page, TopBar } from './parts'
 import { Qr } from './Qr'
+import { guardStart } from './StartGuard'
+import { deviceKV, discardIf } from '../../net/saved'
 import { shareOrCopy, toast } from './toast'
 
 export const ERROR_TEXT: Record<SessionError, { title: string; text: string }> = {
@@ -25,10 +27,29 @@ export const ERROR_TEXT: Record<SessionError, { title: string; text: string }> =
 /** Friend to invite once the new room is open. Set by the friends screen. */
 let pendingInvite: string | null = null
 export function challenge(friendId: string) {
-  const data = getData()
-  pendingInvite = friendId
-  setActive(hostSession(netDeps(), data.settings.lastConfig))
-  go('#/lobby')
+  guardStart(() => {
+    pendingInvite = friendId
+    setActive(hostSession(netDeps(), getData().settings.lastConfig))
+    go('#/lobby')
+  })
+}
+
+/**
+ * After a failed rejoin where the room is gone (nobody answers, or the host left), a guest's save can never be
+ * continued, so it is dropped when the player goes back.
+ */
+export function dropDeadGuestSave(s: { isHost: boolean; status: string; error: SessionError | null; code: string | null }) {
+  if (s.isHost || s.status !== 'failed' || (s.error !== 'no-host' && s.error !== 'host-left') || !s.code) return
+  discardIf(deviceKV, x => x.kind === 'guest' && x.code === s.code)
+}
+
+/** Room code, read letter by letter by screen readers (the label needs a role to be read). */
+function RoomCode({ code, style }: { code: string; style?: CSSProperties }) {
+  return (
+    <div className="room-code" style={style} role="img" aria-label={`Room code ${code.split('').join(' ')}`}>
+      {code.split('').map((ch, i) => <span key={i} aria-hidden>{ch}</span>)}
+    </div>
+  )
 }
 
 export function Online({ joinCode }: { joinCode?: string }) {
@@ -39,13 +60,15 @@ export function Online({ joinCode }: { joinCode?: string }) {
   const join = (raw: string) => {
     const c = normalizeCode(raw)
     if (!c) { setError('A room code is 5 letters, like KTRBW.'); return }
-    setActive(joinSession(netDeps(), c))
-    go('#/lobby')
+    guardStart(() => {
+      setActive(joinSession(netDeps(), c))
+      go('#/lobby')
+    }, c)
   }
-  const create = () => {
+  const create = () => guardStart(() => {
     setActive(hostSession(netDeps(), data.settings.lastConfig))
     go('#/lobby')
-  }
+  })
   const submit = (e: FormEvent) => { e.preventDefault(); join(code) }
 
   const auto = useRef('')
@@ -86,7 +109,16 @@ function useSession(session: GameSession) {
 
 export function LobbyRoute() {
   const session = useSyncExternalStore(onActiveChange, getActive)
-  useEffect(() => { if (!session) go('#/online') }, [session])
+  // Opened without a session (a reload): try the saved room once. A session that ends later goes back to Online.
+  const [tried, setTried] = useState(() => getActive() !== null)
+  useEffect(() => {
+    if (session) return
+    if (tried) { go('#/online'); return }
+    setTried(true)
+    const s = resumeSaved(netDeps())
+    if (s) setActive(s)
+    else go('#/online')
+  }, [session, tried])
   return session ? <Lobby session={session} /> : null
 }
 
@@ -123,6 +155,7 @@ function Lobby({ session }: { session: GameSession }) {
 
   if (snap.status === 'failed') {
     const e = ERROR_TEXT[snap.error ?? 'offline']
+    const back = () => { dropDeadGuestSave(snap); dropActive() }
     return (
       <Page>
         <TopBar title="Play online" back="#/online" />
@@ -130,8 +163,8 @@ function Lobby({ session }: { session: GameSession }) {
           <span className="empty-icon" style={{ color: '#ff8a7f' }}><Icon name={snap.error === 'blocked' || snap.error === 'offline' ? 'wifi' : 'info'} size={30} /></span>
           <h3>{e.title}</h3>
           <p className="dim">{e.text}</p>
-          <button className="btn primary wide" onClick={() => { dropActive(); go('#/online') }}>Try again</button>
-          <a className="btn ghost wide" href="#/" onClick={() => dropActive()}>Back home</a>
+          <button className="btn primary wide" onClick={() => { back(); go('#/online') }}>Try again</button>
+          <a className="btn ghost wide" href="#/" onClick={back}>Back home</a>
         </div>
       </Page>
     )
@@ -144,7 +177,7 @@ function Lobby({ session }: { session: GameSession }) {
         <div className="empty">
           <span className="spinner" style={{ width: 36, height: 36, borderWidth: 4 }} />
           <h3>{snap.isHost ? 'Opening the room' : 'Looking for the host'}</h3>
-          {snap.code && <p className="room-code" style={{ fontSize: 24 }} aria-label={`Room ${snap.code.split('').join(' ')}`}>{snap.code.split('').map((ch, i) => <span key={i} aria-hidden>{ch}</span>)}</p>}
+          {snap.code && <RoomCode code={snap.code} style={{ fontSize: 24 }} />}
           <p className="dim">{snap.isHost ? 'This takes a few seconds.' : 'Keep this screen open. It can take up to half a minute.'}</p>
           <button className="btn wide" onClick={leave}>Cancel</button>
         </div>
@@ -156,6 +189,7 @@ function Lobby({ session }: { session: GameSession }) {
   const url = joinUrl(code)
   const full = lobby.seats.every(Boolean)
   const allReady = lobby.ready.every((r, i) => r || !lobby.seats[i])
+  const lost = lobby.seats.find((s, i) => i !== 0 && s?.kind === 'human' && snap.links[i] === 'lost')
   const share = () => shareOrCopy({ title: 'Cribbage', text: `Join my cribbage game. Code ${code}.`, url })
 
   return (
@@ -166,9 +200,7 @@ function Lobby({ session }: { session: GameSession }) {
 
       <div className="panel stack" style={{ alignItems: 'center', textAlign: 'center' }}>
         <p className="dim small">Room code</p>
-        <div className="room-code" aria-label={`Room code ${code.split('').join(' ')}`}>
-          {code.split('').map((ch, i) => <span key={i} aria-hidden>{ch}</span>)}
-        </div>
+        <RoomCode code={code} />
         <Qr text={url} label="QR code with the room link" />
         <div className="row" style={{ width: '100%' }}>
           <button className="btn grow" onClick={share}><Icon name="share" size={20} />Share link</button>
@@ -210,9 +242,9 @@ function Lobby({ session }: { session: GameSession }) {
               <ConfigFields config={lobby.config} onChange={c => { session.setConfig(c); updateSettings({ lastConfig: c }) }} />
             </div>
           </details>
-          <button className="btn primary big wide" disabled={!full || !allReady} onClick={() => session.start()}>Start game</button>
-          <p className="dim small" style={{ textAlign: 'center', marginTop: -8 }}>
-            {!full ? 'Fill every seat with a friend or the computer.' : !allReady ? 'Waiting for everyone to be ready.' : 'Everyone is here.'}
+          <button className="btn primary big wide" disabled={!full || !allReady || !!lost} onClick={() => session.start()} aria-describedby="start-why">Start game</button>
+          <p id="start-why" className="dim small" style={{ textAlign: 'center', marginTop: -8 }}>
+            {!full ? 'Fill every seat with a friend or the computer.' : lost ? `Waiting for ${lost.name} to reconnect.` : !allReady ? 'Waiting for everyone to be ready.' : 'Everyone is here.'}
           </p>
         </>
       ) : (

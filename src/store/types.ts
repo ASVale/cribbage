@@ -28,6 +28,8 @@ export interface DailyResult {
   loss: number
   /** Result of playing the position out against the computer, if done. */
   playedOut: 'won' | 'lost' | null
+  /** Local date ('YYYY-MM-DD') the throw was made. Only a day played on its own date counts for the streak. */
+  playedOn?: string
 }
 
 export interface AppData {

@@ -120,6 +120,8 @@ export interface DealRecord {
   crib: { available: number; taken: number } | null
   /** Points gained from opponents' misses. */
   muggins: number[]
+  /** Points each seat lost to opponents' muggins. Missing in deals recorded before it was added. */
+  mugginsFrom?: number[]
   scoresAfter: number[]
 }
 

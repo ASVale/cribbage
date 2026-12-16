@@ -13,9 +13,12 @@ import { NewGame } from './screens/NewGame'
 import { LobbyRoute, Online } from './screens/Online'
 import { go } from './screens/parts'
 import { Profile } from './screens/Profile'
+import { guardStart, StartGuard } from './screens/StartGuard'
 import { Stats } from './screens/Stats'
 import { Toaster } from './screens/toast'
+import { applyUpdate, onUpdateChange, updateWaiting } from './screens/update'
 import { Welcome } from './screens/Welcome'
+import { isStored } from '../store/store'
 import './screens/screens.css'
 
 const readHash = () => location.hash.replace(/^#\/?/, '')
@@ -65,6 +68,7 @@ export function App() {
   const data = useAppData()
   const hash = useHash()
   const session = useSyncExternalStore(onActiveChange, getActive)
+  const update = useSyncExternalStore(onUpdateChange, updateWaiting)
   const [invite, setInvite] = useState<Invite | null>(null)
   const [route, ...rest] = hash.split('/')
   const param = decodeURIComponent(rest.join('/'))
@@ -115,15 +119,31 @@ export function App() {
   const answer = (accepted: boolean) => {
     if (!invite) return
     invite.reply(accepted)
-    if (accepted) {
-      setActive(joinSession(netDeps(), invite.code))
-      go('#/lobby')
-    }
     setInvite(null)
+    if (accepted) {
+      const code = invite.code
+      guardStart(() => {
+        setActive(joinSession(netDeps(), code))
+        go('#/lobby')
+      }, code)
+    }
   }
 
   return (
     <div className={`app${inGame ? '' : ' has-tabs'}`}>
+      {!inGame && !isStored() && (
+        <div className="note bad app-note" role="status">
+          <Icon name="info" size={20} />
+          <span>This phone is not saving your games. They will be lost when the app closes.</span>
+        </div>
+      )}
+      {!inGame && update && (
+        <div className="note app-note" role="status">
+          <Icon name="install" size={20} />
+          <span className="grow">Update ready</span>
+          <button className="link-btn" onClick={applyUpdate}>Update now</button>
+        </div>
+      )}
       {screen}
       {!inGame && <TabBar current={tab} dailyDot={!data.daily[dateKey(new Date())]} />}
       <Sheet open={!!invite} onClose={() => answer(false)} title="Game invitation">
@@ -137,6 +157,7 @@ export function App() {
           </div>
         )}
       </Sheet>
+      <StartGuard />
       <Toaster />
     </div>
   )

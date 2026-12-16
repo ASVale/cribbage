@@ -3,7 +3,7 @@ import { cardName } from '../../engine/score'
 import type { Card } from '../../engine/types'
 import type { Friend } from '../../store/types'
 import { Avatar, Icon } from '../kit'
-import { recordFor, setActive } from './active'
+import { dailyGameId, recordGame, setActive } from './active'
 import {
   createLocalSession, dailyHand, dailySummary, dateKey, FIRST_DAY, PlayingCard, rankThrows, saveDaily, useAppData,
   type ThrowEval,
@@ -11,6 +11,7 @@ import {
 import { MiniCards, useWidth } from './MiniCard'
 import { botSeat } from './NewGame'
 import { fixed, go, longDate, Page, pct, Section, Tile, TopBar } from './parts'
+import { guardStart } from './StartGuard'
 import { shareOrCopy } from './toast'
 
 const sameSet = (a: Card[], b: Card[]) => a.length === b.length && a.every(c => b.includes(c))
@@ -57,7 +58,10 @@ function Choose({ day, hand }: { day: string; hand: Hand }) {
   const submit = () => {
     const ranked = rankThrows(hand.cards, hand.isDealer, 2)
     const i = ranked.findIndex(t => sameSet(t.thrown, picked))
-    saveDaily({ date: day, thrown: [picked[0], picked[1]], rank: i + 1, loss: Math.max(0, ranked[0].total - ranked[i].total), playedOut: null })
+    saveDaily({
+      date: day, thrown: [picked[0], picked[1]], rank: i + 1, loss: Math.max(0, ranked[0].total - ranked[i].total), playedOut: null,
+      playedOn: dateKey(new Date()),
+    })
   }
 
   return (
@@ -96,16 +100,16 @@ function Results({ day, hand, thrown }: { day: string; hand: Hand; thrown: Card[
     const streak = summary.streak > 1 ? ` Streak: ${summary.streak} days.` : ''
     shareOrCopy({ title: 'Cribbage daily hand', text: `Cribbage daily hand, ${longDate(day)}. ${verdict}${streak} Your turn:`, url: location.href.split('#')[0] + '#/daily' })
   }
-  const playOut = () => {
+  const playOut = () => guardStart(() => {
     const me = { ...data.profile!, kind: 'human' as const }
     setActive(createLocalSession({
       mode: 'daily', config: { players: 2, target: 121, scoring: data.settings.lastConfig.scoring },
       seats: [me, botSeat('hard', 1)], mySeats: [0],
       position: { dealer: hand.isDealer ? 0 : 1, scores: [...hand.scores], seat0Cards: [...hand.cards] },
-      onRecord: recordFor(day),
+      id: dailyGameId(day), onRecord: recordGame,
     }))
     go('#/game')
-  }
+  })
 
   return (
     <>
@@ -207,7 +211,7 @@ function Calendar({ today, current }: { today: string; current: string }) {
         <span style={{ minWidth: 92, textAlign: 'center', fontWeight: 800 }}>{first.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span>
         <button className="icon-btn" disabled={!canFwd} onClick={() => shift(1)} aria-label="Next month" style={{ opacity: canFwd ? 1 : .3 }}><Icon name="forward" size={20} /></button>
       </div>}>
-      <div className="cal" role="grid" aria-label="Past daily hands">
+      <div className="cal" role="group" aria-label="Past daily hands">
         {WEEKDAYS.map((d, i) => <span key={i} className="cal-head" aria-hidden>{d}</span>)}
         {Array.from({ length: lead }, (_, i) => <span key={`x${i}`} />)}
         {Array.from({ length: days }, (_, i) => {

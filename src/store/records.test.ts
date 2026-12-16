@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { NOW, deal, game, hp, human } from './fixtures'
-import { MAX_RECORD_PHOTOS, addRecord, deleteRecord, getData, reloadStore } from './store'
+import { MAX_RECORDS } from './persist'
+import { MAX_RECORD_PHOTOS, addRecord, deleteRecord, exportBackup, getData, importBackup, reloadStore } from './store'
 
 beforeEach(() => {
   localStorage.clear()
@@ -25,6 +26,18 @@ describe('records from other phones', () => {
     // A photo already stored is still welcome.
     addRecord(rec(999, photo(0)))
     expect(getData().records.find(r => r.id === 'r999')!.seats[1].avatar).toBe(photo(0))
+  })
+
+  it('at the record limit, the oldest compacted game makes room for a new one', () => {
+    const file = JSON.parse(exportBackup())
+    file.data.records = Array.from({ length: MAX_RECORDS }, (_, i) => rec(i, 'preset:fox'))
+    expect(importBackup(JSON.stringify(file)).ok).toBe(true)
+    expect(getData().records).toHaveLength(MAX_RECORDS)
+    addRecord(rec(MAX_RECORDS, 'preset:fox'))
+    const ids = getData().records.map(r => r.id)
+    expect(ids).toHaveLength(MAX_RECORDS)
+    expect(ids[0]).toBe('r1')
+    expect(ids[ids.length - 1]).toBe('r' + MAX_RECORDS)
   })
 
   it('deletes a record', () => {

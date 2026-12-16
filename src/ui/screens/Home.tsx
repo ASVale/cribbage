@@ -1,13 +1,65 @@
 import { useMemo, useState } from 'react'
-import { Avatar, Icon } from '../kit'
-import { getActive, netDeps, setActive } from './active'
-import { computeStats, dailyHand, dateKey, discardSaved, PlayingCard, resumeSaved, savedGame, useAppData } from './deps'
+import { corruptText, dropCorrupt, recoverCorrupt } from '../../store/store'
+import { deviceKV, readSaved } from '../../net/saved'
+import { Avatar, Icon, Sheet } from '../kit'
+import { getActive, setActive } from './active'
+import { computeStats, dailyHand, dateKey, discardSaved, PlayingCard, savedGame, useAppData } from './deps'
 import { dismissInstallHint, showInstallHint } from './install'
-import { ago, ArtBot, ArtLocal, ArtOnline, go, ModeCard, Page, pct, Section } from './parts'
+import { ago, ArtBot, ArtLocal, ArtOnline, ModeCard, Page, pct, Section } from './parts'
 import { RecordRow } from './records'
+import { continueGame } from './StartGuard'
+import { riskOfSaved } from './startRisk'
+import { toast } from './toast'
 
 function greeting(h = new Date().getHours()) {
   return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+}
+
+/** Saved data that could not be read at start is kept aside. Offer to bring back what can be read, or keep a copy. */
+function Unreadable() {
+  const [text, setText] = useState(corruptText)
+  const [open, setOpen] = useState(false)
+  const [sure, setSure] = useState(false)
+  if (text === null) return null
+  const close = () => { setOpen(false); setSure(false) }
+  const recover = () => {
+    const r = recoverCorrupt()
+    if (!r.ok) { toast('It could not be read. Save a copy to keep it.'); return }
+    toast(r.added ? `Brought back ${r.added} ${r.added === 1 ? 'item' : 'items'}` : 'Nothing more could be brought back')
+    close()
+    setText(corruptText())
+  }
+  const saveCopy = () => {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `cribbage-unreadable-${dateKey(new Date())}.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  const remove = () => {
+    if (!sure) { setSure(true); return }
+    dropCorrupt()
+    close()
+    setText(null)
+  }
+  return (
+    <>
+      <div className="note bad" role="status">
+        <Icon name="info" size={20} />
+        <span className="grow">Some saved data could not be read.</span>
+        <button className="link-btn" onClick={() => setOpen(true)}>Fix</button>
+      </div>
+      <Sheet open={open} onClose={close} title="Saved data could not be read">
+        <div className="stack">
+          <p className="dim">It was kept aside. You can bring back the games, friends and daily hands that can still be read.</p>
+          <button className="btn primary wide" onClick={recover}>Bring back what I can</button>
+          <button className="btn wide" onClick={saveCopy}>Save a copy</button>
+          <button className="btn ghost wide" onClick={remove}>{sure ? 'Remove it for good' : 'Remove it'}</button>
+        </div>
+      </Sheet>
+    </>
+  )
 }
 
 export function Home() {
@@ -21,11 +73,21 @@ export function Home() {
   const todayResult = data.daily[today]
   const recent = useMemo(() => [...data.records].sort((a, b) => b.endedAt - a.endedAt).slice(0, 4), [data.records])
 
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+
   const resume = () => {
-    const s = getActive() ?? resumeSaved(netDeps())
-    if (!s) { discardSaved(); setSaved(null); return }
-    setActive(s)
-    go(s.getSnapshot().status === 'lobby' ? '#/lobby' : '#/game')
+    if (continueGame()) return
+    discardSaved()
+    setSaved(null)
+    toast('That game can no longer be continued')
+  }
+  const endsForOthers = confirmDiscard && !!riskOfSaved(readSaved(deviceKV))?.endsForOthers
+  const discard = () => {
+    // Leaving a live session first lets a host tell the other players the game is over.
+    if (getActive()) setActive(null)
+    discardSaved()
+    setSaved(null)
+    setConfirmDiscard(false)
   }
 
   return (
@@ -44,17 +106,33 @@ export function Home() {
       </header>
 
       {saved && (
-        <button className="continue" onClick={resume}>
-          <span className="play-dot"><Icon name="play" size={20} /></span>
-          <span className="grow">
-            <span className="row-title">Continue game</span>
-            <span className="small" style={{ opacity: .85 }}>
-              {saved.players.map((p, i) => `${p} ${saved.scores[i] ?? 0}`).join(' · ')} · {ago(saved.at)}
+        <div className="stack" style={{ gap: 'var(--s1)' }}>
+          <button className="continue" onClick={resume}>
+            <span className="play-dot"><Icon name="play" size={20} /></span>
+            <span className="grow">
+              <span className="row-title">{saved.stage === 'lobby' ? 'Back to your room' : 'Continue game'}</span>
+              <span className="small" style={{ opacity: .85 }}>
+                {saved.stage === 'lobby'
+                  ? `${saved.players.join(', ')} · ${ago(saved.at)}`
+                  : `${saved.players.map((p, i) => `${p} ${saved.scores[i] ?? 0}`).join(' · ')} · ${ago(saved.at)}`}
+              </span>
             </span>
-          </span>
-          <Icon name="forward" size={20} />
-        </button>
+            <Icon name="forward" size={20} />
+          </button>
+          <button className="link-btn" style={{ alignSelf: 'flex-end', color: 'var(--text-dim)' }} onClick={() => setConfirmDiscard(true)}>Discard</button>
+        </div>
       )}
+
+      <Sheet open={confirmDiscard} onClose={() => setConfirmDiscard(false)} title="Discard this game?">
+        <div className="stack">
+          <p>You will not be able to continue it.</p>
+          {endsForOthers && <p><b>The game also ends for the other players.</b></p>}
+          <button className="btn wide" onClick={() => setConfirmDiscard(false)}>Keep it</button>
+          <button className="btn primary wide" onClick={discard}>Discard game</button>
+        </div>
+      </Sheet>
+
+      <Unreadable />
 
       {hint && (
         <div className="install-hint">

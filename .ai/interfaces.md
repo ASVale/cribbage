@@ -36,10 +36,10 @@ FIRST_DAY: string                           // archive start
 ```ts
 // session.ts
 interface NetDeps { profile: PlayerProfile; turn: Settings['turn']; dailyPicks: () => DailyPicks; onPeer: (p: PlayerProfile, daily: DailyPicks) => void; onRecord: (r: GameRecord) => void }
-createLocalSession(o: { mode: 'local' | 'bot' | 'daily'; config: GameConfig; seats: SeatInfo[]; mySeats: number[]; position?: { dealer: number; scores: number[]; seat0Cards: Card[] }; onRecord: (r: GameRecord) => void }): GameSession
+createLocalSession(o: { mode: 'local' | 'bot' | 'daily'; config: GameConfig; seats: SeatInfo[]; mySeats: number[]; position?: { dealer: number; scores: number[]; seat0Cards: Card[] }; onRecord: (r: GameRecord) => void; id?: string }): GameSession  // daily play-outs use id 'daily-<date>-...'
 hostSession(deps: NetDeps, config: GameConfig): GameSession
 joinSession(deps: NetDeps, code: string): GameSession
-savedGame(): { kind: 'host' | 'guest' | 'local'; code?: string; players: string[]; scores: number[]; at: number } | null   // unfinished game on this device
+savedGame(): { kind: 'host' | 'guest' | 'local'; code?: string; players: string[]; scores: number[]; at: number; stage: 'lobby' | 'game' | 'over' } | null   // unfinished game on this device
 resumeSaved(deps: NetDeps): GameSession | null
 discardSaved(): void
 joinUrl(code: string): string; codeFromUrl(url: string): string | null; normalizeCode(text: string): string | null
@@ -57,7 +57,9 @@ saveProfile(p: { name: string; avatar: string }): PlayerProfile     // creates t
 updateSettings(patch: Partial<Settings>): void
 addFriend(p: PlayerProfile): void; removeFriend(id: string): void; updatePeer(p: PlayerProfile, daily: DailyPicks): void  // refreshes an existing friend only
 addRecord(r: GameRecord): void                                       // ignores duplicate ids
-saveDaily(r: DailyResult): void
+saveDaily(r: DailyResult): void                                     // playedOn defaults to today
+corruptText(): string | null; recoverCorrupt(): { ok: true; added: number } | { ok: false }; dropCorrupt(): void  // data that could not be read at start
+isStored(): boolean                                                  // false: nothing is being saved on this phone
 exportBackup(): string; importBackup(text: string): { ok: true } | { ok: false; error: string }
 friendCode(p: PlayerProfile): string; parseFriendCode(text: string): PlayerProfile | null; friendUrl(p): string; friendFromUrl(url): PlayerProfile | null  // avatar photos are left out of codes
 // stats.ts

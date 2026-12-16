@@ -171,6 +171,7 @@ function readDaily(v: unknown, key: string): DailyResult {
     rank: int(o.rank, 1, 15, 'rank'),
     loss: num(o.loss, 0, 100, 'loss'),
     playedOut: o.playedOut === null || o.playedOut === undefined ? null : oneOf(o.playedOut, ['won', 'lost'] as const, 'playedOut'),
+    ...(o.playedOn !== undefined && { playedOn: validDate(o.playedOn) ? o.playedOn : bad('playedOn') }),
   }
 }
 
@@ -214,14 +215,15 @@ function readDeal(v: unknown, n: number): DealRecord {
     hands: hands.map(h => obj2pair(h, 'hands')),
     crib: obj2pair(o.crib ?? null, 'crib'),
     muggins: ints(o.muggins, n, 0, 121, 'muggins'),
+    ...(o.mugginsFrom !== undefined && { mugginsFrom: ints(o.mugginsFrom, n, 0, 121, 'mugginsFrom') }),
     scoresAfter: list(o.scoresAfter, n, 'scoresAfter').map(s => int(s, 0, 400, 'scoresAfter')),
   }
 }
 
-/** [dealer, cribExtra, starter, heels, mineDealt, mineThrown, pegged, pegMissed, hands, crib, muggins] */
+/** [dealer, cribExtra, starter, heels, mineDealt, mineThrown, pegged, pegMissed, hands, crib, muggins, mugginsFrom?] */
 function readCompactDeal(v: unknown, n: number, my: number): DealRecord {
-  const a = list(v, 11, 'deal')
-  if (a.length !== 11) bad('deal')
+  const a = list(v, 12, 'deal')
+  if (a.length < 11) bad('deal')
   const hands = list(a[8], n, 'hands')
   if (hands.length !== n) bad('hands')
   const dealt = [] as Card[][], thrown = [] as Card[][]
@@ -241,6 +243,7 @@ function readCompactDeal(v: unknown, n: number, my: number): DealRecord {
     hands: hands.map(h => pairOrNull(h, 'hands')),
     crib: pairOrNull(a[9], 'crib'),
     muggins: ints(a[10], n, 0, 121, 'muggins'),
+    ...(a.length === 12 && { mugginsFrom: ints(a[11], n, 0, 121, 'mugginsFrom') }),
     scoresAfter: [],
   }
 }
@@ -360,7 +363,7 @@ function encodeRecord(r: GameRecord): Encoded {
       ...head,
       deals: r.history.map(d => [
         d.dealer, d.cribExtra ?? -1, d.starter ?? -1, d.heels ? 1 : 0, d.dealt[my] ?? [], d.thrown[my] ?? [],
-        d.pegged, d.pegMissed, d.hands.map(asPair), asPair(d.crib), d.muggins,
+        d.pegged, d.pegMissed, d.hands.map(asPair), asPair(d.crib), d.muggins, ...(d.mugginsFrom ? [d.mugginsFrom] : []),
       ]),
     }
   } else {
@@ -391,8 +394,22 @@ export const recordSize = (r: GameRecord) => encodeRecord(r).json.length
 
 // ---- Reading
 
-/** Fully checks the saved form and returns a fresh AppData. Throws Bad (any Error) if anything is wrong. */
-export function readData(v: unknown): AppData {
+/**
+ * Fully checks the saved form and returns a fresh AppData. Throws Bad (any Error) if anything is wrong.
+ * With `lenient` (reading this phone's own storage), a bad friend, daily entry, photo or game record is skipped
+ * instead, so one damaged item does not cost everything else. Profile, settings and the overall shape still throw.
+ */
+export function readData(v: unknown, lenient = false): AppData {
+  const each = <T>(read: () => T, keep: (x: T) => void) => {
+    let x: T
+    try {
+      x = read()
+    } catch (e) {
+      if (lenient) return
+      throw e
+    }
+    keep(x)
+  }
   const o = obj(v, 'data')
   if (o.v !== 1) bad('version')
   let profile: AppData['profile'] = null
@@ -407,10 +424,14 @@ export function readData(v: unknown): AppData {
   const friends: Friend[] = []
   const seen = new Set<string>()
   for (const f of list(o.friends ?? [], MAX_FRIENDS, 'friends')) {
-    const friend = readFriend(f)
-    if (seen.has(friend.id) || friend.id === profile?.id) bad('friend id')
-    seen.add(friend.id)
-    friends.push(friend)
+    each(() => {
+      const friend = readFriend(f)
+      if (seen.has(friend.id) || friend.id === profile?.id) bad('friend id')
+      return friend
+    }, friend => {
+      seen.add(friend.id)
+      friends.push(friend)
+    })
   }
 
   const daily: Record<string, DailyResult> = {}
@@ -418,8 +439,7 @@ export function readData(v: unknown): AppData {
   const dayKeys = Object.keys(dailyIn)
   if (dayKeys.length > MAX_DAILY) bad('daily')
   for (const k of dayKeys) {
-    if (!validDate(k)) bad('daily key')
-    daily[k] = readDaily(dailyIn[k], k)
+    each(() => (validDate(k) ? readDaily(dailyIn[k], k) : bad('daily key')), r => { daily[k] = r })
   }
 
   const photoIn = obj(o.avatars ?? {}, 'avatars')
@@ -428,17 +448,17 @@ export function readData(v: unknown): AppData {
   const photos: Photos = {}
   for (const k of photoKeys) {
     const val = photoIn[k]
-    if (!/^[0-9a-z]{1,24}$/.test(k) || typeof val !== 'string' || !val.startsWith('data:') || !validAvatar(val)) bad('avatars')
-    photos[k] = val as string
+    each(() => (!/^[0-9a-z]{1,24}$/.test(k) || typeof val !== 'string' || !val.startsWith('data:') || !validAvatar(val) ? bad('avatars') : val), x => { photos[k] = x })
   }
 
   const records: GameRecord[] = []
   const ids = new Set<string>()
   for (const r of list(o.records ?? [], MAX_RECORDS, 'records')) {
-    const rec = readRecord(r, photos)
-    if (ids.has(rec.id)) continue
-    ids.add(rec.id)
-    records.push(rec)
+    each(() => readRecord(r, photos), rec => {
+      if (ids.has(rec.id)) return
+      ids.add(rec.id)
+      records.push(rec)
+    })
   }
   records.sort((a, b) => a.endedAt - b.endedAt)
   const out: AppData = { v: 1, profile, settings, friends, records, daily }

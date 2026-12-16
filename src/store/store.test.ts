@@ -153,7 +153,7 @@ describe('records and daily', () => {
     expect(getData().records.map(r => r.id)).toEqual(['r5', 'r2', 'r3'])
   })
   it('saves the first daily result and later only adds the play-out', () => {
-    const base = { date: '2026-12-16', thrown: [3, 4] as [number, number], rank: 2, loss: 0.4, playedOut: null }
+    const base = { date: '2026-12-16', thrown: [3, 4] as [number, number], rank: 2, loss: 0.4, playedOut: null, playedOn: '2026-12-16' }
     saveDaily(base)
     saveDaily({ ...base, rank: 1, loss: 0 })
     expect(getData().daily['2026-12-16'].rank).toBe(2)
@@ -196,11 +196,74 @@ describe('storage trouble', () => {
   })
 
   it('valid json of the wrong shape counts as corrupt too', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ v: 1, records: [{ id: 'x' }] }))
+    localStorage.setItem(KEY, JSON.stringify({ v: 2, records: [{ id: 'x' }] }))
     vi.resetModules()
     const fresh = await import('./store')
     expect(fresh.getData().records).toEqual([])
     expect(localStorage.getItem(KEY + '.corrupt')).toContain('"id":"x"')
+  })
+
+  it('skips one bad record, friend or daily entry on load and keeps the rest', async () => {
+    saveProfile({ name: 'Sam', avatar: 'preset:fox' })
+    addFriend({ id: 'o1', name: 'Ann', avatar: 'preset:owl' })
+    addFriend({ id: 'o2', name: 'Bob', avatar: 'preset:owl' })
+    addRecord(R1)
+    addRecord(R2)
+    saveDaily({ date: '2026-12-15', thrown: [3, 4], rank: 2, loss: 0.4, playedOut: null })
+    saveDaily({ date: '2026-12-16', thrown: [3, 4], rank: 2, loss: 0.4, playedOut: null })
+    const saved = JSON.parse(localStorage.getItem(KEY)!)
+    saved.records[0].winner = 'nobody'
+    saved.friends[0].addedAt = -5
+    saved.daily['2026-12-15'].rank = 99
+    localStorage.setItem(KEY, JSON.stringify(saved))
+    vi.resetModules()
+    const fresh = await import('./store')
+    const d = fresh.getData()
+    expect(d.profile?.name).toBe('Sam')
+    expect(d.records.map(r => r.id)).toEqual([saved.records[1].id])
+    expect(d.friends.map(f => f.id)).toEqual(['o2'])
+    expect(Object.keys(d.daily)).toEqual(['2026-12-16'])
+    expect(localStorage.getItem(KEY + '.corrupt')).toBeNull()
+    // A backup file stays strict.
+    expect(fresh.importBackup(JSON.stringify({ format: 'cribbage-backup', version: 1, data: saved })).ok).toBe(false)
+  })
+
+  it('brings back what can be read from data kept aside', async () => {
+    saveProfile({ name: 'Sam', avatar: 'preset:fox' })
+    addRecord(R1)
+    const old = JSON.parse(localStorage.getItem(KEY)!)
+    old.settings = 'broken'
+    old.records.push({ id: 'bad' })
+    localStorage.setItem(KEY, JSON.stringify(old))
+    vi.resetModules()
+    const fresh = await import('./store')
+    expect(fresh.getData().records).toEqual([])
+    expect(fresh.corruptText()).not.toBeNull()
+    fresh.saveProfile({ name: 'Sam', avatar: 'preset:fox' })
+    const r = fresh.recoverCorrupt()
+    expect(r).toEqual({ ok: true, added: 1 })
+    expect(fresh.getData().records.map(x => x.id)).toEqual([R1.id])
+    expect(fresh.corruptText()).toBeNull()
+    expect(fresh.recoverCorrupt()).toEqual({ ok: false })
+  })
+
+  it('cannot bring back text that is not json', async () => {
+    localStorage.setItem(KEY, '{"v":1,"profile":')
+    vi.resetModules()
+    const fresh = await import('./store')
+    expect(fresh.recoverCorrupt()).toEqual({ ok: false })
+    expect(fresh.corruptText()).toBe('{"v":1,"profile":')
+    fresh.dropCorrupt()
+    expect(fresh.corruptText()).toBeNull()
+  })
+
+  it('says data is not stored when storage is blocked from the start', async () => {
+    vi.resetModules()
+    const blocked = vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new DOMException('no', 'SecurityError') })
+    const fresh = await import('./store')
+    fresh.getData()
+    expect(fresh.isStored()).toBe(false)
+    blocked.mockRestore()
   })
 
   it('keeps working in memory when storage is full', () => {
@@ -455,6 +518,33 @@ describe('size and speed', () => {
     expect(computeStats(getData().records, all, NOW)).toEqual(before)
     reloadStore()
     expect(computeStats(getData().records, all, NOW)).toEqual(before)
+  })
+
+  it('drops the oldest compacted games when storage runs out', () => {
+    for (let i = 0; i < FULL_RECORDS + 30; i++) addRecord(bigGame(i))
+    const ids = getData().records.map(r => r.id)
+    const real = Storage.prototype.setItem
+    const limit = Math.floor((localStorage.getItem(KEY) ?? '').length * 0.2)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+      if (v.length > limit) throw new DOMException('full', 'QuotaExceededError')
+      real.call(this, k, v)
+    })
+    addRecord(bigGame(9999))
+    const after = getData().records.map(r => r.id)
+    expect(isStored()).toBe(true)
+    expect(after).toContain(bigGame(9999).id)
+    expect(after[0]).not.toBe(ids[0]) // the oldest went
+    expect(after.length).toBeLessThan(ids.length + 1)
+    expect(after.slice(-20)).toEqual([...ids, bigGame(9999).id].slice(-20)) // newest kept
+    expect((localStorage.getItem(KEY) ?? '').length).toBeLessThanOrEqual(limit)
+  })
+
+  it('does not drop games when storage refuses everything', () => {
+    for (let i = 0; i < 20; i++) addRecord(bigGame(i))
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
+    addRecord(bigGame(99))
+    expect(getData().records).toHaveLength(21)
+    expect(isStored()).toBe(false)
   })
 
   it('shrinks when storage is nearly full rather than losing a game', () => {

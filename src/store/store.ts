@@ -3,7 +3,7 @@ import type { GameRecord, PlayerProfile } from '../engine/types'
 import type { DailyPicks } from '../net/types'
 import { decodeFriend, encodeFriend } from './friendCode'
 import {
-  MAX_FRIENDS, MAX_RECORDS, cleanName, compactRecord, emptyData, nameError, presetFor, readData, readPicks,
+  MAX_FRIENDS, MAX_RECORDS, cleanName, compactRecord, emptyData, isCompacted, nameError, presetFor, readData, readPicks,
   readRecord, readSettings, serialize, validAvatar, validDate,
 } from './persist'
 import type { AppData, DailyResult, Settings } from './types'
@@ -54,16 +54,20 @@ function compactOld(d: AppData, keep: number): AppData {
 
 function load(): AppData {
   const st = storage()
-  if (!st) return emptyData()
+  if (!st) {
+    storageOk = false
+    return emptyData()
+  }
   let raw: string | null
   try {
     raw = st.getItem(KEY)
   } catch {
+    storageOk = false
     return emptyData()
   }
   if (raw === null) return emptyData()
   try {
-    return compactOld(readData(JSON.parse(raw)), FULL_RECORDS)
+    return compactOld(readData(JSON.parse(raw), true), FULL_RECORDS)
   } catch {
     // Keep what was there; the next save replaces the main key.
     try { st.setItem(CORRUPT_KEY, raw) } catch { /* nothing more to do */ }
@@ -71,8 +75,14 @@ function load(): AppData {
   }
 }
 
-/** Writes the current data. Returns false only if storage exists but refused it. */
-function persist(): boolean {
+const isFull = (e: unknown) =>
+  e instanceof DOMException && (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e.code === 22)
+
+/**
+ * Writes the current data. Returns false only if storage exists but refused it. When storage is full, old games
+ * lose their full history first; then, if `trim`, the oldest compacted games are dropped until the rest fits.
+ */
+function persist(trim = true): boolean {
   const st = storage()
   if (!st || !data) {
     storageOk = false
@@ -83,15 +93,25 @@ function persist(): boolean {
     storageOk = true
     return true
   } catch {
-    data = compactOld(data, EMERGENCY_FULL)
-    try {
-      st.setItem(KEY, serialize(data))
-      storageOk = true
-      return true
-    } catch {
-      storageOk = false
-      return false
+    const before: AppData = compactOld(data, EMERGENCY_FULL)
+    let next = before
+    for (;;) {
+      try {
+        st.setItem(KEY, serialize(next))
+        data = next
+        storageOk = true
+        return true
+      } catch (e) {
+        const old: GameRecord[] = trim && isFull(e) ? next.records.filter(isCompacted) : []
+        if (!old.length) break
+        const drop = new Set(old.slice(0, Math.ceil(old.length / 10)))
+        next = { ...next, records: next.records.filter(r => !drop.has(r)) }
+      }
     }
+    // Dropping games did not help: keep them all in memory.
+    data = before
+    storageOk = false
+    return false
   }
 }
 
@@ -123,7 +143,7 @@ export function reloadStore() {
   let next: AppData | null = null
   try {
     const raw = st?.getItem(KEY)
-    if (raw) next = compactOld(readData(JSON.parse(raw)), FULL_RECORDS)
+    if (raw) next = compactOld(readData(JSON.parse(raw), true), FULL_RECORDS)
     else if (raw === null) next = emptyData()
   } catch { /* keep what we have */ }
   if (!next) return
@@ -269,11 +289,18 @@ export function addRecord(r: GameRecord) {
     return
   }
   const d = getData()
-  if (d.records.length >= MAX_RECORDS || d.records.some(x => x.id === rec.id)) return
-  rec = capPhotos(d, rec)
-  let at = d.records.length
-  while (at > 0 && d.records[at - 1].endedAt > rec.endedAt) at--
-  const records = [...d.records.slice(0, at), rec, ...d.records.slice(at)]
+  if (d.records.some(x => x.id === rec.id)) return
+  let kept = d.records
+  if (kept.length >= MAX_RECORDS) {
+    // At the limit the oldest compacted game makes room.
+    const oldest = kept.find(isCompacted)
+    if (!oldest) return
+    kept = kept.filter(x => x !== oldest)
+  }
+  rec = capPhotos({ ...d, records: kept }, rec)
+  let at = kept.length
+  while (at > 0 && kept[at - 1].endedAt > rec.endedAt) at--
+  const records = [...kept.slice(0, at), rec, ...kept.slice(at)]
   commit(compactOld({ ...d, records }, FULL_RECORDS))
 }
 
@@ -283,19 +310,25 @@ export function deleteRecord(id: string) {
   commit({ ...d, records: d.records.filter(r => r.id !== id) })
 }
 
-/** The first result for a day stands; a later save may only add how the position was played out. */
+/**
+ * The first result for a day stands; a later save may only add how the position was played out.
+ * playedOn defaults to today's local date.
+ */
 export function saveDaily(r: DailyResult) {
   if (!validDate(r.date)) return
   const d = getData()
   const old = d.daily[r.date]
   let next: DailyResult
   if (!old) {
+    const now = new Date()
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
     next = {
       date: r.date,
       thrown: [r.thrown[0], r.thrown[1]],
       rank: Math.min(15, Math.max(1, Math.round(r.rank))),
       loss: Math.max(0, r.loss),
       playedOut: r.playedOut ?? null,
+      playedOn: r.playedOn !== undefined && validDate(r.playedOn) ? r.playedOn : today,
     }
   } else if (old.playedOut === null && r.playedOut) {
     next = { ...old, playedOut: r.playedOut }
@@ -324,12 +357,65 @@ export function importBackup(text: string): { ok: true } | { ok: false; error: s
   }
   const before = data
   data = next
-  if (!persist()) {
+  if (!persist(false)) {
     data = before
     return { ok: false, error: 'There is not enough space on this device. Nothing was changed.' }
   }
   emit()
   return { ok: true }
+}
+
+// ---- Data that could not be read
+
+/** Text that could not be read at start, kept aside under its own key. */
+export function corruptText(): string | null {
+  getData() // loading is what sets it aside
+  try {
+    return storage()?.getItem(CORRUPT_KEY) ?? null
+  } catch {
+    return null
+  }
+}
+
+export function dropCorrupt() {
+  try { storage()?.removeItem(CORRUPT_KEY) } catch { /* nothing to remove */ }
+  emit()
+}
+
+/**
+ * Adds what can still be read from the set-aside text: games, friends and daily results not already here, and
+ * the profile if there is none. Damaged items are skipped. The set-aside text is removed once this is saved.
+ */
+export function recoverCorrupt(): { ok: true; added: number } | { ok: false } {
+  const raw = corruptText()
+  if (raw === null) return { ok: false }
+  let old: AppData
+  try {
+    const v = JSON.parse(raw) as unknown
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return { ok: false }
+    try {
+      old = readData(v, true)
+    } catch {
+      // A bad profile or settings should not hide the games.
+      old = readData({ ...v, v: 1, profile: null, settings: undefined }, true)
+    }
+  } catch {
+    return { ok: false }
+  }
+  const d = getData()
+  const ids = new Set(d.records.map(r => r.id))
+  const newRecords = old.records.filter(r => !ids.has(r.id))
+  const room = Math.max(0, MAX_RECORDS - d.records.length)
+  const records = [...d.records, ...newRecords.slice(-room)].sort((a, b) => a.endedAt - b.endedAt)
+  const friendIds = new Set(d.friends.map(f => f.id))
+  const profile = d.profile ?? old.profile
+  const newFriends = old.friends.filter(f => !friendIds.has(f.id) && f.id !== profile?.id)
+  const friends = [...d.friends, ...newFriends].slice(0, MAX_FRIENDS)
+  const daily = { ...old.daily, ...d.daily }
+  const added = (records.length - d.records.length) + (friends.length - d.friends.length) + (Object.keys(daily).length - Object.keys(d.daily).length)
+  commit(compactOld({ ...d, profile, records, friends, daily }, FULL_RECORDS))
+  if (storageOk) dropCorrupt()
+  return { ok: true, added }
 }
 
 // ---- Friend codes

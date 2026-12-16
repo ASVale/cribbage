@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { BotLevel, GameConfig, SeatInfo } from '../../engine/types'
 import { Avatar, Icon, PICKABLE_AVATARS, Sheet } from '../kit'
-import { recordFor, setActive } from './active'
+import { recordGame, setActive } from './active'
 import { AvatarPicker } from './AvatarPicker'
 import { ConfigFields, LEVELS } from './ConfigFields'
 import { createLocalSession, nameError, updateSettings, useAppData } from './deps'
 import { go, Page, Segmented, TopBar } from './parts'
+import { guardStart } from './StartGuard'
 import { NAME_MAX } from './Welcome'
 
 /** The second name is for a second opponent of the same level. */
@@ -41,14 +42,14 @@ export function NewGame({ kind }: { kind: 'local' | 'bot' }) {
   const localReady = kind === 'bot' || people.slice(0, config.players).every(Boolean)
   const meSeated = kind === 'bot' || people.slice(0, config.players).some(p => p?.id === me.id)
 
-  const start = () => {
+  const start = () => guardStart(() => {
     const seats = seatsFor()
     updateSettings({ lastConfig: config })
     const mine = seats.map((s, i) => s.kind === 'human' ? i : -1).filter(i => i >= 0)
     const mySeats = [seats.findIndex(s => s.id === me.id), ...mine.filter(i => seats[i].id !== me.id)]
-    setActive(createLocalSession({ mode: kind, config, seats, mySeats, onRecord: recordFor() }))
+    setActive(createLocalSession({ mode: kind, config, seats, mySeats, onRecord: recordGame }))
     go('#/game')
-  }
+  })
 
   const place = (seat: number, p: SeatInfo) => {
     setPeople(prev => {

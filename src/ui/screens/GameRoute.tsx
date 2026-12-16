@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { GameSession } from '../../net/types'
 import { getActive, netDeps, onActiveChange, setActive } from './active'
 import { addFriend, GameScreen, resumeSaved } from './deps'
+import { dropDeadGuestSave } from './Online'
 import { go } from './parts'
 import { toast } from './toast'
 
@@ -35,6 +36,8 @@ export function GameRoute() {
 /** GameScreen, or a plain message when the game is already open in another tab. */
 function SessionScreen({ session }: { session: GameSession }) {
   const snap = useSyncExternalStore(session.subscribe, session.getSnapshot)
+  // A resumed room that has not started its game belongs on the lobby screen.
+  useEffect(() => { if (snap.status === 'lobby') go('#/lobby') }, [snap.status])
   if (snap.status === 'failed' && snap.error === 'other-tab') {
     return (
       <div className="gs gs-center">
@@ -47,7 +50,7 @@ function SessionScreen({ session }: { session: GameSession }) {
   return (
     <GameScreen
       session={session}
-      onExit={() => { setActive(null); go('#/') }}
+      onExit={() => { dropDeadGuestSave(session.getSnapshot()); setActive(null); go('#/') }}
       onAddFriend={p => { addFriend(p); toast(`${p.name} added to friends`) }}
     />
   )

@@ -56,7 +56,7 @@ To test a built copy or the live site, set `BASE_URL` to its address before `npm
 
 ## Publish a change
 
-Push to `main`. GitHub Actions runs the tests, builds and publishes. Installed phones pick up the new version the next time or two they open the app.
+Push to `main`. GitHub Actions runs the tests, builds and publishes. Open phones look for a new version when the app comes back into view, at most every 15 minutes, and switch when no game is running.
 
 ## Google sign-in
 
