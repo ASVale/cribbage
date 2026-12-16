@@ -12,3 +12,4 @@
 - Daily streak counts a day only if played on its own date (`DailyResult.playedOn`). A daily play-out records won or lost even after a reload (game id `daily-<date>-...`).
 - Storage: banner when this phone is not saving; at the record limit or when storage is full the oldest compacted games go; one damaged record, friend or daily entry is skipped on load; data that could not be read can be brought back from the Home screen.
 - Error screen with Reload and Back to home. Room code read out by screen readers. Host Start is disabled while a guest reconnects. Muggins lost counts only this player's points (`DealRecord.mugginsFrom`).
+- Published at https://asvale.github.io/cribbage/. Checked live: install files, offline start, full online games with 2 and 3 players. Not yet tried on real phones or with a real Google client ID.

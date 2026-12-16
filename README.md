@@ -52,7 +52,7 @@ Node 20.12 works. Do not move to Vite 7 or Vitest 4 without a newer Node.
 | `npx tsx scripts/verify-scoring.ts` | Every possible hand against the published score distribution |
 | `npx tsx scripts/simulate.ts` | Thousands of random games against the rules |
 
-To test a built copy or the live site, set `BASE_URL` to its address before `npm run e2e`.
+To test a built copy or the live site, set `BASE_URL` to its address before `npm run e2e`. `e2e/live.spec.ts` checks installing and offline use, and runs only with `BASE_URL`.
 
 ## Publish a change
 
