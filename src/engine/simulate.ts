@@ -1,0 +1,116 @@
+// Random-game harness for the engine tests and scripts/simulate.ts. Not used by the app.
+import { createGame, reduce, viewFor, waitingFor } from './game'
+import { mulberry32, shuffled } from './rng'
+import { remaining } from './score'
+import type { Action, GameEvent, GameState, ScoringMode, SeatInfo } from './types'
+
+export const FULL = Array.from({ length: 52 }, (_, i) => i)
+const seats = (n: number): SeatInfo[] =>
+  Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, avatar: 'preset:fox', kind: 'bot', botLevel: 'easy' }))
+
+export function fail(msg: string): never {
+  throw new Error(msg)
+}
+
+/** A legal action for `seat`, chosen at random with full knowledge of the state. Claims are sometimes wrong. */
+export function randomAction(s: GameState, seat: number, r: () => number): Action {
+  const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)]
+  const junk = (): Action => ({ type: 'claim', cards: [pick(FULL), pick(FULL)].filter((c, i, a) => a.indexOf(c) === i) })
+  const c = s.claim
+  switch (s.phase) {
+    case 'cutForDeal': return { type: 'cutForDeal', index: Math.floor(r() * 52) }
+    case 'discard': return { type: 'discard', cards: shuffled(s.hands[seat], Math.floor(r() * 1e9))[0].slice(0, s.config.players === 2 ? 2 : 1) }
+    case 'cutStarter': return { type: 'cutStarter', index: Math.floor(r() * 60) - 4 }
+    case 'heels': return r() < 0.3 ? junk() : { type: 'claim', cards: [s.starter!] }
+    case 'play': {
+      if (s.config.scoring === 'muggins') {
+        if (s.pegMiss?.combos.length && r() < 0.6) return { type: 'claim', cards: pick(s.pegMiss.combos).cards }
+        if (r() < 0.05) return junk()
+      }
+      return { type: 'play', card: pick(viewFor(s, seat).playable) }
+    }
+    case 'pegClaim': case 'count': {
+      const left = remaining(c!.available!, c!.claimed)
+      if (left.length && r() < 0.75) return { type: 'claim', cards: pick(left).cards }
+      return r() < 0.1 ? junk() : { type: 'finish' }
+    }
+    case 'muggins': {
+      const left = remaining(c!.available!, [...c!.claimed, ...c!.taken.flat()])
+      if (left.length && r() < 0.5) return { type: 'claim', cards: pick(left).cards }
+      return { type: 'finish' }
+    }
+    default: return { type: 'ack' }
+  }
+}
+
+export const HOSTILE: unknown[] = [
+  null, 7, 'play', {}, { type: 'nope' }, { type: 'play', card: 52 }, { type: 'play', card: 1.5 }, { type: 'play', card: '3' },
+  { type: 'discard', cards: 'AS' }, { type: 'discard', cards: [1, 1] }, { type: 'claim', cards: null },
+  { type: 'claim', cards: Array(60).fill(0) }, { type: 'cutForDeal', index: 'x' }, { type: 'cutStarter', index: Infinity },
+  { type: 'claim', cards: [] }, { type: 'claim', cards: [-1] }, { type: '__proto__' },
+]
+
+export function checkCards(s: GameState) {
+  const all = s.phase === 'cutForDeal' && !s.history.length ? s.deck
+    : [...s.deck, ...s.hands.flat(), ...s.crib, ...(s.starter === null ? [] : [s.starter])]
+  if (s.phase === 'gameOver') return
+  if (all.length !== 52 || new Set(all).size !== 52 || !all.every(c => c >= 0 && c < 52)) fail(`cards broken in ${s.phase}`)
+}
+
+/** Plays one random game, checking invariants at every step. */
+export function simulate(players: 2 | 3, scoring: ScoringMode, seed: number, target: 121 | 61 = 121, each?: (s: GameState) => void) {
+  const r = mulberry32(seed * 7919 + 13)
+  let s = createGame({ players, target, scoring }, seats(players), seed, { now: 0 })
+  const events: GameEvent[] = []
+  for (let step = 0; ; step++) {
+    if (step > 20000) fail('did not terminate')
+    for (const e of s.events) if (e.n > (events[events.length - 1]?.n ?? 0)) events.push(e)
+    each?.(s)
+    if (s.phase === 'gameOver') break
+    const w = waitingFor(s)
+    if (!w.length) fail(`nobody to wait for in ${s.phase}`)
+    if (r() < 0.02) {
+      const others = Array.from({ length: players }, (_, i) => i).filter(x => !w.includes(x))
+      if (others.length && reduce(s, others[0], randomAction(s, w[0], r)).ok) fail('wrong seat accepted')
+      if (reduce(s, w[0], HOSTILE[Math.floor(r() * HOSTILE.length)] as Action).ok) fail('hostile action accepted')
+    }
+    const seat = w[Math.floor(r() * w.length)]
+    const a = randomAction(s, seat, r)
+    const res = reduce(s, seat, a)
+    if (!res.ok) fail(`${s.phase} ${JSON.stringify(a)} by ${seat}: ${res.error}`)
+    if (res.state.rev !== s.rev + 1) fail('rev')
+    checkCards(res.state)
+    s = res.state
+  }
+  return { s, events }
+}
+
+export function checkGame(s: GameState, events: GameEvent[]) {
+  const p = s.config.players
+  events.forEach((e, i) => i && e.n !== events[i - 1].n + 1 && fail('event numbers'))
+  const same = (a: unknown, b: unknown, what: string) => JSON.stringify(a) === JSON.stringify(b) || fail(`${what}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`)
+  const fromEvents = Array(p).fill(0)
+  for (const e of events) if (e.type === 'points') fromEvents[e.seat] += e.to - e.from
+  same(fromEvents, s.scores, 'scores vs points events')
+  if (s.winner === null || s.scores[s.winner] !== s.config.target) fail('winner')
+  same(s.scores.filter(x => x >= s.config.target).length, 1, 'one winner')
+  same(s.history.length, events.filter(e => e.type === 'deal').length, 'deal count')
+  same(s.history[s.history.length - 1].scoresAfter, s.scores, 'scoresAfter')
+  const fromHistory = Array(p).fill(0)
+  for (const [i, d] of s.history.entries()) {
+    const dealt = d.dealt.flat()
+    const cards = [...dealt, ...(d.cribExtra === null ? [] : [d.cribExtra]), ...(d.starter === null ? [] : [d.starter])]
+    same(new Set(cards).size, cards.length, 'history cards distinct')
+    d.thrown.forEach((t, x) => t.every(c => d.dealt[x].includes(c)) || fail('thrown not dealt'))
+    if (i < s.history.length - 1) {
+      if (!d.hands.every(h => h !== null) || d.crib === null || d.starter === null) fail('finished deal incomplete')
+      same(d.dealer, (s.history[i + 1].dealer + p - 1) % p, 'deal passes left')
+    }
+    for (let x = 0; x < p; x++)
+      fromHistory[x] += d.pegged[x] + d.muggins[x] + (d.hands[x]?.taken ?? 0) + (d.heels && x === d.dealer ? 2 : 0) +
+        (x === d.dealer ? d.crib?.taken ?? 0 : 0)
+  }
+  for (let x = 0; x < p; x++)
+    if (x === s.winner ? fromHistory[x] < s.scores[x] : fromHistory[x] !== s.scores[x]) fail('history vs scores')
+  if (s.config.scoring !== 'muggins' && !s.history.every(d => d.muggins.every(m => m === 0))) fail('muggins outside muggins mode')
+}

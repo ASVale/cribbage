@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Relay check</title>
+</head>
+<body>
+  <pre id="out">Relay check. Driven by e2e/relay.spec.ts.</pre>
+  <script type="module">
+    import { getRelaySockets } from 'trystero'
+    import { trysteroConnect } from '/src/net/transport.ts'
+
+    const out = document.getElementById('out')
+    const say = text => (out.textContent += '\n' + text)
+
+    // Opens a transport on `room`, answers pings, and records timings. Only random test data is sent.
+    window.startRelay = room => {
+      const t0 = performance.now()
+      const state = { joinedAt: null, peer: null, rtts: [], big: null, blocked: false, messages: 0 }
+      const t = trysteroConnect(room, null)
+      t.onPeerJoin(peer => {
+        if (state.joinedAt === null) state.joinedAt = Math.round(performance.now() - t0)
+        state.peer = peer
+        say(`peer joined after ${state.joinedAt} ms`)
+      })
+      t.onMessage((m, peer) => {
+        state.messages++
+        if (m.t === 'ping') t.send({ t: 'pong', at: m.at }, peer)
+        else if (m.t === 'pong') state.rtts.push(Math.round(performance.now() - m.at))
+        else if (m.t === 'big') state.big = m.data.length
+      })
+      t.onBlocked(() => {
+        state.blocked = true
+        say('blocked')
+      })
+      window.relayState = state
+      window.relayPing = () => state.peer && t.send({ t: 'ping', at: performance.now() }, state.peer)
+      window.relayBig = n => state.peer && t.send({ t: 'big', data: 'x'.repeat(n) }, state.peer)
+      window.relayClose = () => t.close()
+    }
+
+    window.relaySockets = () => {
+      const names = ['connecting', 'open', 'closing', 'closed']
+      return Object.fromEntries(Object.entries(getRelaySockets()).map(([url, s]) => [url, names[s.readyState]]))
+    }
+  </script>
+</body>
+</html>
