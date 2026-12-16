@@ -22,3 +22,6 @@ Cribbage web app for phones. Full plan and decisions: `docs/PLAN.md`. Read it be
 - Nothing scores automatically. Points only come from a `claim` action (a player's tap, or a bot).
 - User-facing text: short, plain, sentence case. No em dashes.
 - Two dependencies at runtime beyond React (trystero, qrcode) plus the font. Do not add more without a reason.
+
+## Interfaces between modules
+See `.ai/interfaces.md`.
