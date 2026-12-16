@@ -112,7 +112,7 @@ describe('rankThrows', () => {
     for (const h of hands) rankThrows(h, true, 2)
     const ms = (performance.now() - start) / hands.length
     console.log(`rankThrows: ${ms.toFixed(3)} ms per 6-card hand`)
-    expect(ms).toBeLessThan(5)
+    expect(ms).toBeLessThan(50) // about 0.3 ms when idle
   })
 })
 

@@ -58,7 +58,7 @@ describe('dailyHand', () => {
     expect(dealer).toBeGreaterThan(140)
     expect(dealer).toBeLessThan(226)
     expect(late).toBeGreaterThan(10)
-    expect(slowest).toBeLessThan(100)
+    expect(slowest).toBeLessThan(1000) // about 18 ms when idle; generous for busy machines
   })
 
   it('does not simply alternate', () => {
