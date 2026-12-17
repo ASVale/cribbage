@@ -62,11 +62,11 @@ export function CountPanel({ view, me, width, height, selected, onPick, message 
       </header>
       <div className="count-cards">
         {cards.map(x => (
-          <PlayingCard key={x} card={x} width={cw} selected={selected.includes(x)} onTap={picking ? () => onPick(x) : undefined} />
+          <PlayingCard key={x} card={x} width={cw} selected={selected.includes(x)} onTap={picking ? onPick : undefined} />
         ))}
         {starter !== null && (
           <span className="count-starter">
-            <PlayingCard card={starter} width={cw} selected={selected.includes(starter)} onTap={picking ? () => onPick(starter) : undefined}
+            <PlayingCard card={starter} width={cw} selected={selected.includes(starter)} onTap={picking ? onPick : undefined}
               label={`Starter, ${cardName(starter)}`} />
             <span className="count-starter-cap">starter</span>
           </span>

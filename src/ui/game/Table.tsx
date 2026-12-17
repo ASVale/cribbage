@@ -1,4 +1,4 @@
-import { forwardRef, type MouseEvent } from 'react'
+import { forwardRef, memo, type CSSProperties, type MouseEvent } from 'react'
 import { cardName } from '../../engine/score'
 import type { Card, GameView } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
@@ -23,6 +23,9 @@ interface TableProps {
   setCrib: (el: HTMLElement | null) => void
   prompt: string | null
 }
+
+/** How the crib's cards lie, slightly askew. Kept here so they stay the same objects and are not drawn again. */
+const CRIB: CSSProperties[] = [0, 1, 2, 3].map(i => ({ position: 'absolute', transform: `translate(${i * 1.5}px, ${-i * 1.5}px) rotate(${(i - 1.5) * 3}deg)` }))
 
 /** Felt table: deck with the starter, the pegging pile with its running count, the crib beside its owner. */
 export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, ref) {
@@ -84,7 +87,7 @@ export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, re
             return (
               <span key={c} className="pile-card" data-pile-card={c} style={{ transform: `translateX(${i * step}px)` }}>
                 <PlayingCard card={c} width={tw} selected={p.selected.includes(c)}
-                  onTap={picking ? () => p.onPick(c) : undefined}
+                  onTap={picking ? p.onPick : undefined}
                   label={`${cardName(c)}, played by ${who === me ? 'you' : view.seats[who].name}`} />
                 <span className="pile-who" style={{ background: `var(--peg-${who})` }} aria-hidden />
               </span>
@@ -100,7 +103,7 @@ export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, re
               style={{ width: tw * 0.8, height: tw * 0.8 * 1.4 }}>
               {cribN === 0 && <span className="crib-empty" />}
               {Array.from({ length: Math.min(cribN, 4) }, (_, i) => (
-                <PlayingCard key={i} card={null} width={tw * 0.8} label="" style={{ position: 'absolute', transform: `translate(${i * 1.5}px, ${-i * 1.5}px) rotate(${(i - 1.5) * 3}deg)` }} />
+                <PlayingCard key={i} card={null} width={tw * 0.8} label="" style={CRIB[i]} />
               ))}
             </div>
             <span className="table-label">
@@ -115,7 +118,7 @@ export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, re
 })
 
 /** The deck spread out for a cut. Where you tap picks the card. */
-export function CutSpread({ n, tw, onCut, wide }: { n: number; tw: number; onCut: (i: number) => void; wide?: boolean }) {
+export const CutSpread = memo(function CutSpread({ n, tw, onCut, wide }: { n: number; tw: number; onCut: (i: number) => void; wide?: boolean }) {
   const shown = Math.min(n, wide ? 26 : 14)
   const tap = (e: MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -133,4 +136,4 @@ export function CutSpread({ n, tw, onCut, wide }: { n: number; tw: number; onCut
       ))}
     </button>
   )
-}
+})

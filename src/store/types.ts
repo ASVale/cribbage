@@ -6,7 +6,7 @@ export interface Settings {
   /** Multiplies animation length. 'fast' = 0.5. */
   speed: 'normal' | 'fast'
   fourColour: boolean
-  board: 'walnut' | 'maple' | 'slate'
+  board: 'walnut' | 'maple' | 'cherry' | 'slate' | 'ocean' | 'beans'
   cardBack: 'green' | 'red' | 'blue'
   /** Optional relay for networks that block direct connections. */
   turn: { url: string; username: string; credential: string } | null

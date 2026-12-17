@@ -1,4 +1,5 @@
 import { getData } from '../store/store'
+import { whenIdle } from './idle'
 
 /** Short synthesised sounds and vibration. No audio files: every sound is built from oscillators and noise. */
 
@@ -55,7 +56,11 @@ function unlockVoice() {
   u.volume = 0
   speechSynthesis.speak(u)
 }
-if (typeof window !== 'undefined') window.addEventListener('pointerdown', unlockVoice, true)
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', unlockVoice, true)
+  // Setting sound up takes a moment, so do it early. It stays silent until the first tap allows it.
+  whenIdle(() => { if (settings()?.sound !== false) audio(); localVoice() })
+}
 
 /** Read a line aloud, if sounds are on and the device has a voice of its own. */
 export function speak(text: string, style: { pitch: number; rate: number }): void {

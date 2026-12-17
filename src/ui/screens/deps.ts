@@ -3,7 +3,7 @@ export {
   getData, subscribe, useAppData, saveProfile, updateSettings, addFriend, removeFriend, updatePeer,
   addRecord, saveDaily, nameError, exportBackup, importBackup, friendCode, parseFriendCode, friendUrl, friendFromUrl,
 } from '../../store/store'
-export { computeStats, dailySummary } from '../../store/stats'
+export { analyseThrows, computeStats, dailySummary, quickStats, throwsAnalysed } from '../../store/stats'
 export {
   createLocalSession, hostSession, joinSession, savedGame, resumeSaved, discardSaved,
   joinUrl, codeFromUrl, normalizeCode, type NetDeps,

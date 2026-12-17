@@ -15,11 +15,12 @@ import {
   seriesCards, throwCount, waitText,
 } from './model'
 import { MomentLayer, momentsIn, versusMoment, type Moment } from './Moments'
-import { flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
+import { clearFlights, flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
 import { Bubble, IconButton, SeatChip, type BubbleData } from './parts'
 import { EmoteSheet, MenuSheet } from './Sheets'
 import { BAD_CLAIM, describeEvent, tallyPhrase, tallyRows } from './speech'
 import { Table } from './Table'
+import { useWakeLock } from '../wakeLock'
 import './game.css'
 
 interface GameScreenProps {
@@ -44,28 +45,6 @@ function useSize<T extends HTMLElement>(): [(el: T | null) => void, { w: number;
     obs.current.observe(el)
   }, [])
   return [ref, size]
-}
-
-/** Keep the screen on while a game is open; the lock is dropped when the page hides, so ask again on return. */
-function useWakeLock(on: boolean) {
-  useEffect(() => {
-    if (!on || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return
-    let lock: WakeLockSentinel | null = null
-    let dead = false
-    const ask = async () => {
-      if (document.visibilityState !== 'visible' || dead) return
-      try { lock = await navigator.wakeLock.request('screen') } catch { /* not allowed now */ }
-      if (dead) void lock?.release()
-    }
-    const vis = () => { if (document.visibilityState === 'visible') void ask() }
-    void ask()
-    document.addEventListener('visibilitychange', vis)
-    return () => {
-      dead = true
-      document.removeEventListener('visibilitychange', vis)
-      void lock?.release().catch(() => {})
-    }
-  }, [on])
 }
 
 /** Done and Continue ignore taps this long after their step appears, so a double tap cannot finish the next step. */
@@ -107,6 +86,8 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
   const multi = snap.mySeats.length > 1
   const cover = !!view && multi && isPrivate(view) && seat !== privateSeat && view.phase !== 'gameOver'
   const me = view?.seat ?? seat
+  // A player's thrown cards must not still be flying, face up, when the phone is passed on.
+  useLayoutEffect(() => { if (cover) clearFlights() }, [cover])
 
   // Selection, keyed to the step it belongs to so it clears itself when the step changes.
   const [mugAt, setMugAt] = useState(-1)
@@ -145,6 +126,12 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
   const throwClones = useRef<{ node: Element; rect: DOMRect }[]>([])
   const bubbleN = useRef(0)
   const timers = useRef(new Map<string, number>())
+  // What a tap does changes with every step, but the cards are handed the same functions throughout, so that
+  // selecting one card does not draw all the others again.
+  const tapNow = useRef<{ hand: (c: Card) => void; pick: (c: Card) => void; cut: (i: number) => void }>({ hand() {}, pick() {}, cut() {} })
+  const tapHand = useCallback((c: Card) => tapNow.current.hand(c), [])
+  const tapPick = useCallback((c: Card) => tapNow.current.pick(c), [])
+  const tapCut = useCallback((i: number) => tapNow.current.cut(i), [])
 
   const [midRef, mid] = useSize<HTMLDivElement>()
   const [handRef, handSize] = useSize<HTMLDivElement>()
@@ -230,7 +217,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
       case 'discarded': {
         play('card')
         const to = cribEl.current?.getBoundingClientRect()
-        if (!to) break
+        if (!to || cover) { throwClones.current = []; break }
         if (e.seat === me && throwClones.current.length) {
           throwClones.current.forEach((c, j) => flyClone(c.node, c.rect, to, k, { delay: j * 60, rotate: 12 }))
           throwClones.current = []
@@ -409,6 +396,10 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
       act({ type: 'play', card: c })
     }
   }
+  tapNow.current = {
+    hand: onHandTap, pick: c => toggle(c),
+    cut: i => act({ type: phase === 'cutForDeal' ? 'cutForDeal' : 'cutStarter', index: i }),
+  }
   const handTappable = (c: Card) => (phase === 'discard' && waiting) || (phase === 'play' && waiting && !mugOn && view.playable.includes(c))
 
   const throwCards = () => {
@@ -474,10 +465,10 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
   const lostSeats = view.seats.map((_, s) => snap.links[s] === 'lost')
   const midContent = showCut
     ? <CutPanel view={view} me={me} width={mid.w} height={mid.h} cuts={cutShow?.cuts ?? view.cuts} dealer={cutShow?.dealer ?? null}
-      canCut={phase === 'cutForDeal' && waiting} onCut={i => act({ type: 'cutForDeal', index: i })}
+      canCut={phase === 'cutForDeal' && waiting} onCut={tapCut}
       note={msg?.text ?? null} onDone={() => setCutShow(null)} />
     : countPhase && claim
-      ? <CountPanel view={view} me={me} width={mid.w} height={mid.h} selected={sel} onPick={c => toggle(c)} message={msg?.text ?? null} />
+      ? <CountPanel view={view} me={me} width={mid.w} height={mid.h} selected={sel} onPick={tapPick} message={msg?.text ?? null} />
       : null
 
   return (
@@ -512,8 +503,8 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
       <div className="gs-mid" ref={midRef}>
         {midContent ?? <>
           <Table view={view} me={me} tw={tw} width={mid.w} pickSeries={pickSeries} selected={sel}
-            onPick={c => toggle(c)} onPickAll={() => pickSeries !== null && setSel(seriesCards(view, pickSeries))}
-            canCut={canCut} onCut={i => act({ type: 'cutStarter', index: i })}
+            onPick={tapPick} onPickAll={() => pickSeries !== null && setSel(seriesCards(view, pickSeries))}
+            canCut={canCut} onCut={tapCut}
             canHeels={canHeels} onHeels={() => view.starter !== null && act({ type: 'claim', cards: [view.starter] })}
             setDeck={el => { deckEl.current = el }} setCrib={el => { cribEl.current = el }} prompt={msg?.text ?? prompt} />
           <div className="gs-hand" ref={setHand} aria-label="Your cards">
@@ -524,7 +515,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
                 return (
                   <span key={c} className="hand-slot" data-hand-card={c} style={{ transform: `translateX(${i * hstep}px)` }}>
                     <PlayingCard card={c} width={hw} selected={sel.includes(c)} dim={dim}
-                      onTap={tappable ? () => onHandTap(c) : undefined}
+                      onTap={tappable ? tapHand : undefined}
                       label={`${cardName(c)}${dim ? ', cannot play' : ''}`} />
                   </span>
                 )

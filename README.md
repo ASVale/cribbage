@@ -18,6 +18,10 @@ A cribbage game for phones. Play friends online, pass one phone round, or play t
 
 If a phone reloads or drops out, it can rejoin the same game.
 
+## Use only the board
+
+Playing with real cards? Choose "Just the board" on the Home screen. Drag the pegs, or tap a name and type the points. It works offline and keeps the score if you close the app. These games are not counted in your stats.
+
 ## Good to know
 
 - Nothing scores by itself. Tap the cards that score, then Score, then Done.

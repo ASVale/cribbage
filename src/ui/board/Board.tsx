@@ -1,10 +1,15 @@
-import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { SeatInfo } from '../../engine/types'
 import type { Settings } from '../../store/types'
-import { useAppData } from '../../store/store'
+import { getData, useAppData } from '../../store/store'
 import { play } from '../feedback'
+import { whenIdle } from '../idle'
+import { bean } from '../kit/people'
 import { boardLayout, holeFor, walk, type BoardLayout, type Pt } from './layout'
+import walnutGrain from './grain-walnut.webp'
+import mapleGrain from './grain-maple.webp'
+import slateGrain from './grain-slate.webp'
 import './board.css'
 
 interface BoardProps {
@@ -16,10 +21,16 @@ interface BoardProps {
 }
 
 const THEMES = {
-  walnut: { a: '#74492c', b: '#57351f', c: '#3e2414', grain: '#241308', grainK: 2.4, freq: '0.005 0.2', hole: '#120a04', rim: 'rgb(255 214 170 / .2)', brass: '#d0a752', edge: '#2a170b' },
-  maple: { a: '#e6c38d', b: '#d3a76d', c: '#bb8c55', grain: '#93653a', grainK: 2.0, freq: '0.006 0.18', hole: '#3a2412', rim: 'rgb(255 255 255 / .45)', brass: '#9b6b22', edge: '#8a6236' },
-  slate: { a: '#535b61', b: '#3f464b', c: '#30363a', grain: '#1a1f22', grainK: 1.6, freq: '0.045 0.06', hole: '#0b0d0f', rim: 'rgb(255 255 255 / .13)', brass: '#c9a24a', edge: '#1c2124' },
+  walnut: { a: '#74492c', b: '#57351f', c: '#3e2414', grain: walnutGrain, hole: '#120a04', rim: 'rgb(255 214 170 / .2)', brass: '#d0a752', edge: '#2a170b' },
+  maple: { a: '#e6c38d', b: '#d3a76d', c: '#bb8c55', grain: mapleGrain, hole: '#3a2412', rim: 'rgb(255 255 255 / .45)', brass: '#9b6b22', edge: '#8a6236' },
+  slate: { a: '#535b61', b: '#3f464b', c: '#30363a', grain: slateGrain, hole: '#0b0d0f', rim: 'rgb(255 255 255 / .13)', brass: '#c9a24a', edge: '#1c2124' },
+  cherry: { a: '#a04a34', b: '#7d3323', c: '#5a2016', grain: walnutGrain, hole: '#1a0805', rim: 'rgb(255 205 180 / .22)', brass: '#e0b25a', edge: '#3b130c' },
+  ocean: { a: '#34789a', b: '#225a78', c: '#173f57', grain: slateGrain, hole: '#06141c', rim: 'rgb(200 235 255 / .2)', brass: '#e3c06a', edge: '#0f2c3d' },
+  beans: { a: '#c9561c', b: '#b04410', c: '#8c330a', grain: mapleGrain, hole: '#260d03', rim: 'rgb(255 220 170 / .3)', brass: '#ffd98a', edge: '#5c2005' },
 }
+
+// Fetch the grain before the first game, so the board is complete the moment it appears.
+whenIdle(() => { new Image().src = THEMES[getData().settings.board].grain })
 
 /** Tall phones get the roomier board. */
 function useTall() {
@@ -34,20 +45,29 @@ function useTall() {
   return tall
 }
 
+/** Height of the grain pictures in board units (scripts/make-grain.mjs). Shorter boards show the top part. */
+const GRAIN_H = 204
+
+/** Many circles as one path: the board has up to 360 holes, and hundreds of separate shapes are slow to create. */
+const dots = (pts: Pt[], r: number, dy = 0) =>
+  pts.map(p => `M${(p.x - r).toFixed(2)} ${(p.y + dy).toFixed(2)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('')
+
 const tracksFor = (seats: SeatInfo[]) => (seats.length >= 3 ? 3 : 2) as 2 | 3
 const safeId = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '')
 
+/** Baked beans lying about the beans board: x, y, turn, size. The same ones every time. */
+const BEANS = Array.from({ length: 36 }, (_, i) => {
+  const r = (n: number) => { const s = Math.sin((i + 1) * n) * 43758.5; return s - Math.floor(s) }
+  return [((i % 12) + r(12.9) * 0.9) * 34, (Math.floor(i / 12) + r(78.2) * 0.9) * 68, Math.round(r(39.4) * 360), 1.7 + r(93.1) * 1.1] as const
+})
+
 /** The wood, inlays and holes. Drawn once per theme and size; pegs live on a separate layer above. */
-const BoardArt = memo(function BoardArt({ layout, theme, colours }: { layout: BoardLayout; theme: Settings['board']; colours: string[] }) {
+export const BoardArt = memo(function BoardArt({ layout, theme, colours }: { layout: BoardLayout; theme: Settings['board']; colours: string[] }) {
   const id = safeId(useId())
   const t = THEMES[theme]
   const { w, h, holes, start, finish, paths, marks, holeR } = layout
-  const hole = (pt: Pt, k: string, r = holeR) => (
-    <g key={k}>
-      <circle cx={pt.x} cy={pt.y + r * 0.28} r={r * 1.12} fill={t.rim} />
-      <circle cx={pt.x} cy={pt.y} r={r} fill={t.hole} />
-    </g>
-  )
+  const r = Number(holeR.toFixed(3)), fin = Number((holeR * 1.4).toFixed(3))
+  const all = [...holes.flat(), ...start.flat()]
   return (
     <svg className="board-art" viewBox={`0 0 ${w} ${h}`} aria-hidden focusable="false">
       <defs>
@@ -56,13 +76,6 @@ const BoardArt = memo(function BoardArt({ layout, theme, colours }: { layout: Bo
           <stop offset=".55" stopColor={t.b} />
           <stop offset="1" stopColor={t.c} />
         </linearGradient>
-        <filter id={`${id}g`} x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency={t.freq} numOctaves={3} seed={11} result="n" />
-          <feColorMatrix in="n" type="matrix" values={`0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  ${t.grainK} 0 0 0 -${(t.grainK * 0.42).toFixed(2)}`} result="a" />
-          <feFlood floodColor={t.grain} />
-          <feComposite in2="a" operator="in" result="g" />
-          <feComposite in="g" in2="SourceGraphic" operator="in" />
-        </filter>
         <radialGradient id={`${id}v`} cx=".5" cy=".5" r=".75">
           <stop offset=".6" stopColor="#000" stopOpacity="0" />
           <stop offset="1" stopColor="#000" stopOpacity=".38" />
@@ -75,13 +88,16 @@ const BoardArt = memo(function BoardArt({ layout, theme, colours }: { layout: Bo
         </linearGradient>
       </defs>
       <rect x=".5" y=".5" width={w - 1} height={h - 1} rx="9" fill={`url(#${id}w)`} stroke={t.edge} />
-      <rect x=".5" y=".5" width={w - 1} height={h - 1} rx="9" fill="#000" filter={`url(#${id}g)`} />
+      <image href={t.grain} width={w} height={GRAIN_H} preserveAspectRatio="none" />
+      {theme === 'beans' && BEANS.filter(([, y]) => y < h + 8).map(([x, y, turn, s], i) => (
+        <g key={i} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${turn}) scale(${s.toFixed(2)})`}>{bean}</g>
+      ))}
       <rect x=".5" y=".5" width={w - 1} height={h - 1} rx="9" fill={`url(#${id}v)`} />
       <rect x=".5" y=".5" width={w - 1} height={h - 1} rx="9" fill={`url(#${id}e)`} />
       {paths.map((d, i) => (
         <g key={i}>
-          <path d={d} fill="none" stroke="#000" strokeOpacity=".28" strokeWidth={holeR * 3.4} strokeLinecap="round" transform="translate(0 .5)" />
-          <path d={d} fill="none" stroke={colours[i]} strokeOpacity=".5" strokeWidth={holeR * 3.1} strokeLinecap="round" />
+          <path d={d} fill="none" stroke="#000" strokeOpacity={theme === 'beans' ? .6 : .28} strokeWidth={holeR * 3.4} strokeLinecap="round" transform="translate(0 .5)" />
+          <path d={d} fill="none" stroke={colours[i]} strokeOpacity={theme === 'beans' ? .8 : .5} strokeWidth={holeR * 3.1} strokeLinecap="round" />
         </g>
       ))}
       {marks.map((m, i) => (
@@ -90,16 +106,17 @@ const BoardArt = memo(function BoardArt({ layout, theme, colours }: { layout: Bo
           <text x={m.x1} y={m.y1 - 1.8} textAnchor="middle" fontSize="5.5" fontWeight="900" fill={t.brass} className="board-text">{m.label}</text>
         </g>
       ))}
-      {holes.map((track, ti) => track.map((pt, i) => hole(pt, `${ti}-${i}`)))}
-      {start.map((pair, ti) => pair.map((pt, i) => hole(pt, `s${ti}-${i}`)))}
+      <path d={dots(all, r * 1.12, r * 0.28)} fill={t.rim} />
+      <path d={dots(all, r)} fill={t.hole} />
       <circle cx={finish.x} cy={finish.y} r={holeR * 2.6} fill="none" stroke={t.brass} strokeWidth="1.2" />
-      {hole(finish, 'fin', holeR * 1.4)}
+      <path d={dots([finish], fin * 1.12, fin * 0.28)} fill={t.rim} />
+      <path d={dots([finish], fin)} fill={t.hole} />
     </svg>
   )
 })
 
 type PegPos = [number, number]
-interface Move { seat: number; peg: 0 | 1; from: number; to: number; delay: number }
+export interface Move { seat: number; peg: 0 | 1; from: number; to: number; delay: number }
 
 function initialPegs(scores: number[], prev: number[]): PegPos[] {
   return scores.map((s, i) => [Math.min(prev[i] ?? 0, s), s])
@@ -109,19 +126,27 @@ function sameSet(a: PegPos, x: number, y: number) {
   return (a[0] === x && a[1] === y) || (a[0] === y && a[1] === x)
 }
 
-function prefersReduced() {
+const place = (p: Pt, l: BoardLayout, dy = 0) => `translate(${(p.x / l.w * 100).toFixed(3)}%, ${((p.y + dy) / l.h * 100).toFixed(3)}%)`
+
+export function prefersReduced() {
   return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/** Pegs: two per player, rendered at their resting holes. Moves are animated with the Web Animations API on transforms only. */
-function PegLayer({ layout, pegs, colours, target, moves, speed }: {
+/**
+ * Pegs: two per player, at their resting holes. Each is its own element the size of the board with the peg drawn at its
+ * corner, moved by a percentage of that size. The graphics chip can then slide a peg without redrawing anything.
+ */
+export function PegLayer({ layout, pegs, colours, target, moves, speed, held }: {
   layout: BoardLayout; pegs: PegPos[]; colours: string[]; target: number; moves?: Move[]; speed?: number
+  /** A peg being dragged: drawn larger, at this point instead of in its hole. */
+  held?: { seat: number; peg: 0 | 1; at: Pt } | null
 }) {
   const id = safeId(useId())
-  const refs = useRef(new Map<string, SVGGElement>())
+  const refs = useRef(new Map<string, SVGSVGElement>())
   const r = layout.pegR
+  const { w, h } = layout
   // Moving pegs are drawn last so they pass over the others.
-  const moving = new Set((moves ?? []).map(m => `${m.seat}-${m.peg}`))
+  const moving = new Set([...(moves ?? []), ...(held ? [held] : [])].map(m => `${m.seat}-${m.peg}`))
   const all = pegs.flatMap((_, seat) => [[seat, 0], [seat, 1]] as [number, 0 | 1][])
   const order = [...all.filter(([s, p]) => !moving.has(`${s}-${p}`)), ...all.filter(([s, p]) => moving.has(`${s}-${p}`))]
 
@@ -133,12 +158,14 @@ function PegLayer({ layout, pegs, colours, target, moves, speed }: {
       const el = refs.current.get(`${m.seat}-${m.peg}`)
       if (!el || typeof el.animate !== 'function') continue
       const startPt = holeFor(layout, m.seat, m.from, m.peg, target)
-      const path = walk(layout, m.seat, m.from, m.to, m.peg, target)
+      // Backwards (undo, a correction) the peg goes straight to its hole.
+      const back = m.to < m.from
+      const path = back ? [holeFor(layout, m.seat, m.to, m.peg, target)] : walk(layout, m.seat, m.from, m.to, m.peg, target)
       if (!path.length) continue
-      const step = Math.min(85, 1900 / path.length) * k
+      const step = (back ? 240 : Math.min(85, 1900 / path.length)) * k
       const lift = 130 * k
       const duration = lift * 2 + step * path.length
-      const tf = (p: Pt, s: number, dy = 0) => `translate(${p.x}px, ${p.y + dy}px) scale(${s})`
+      const tf = (p: Pt, s: number, dy = 0) => `${place(p, layout, dy)} scale(${s})`
       const frames: Keyframe[] = [
         { transform: tf(startPt, 1), offset: 0 },
         { transform: tf(startPt, 1.4, -1.2), offset: lift / duration, easing: 'ease-in-out' },
@@ -152,33 +179,29 @@ function PegLayer({ layout, pegs, colours, target, moves, speed }: {
   }, [moves, layout, target, speed])
 
   return (
-    <svg className="board-pegs" viewBox={`0 0 ${layout.w} ${layout.h}`} aria-hidden focusable="false">
-      <defs>
-        {colours.map((c, i) => (
-          <radialGradient key={i} id={`${id}p${i}`} cx=".38" cy=".32" r=".75">
-            <stop offset="0" stopColor="#fff" stopOpacity=".9" />
-            <stop offset=".18" style={{ stopColor: c }} />
-            <stop offset=".85" style={{ stopColor: c }} />
-            <stop offset="1" stopColor="#000" stopOpacity=".55" />
-          </radialGradient>
-        ))}
-      </defs>
+    <div className="board-pegs" aria-hidden>
       {order.map(([seat, peg]) => {
-        const score = pegs[seat][peg]
-        const pt = holeFor(layout, seat, score, peg, target)
+        const key = `${seat}-${peg}`
+        const fill = `${id}p${key}`
         return (
-          <g
-            key={`${seat}-${peg}`} className="peg"
-            ref={el => { if (el) refs.current.set(`${seat}-${peg}`, el); else refs.current.delete(`${seat}-${peg}`) }}
-            style={{ transform: `translate(${pt.x}px, ${pt.y}px)` }}
+          <svg
+            key={key} className="peg" viewBox={`0 0 ${w} ${h}`} focusable="false"
+            ref={el => { if (el) refs.current.set(key, el); else refs.current.delete(key) }}
+            style={{ transform: held?.seat === seat && held.peg === peg ? `${place(held.at, layout)} scale(1.7)` : place(holeFor(layout, seat, pegs[seat][peg], peg, target), layout) }}
           >
+            <radialGradient id={fill} cx=".38" cy=".32" r=".75">
+              <stop offset="0" stopColor="#fff" stopOpacity=".9" />
+              <stop offset=".18" style={{ stopColor: colours[seat] }} />
+              <stop offset=".85" style={{ stopColor: colours[seat] }} />
+              <stop offset="1" stopColor="#000" stopOpacity=".55" />
+            </radialGradient>
             <ellipse cx={r * 0.35} cy={r * 0.55} rx={r * 1.1} ry={r * 0.95} fill="#000" opacity=".45" />
-            <circle r={r} fill={`url(#${id}p${seat})`} stroke="rgb(0 0 0 / .55)" strokeWidth={r * 0.16} />
+            <circle r={r} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .55)" strokeWidth={r * 0.16} />
             <ellipse cx={-r * 0.32} cy={-r * 0.38} rx={r * 0.32} ry={r * 0.22} fill="#fff" opacity=".7" />
-          </g>
+          </svg>
         )
       })}
-    </svg>
+    </div>
   )
 }
 
@@ -188,7 +211,8 @@ export const Board = memo(function Board({ scores, prevScores, seats, target, th
   const tracks = tracksFor(seats)
   const tall = useTall()
   const layout = boardLayout(target, tracks, tall)
-  const colours = seats.map((_, i) => `var(--peg-${i})`)
+  const players = seats.length
+  const colours = useMemo(() => Array.from({ length: players }, (_, i) => `var(--peg-${i})`), [players])
   const [pegs, setPegs] = useState<PegPos[]>(() => initialPegs(scores, prevScores))
   const [moves, setMoves] = useState<Move[]>([])
   const [zoom, setZoom] = useState(false)

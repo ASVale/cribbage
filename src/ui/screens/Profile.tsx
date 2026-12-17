@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import type { Settings } from '../../store/types'
+import { BoardStyles } from '../board/BoardStyles'
 import { Avatar, Icon, Sheet } from '../kit'
 import { AvatarPicker } from './AvatarPicker'
 import { dateKey, nameError, exportBackup, importBackup, saveProfile, updateSettings, useAppData } from './deps'
@@ -7,7 +8,6 @@ import { Page, Section, Segmented, Toggle, TopBar } from './parts'
 import { copy, toast } from './toast'
 import { NAME_MAX } from './Welcome'
 
-const BOARD_SWATCH: Record<Settings['board'], string> = { walnut: '#a46a3c', maple: '#d9b27c', slate: '#5b6670' }
 const BACK_SWATCH: Record<Settings['cardBack'], string> = { green: '#2f5d43', red: '#8f2f2a', blue: '#2d5a8f' }
 
 function Swatches<T extends string>({ label, value, colours, onChange }: { label: string; value: T; colours: Record<T, string>; onChange: (v: T) => void }) {
@@ -55,10 +55,9 @@ export function Profile() {
         <div className="panel stack">
           <Segmented label="Animation speed" value={st.speed} onChange={speed => updateSettings({ speed })}
             options={[{ value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Fast' }]} />
-          <Swatches label="Board" value={st.board} colours={BOARD_SWATCH} onChange={board => updateSettings({ board })} />
+          <BoardStyles value={st.board} onChange={board => updateSettings({ board })} />
           <Swatches label="Card back" value={st.cardBack} colours={BACK_SWATCH} onChange={cardBack => updateSettings({ cardBack })} />
           <div className="row" aria-hidden style={{ justifyContent: 'center', gap: 'var(--s4)' }}>
-            <span style={{ width: 96, height: 28, borderRadius: 8, background: BOARD_SWATCH[st.board], boxShadow: 'inset 0 -3px 0 rgb(0 0 0 / .25)' }} />
             <span style={{ width: 22, height: 32, borderRadius: 4, border: '2px solid var(--card)', background: `repeating-linear-gradient(45deg, ${BACK_SWATCH[st.cardBack]} 0 3px, rgb(255 255 255 / .15) 3px 5px)` }} />
           </div>
         </div>

@@ -1,0 +1,58 @@
+/* Board-only mode. The board fills what the header and the players leave. */
+.sb { background: radial-gradient(ellipse at 50% 40%, #2c4b3a, var(--bg-deep) 75%); }
+.sb-intro { text-align: center; }
+.sb-top { flex: none; display: flex; align-items: center; padding: calc(var(--safe-t) + 6px) 6px 2px; }
+.sb-top .icon-btn:disabled { opacity: .3; }
+.sb-hint { flex: 1; text-align: center; font-size: 14px; font-weight: 800; color: var(--text-dim); padding-left: 40px; }
+.sb-stage { flex: 1; min-height: 0; display: grid; place-items: center; }
+.sb-board { position: relative; border-radius: 12px; box-shadow: 0 8px 26px rgb(0 0 0 / .55); touch-action: none; cursor: grab; }
+.sb-turned { position: absolute; transform: rotate(90deg); }
+.sb-goal {
+  position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%;
+  border: 3px solid #fff; background: var(--c); opacity: .75; pointer-events: none;
+}
+.sb-tip { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; }
+.sb-tip > span {
+  position: absolute; left: 24px; top: -24px; display: flex; align-items: baseline; gap: 8px; padding: 6px 14px; border-radius: 16px;
+  background: var(--card); color: var(--card-black); font-weight: 900; box-shadow: 0 4px 14px rgb(0 0 0 / .5);
+}
+.sb-tip.is-left > span { left: auto; right: 24px; }
+.sb-tip b { font-size: 26px; line-height: 1.2; }
+.sb-tip span span { color: #2f7a1c; font-size: 18px; }
+
+.sb-players { flex: none; display: flex; gap: 8px; padding: 8px 10px calc(var(--safe-b) + 10px); }
+.sb-player {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 6px; border: 0; border-radius: 16px;
+  background: var(--surface); box-shadow: inset 0 3px 0 var(--c), 0 3px 0 #14120f;
+}
+.sb-player:active { transform: translateY(2px); }
+.sb-name { max-width: 100%; display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 15px; }
+.sb-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-player > b { font-size: 36px; line-height: 1.05; font-weight: 900; }
+.sb-to-go { font-size: 12px; color: var(--text-dim); font-weight: 700; }
+.sb-result {
+  flex: none; display: flex; flex-direction: column; gap: 12px; padding: 12px 14px calc(var(--safe-b) + 14px);
+  background: var(--surface); border-radius: 20px 20px 0 0;
+}
+.sb-result .skunk-badge { margin: 0; }
+
+.sb-typed { display: flex; flex-direction: column; align-items: center; }
+.sb-typed b { font-size: 52px; line-height: 1.1; font-weight: 900; }
+.sb-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.sb-keys .btn { min-height: 56px; font-size: 24px; padding: 0; }
+.sb-player-field { border: 0; margin: 0; padding: 0; min-width: 0; }
+.sb-colours { display: flex; justify-content: space-between; margin-top: 6px; }
+/* The button is a full finger wide; the coloured disc inside it is smaller. */
+.sb-colour { flex: none; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 22px; background-clip: content-box; position: relative; }
+.sb-colour { padding: 6px 4px; }
+.sb-colour[aria-pressed="true"]::after { content: ''; position: absolute; inset: 2px 0; border: 3px solid #fff; border-radius: 22px; }
+
+/* Small phones: the whole number pad fits, and three names get the room their pictures took. */
+@media (max-height: 700px) {
+  .sb-typed b { font-size: 36px; }
+  .sb-keys { gap: 8px; }
+  .sb-keys .btn { min-height: 46px; }
+}
+@media (max-width: 374px) {
+  .sb-players:has(:nth-child(3)) .sb-name > :first-child { display: none; }
+}

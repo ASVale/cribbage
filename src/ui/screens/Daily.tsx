@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { cardName } from '../../engine/score'
 import type { Card } from '../../engine/types'
 import type { Friend } from '../../store/types'
@@ -54,7 +54,7 @@ function Choose({ day, hand }: { day: string; hand: Hand }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const cardW = Math.max(36, Math.min(64, Math.floor((width - 5 * 4) / 6)))
 
-  const tap = (c: Card) => setPicked(p => p.includes(c) ? p.filter(x => x !== c) : p.length < 2 ? [...p, c] : [p[1], c])
+  const tap = useCallback((c: Card) => setPicked(p => p.includes(c) ? p.filter(x => x !== c) : p.length < 2 ? [...p, c] : [p[1], c]), [])
   const submit = () => {
     const ranked = rankThrows(hand.cards, hand.isDealer, 2)
     const i = ranked.findIndex(t => sameSet(t.thrown, picked))
@@ -70,7 +70,7 @@ function Choose({ day, hand }: { day: string; hand: Hand }) {
       <div className="hand6" ref={ref} role="group" aria-label="Your six cards. Choose two to throw.">
         {hand.cards.map(c => (
           <div key={c} className={picked.includes(c) ? 'lift' : ''}>
-            {width > 0 && <PlayingCard card={c} width={cardW} selected={picked.includes(c)} onTap={() => tap(c)}
+            {width > 0 && <PlayingCard card={c} width={cardW} selected={picked.includes(c)} onTap={tap}
               label={`${cardName(c)}${picked.includes(c) ? ', chosen' : ''}`} />}
           </div>
         ))}

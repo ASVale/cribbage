@@ -1,4 +1,4 @@
-import { forwardRef, type ReactNode } from 'react'
+import { forwardRef, memo, type ReactNode } from 'react'
 import { cardLabel } from '../../engine/score'
 import type { Card, GameView, PlayerProfile } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
@@ -46,13 +46,13 @@ export function Bubble({ b, place = 'below', profile }: { b: BubbleData | undefi
 }
 
 /** Little face-down fan showing how many cards a player holds. */
-export function MiniBacks({ n, seat }: { n: number; seat: number }) {
+export const MiniBacks = memo(function MiniBacks({ n, seat }: { n: number; seat: number }) {
   return (
     <span className="mini-backs" data-seat-backs={seat} aria-label={`${n} ${n === 1 ? 'card' : 'cards'}`} role="img">
       {Array.from({ length: n }, (_, i) => <PlayingCard key={i} card={null} width={15} label="" />)}
     </span>
   )
-}
+})
 
 interface SeatChipProps {
   view: GameView

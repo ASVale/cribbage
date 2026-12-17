@@ -42,6 +42,7 @@ const PATHS = {
   peg: <><path d="M10 9 H14 V19 A2 2 0 0 1 10 19 Z" /><circle cx="12" cy="6.5" r="3" /></>,
   lock: <><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5 V7.5 A4 4 0 0 1 16 7.5 V10.5" /></>,
   play: <path d="M8 5 L19 12 L8 19 Z" />,
+  undo: <><path d="M8.5 5 L4 9.5 L8.5 14" /><path d="M4 9.5 H14 A5.5 5.5 0 0 1 14 20.5 H9" /></>,
 } satisfies Record<string, ReactNode>
 
 export type IconName = keyof typeof PATHS

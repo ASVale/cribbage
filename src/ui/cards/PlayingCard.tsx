@@ -12,7 +12,8 @@ interface PlayingCardProps {
   selected?: boolean
   dim?: boolean
   badge?: string
-  onTap?: () => void
+  /** Called with the card. Pass the same function every time: a card is only drawn again when something about it changes. */
+  onTap?: (card: Card) => void
   /** Spoken name; defaults to the card name. An empty string hides the card from screen readers (decoration). */
   label?: string
   className?: string
@@ -145,7 +146,7 @@ export const PlayingCard = memo(function PlayingCard(p: PlayingCardProps) {
   const css = { ...style, '--w': `${width}px`, width, height: Math.round(width * 1.4) } as CSSProperties
 
   const body = card === null
-    ? <span className="pc-back-art" aria-hidden><BackEmblem /></span>
+    ? <span className="pc-back-art" aria-hidden />
     : (
       <svg viewBox="0 0 100 140" width="100%" height="100%" aria-hidden focusable="false">
         <Face card={card} width={width} fourColour={settings.fourColour} />
@@ -155,25 +156,10 @@ export const PlayingCard = memo(function PlayingCard(p: PlayingCardProps) {
 
   if (onTap)
     return (
-      <button type="button" className={cls} style={css} onClick={onTap} aria-label={label} aria-pressed={selected ?? undefined} data-card={card ?? undefined}>
+      <button type="button" className={cls} style={css} onClick={() => onTap(card as Card)} aria-label={label} aria-pressed={selected ?? undefined} data-card={card ?? undefined}>
         {inner}
       </button>
     )
   if (p.label === '') return <span className={cls} style={css} aria-hidden data-card={card ?? undefined}>{inner}</span>
   return <span className={cls} style={css} role="img" aria-label={label} data-card={card ?? undefined}>{inner}</span>
 })
-
-/** Centre medallion on the back: a crossed pair of pegs in a ring. */
-function BackEmblem() {
-  return (
-    <svg viewBox="0 0 40 40" className="pc-emblem">
-      <circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <circle cx="20" cy="20" r="11.5" fill="none" stroke="currentColor" strokeWidth=".8" opacity=".7" />
-      <g fill="currentColor">
-        <rect x="18.4" y="10" width="3.2" height="16" rx="1.6" transform="rotate(35 20 20)" />
-        <rect x="18.4" y="10" width="3.2" height="16" rx="1.6" transform="rotate(-35 20 20)" />
-        <circle cx="20" cy="27.5" r="2" />
-      </g>
-    </svg>
-  )
-}

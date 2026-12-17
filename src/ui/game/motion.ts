@@ -1,7 +1,10 @@
 /** Small animation helpers. Transforms and opacity only, through the Web Animations API. */
 
+// Asked on every redraw of the game, so the query is made once; it keeps itself up to date.
+let query: MediaQueryList | null = null
 export function reducedMotion() {
-  return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (typeof matchMedia === 'undefined') return false
+  return (query ??= matchMedia('(prefers-reduced-motion: reduce)')).matches
 }
 
 /** Multiplier for animation lengths: 1 normal, 0.5 fast, 0 when the user asks for reduced motion. */
@@ -33,11 +36,12 @@ export function flyClone(node: Element, from: DOMRect, to: DOMRect, k: number, o
   const clone = node.cloneNode(true) as HTMLElement
   clone.removeAttribute('id')
   clone.setAttribute('aria-hidden', 'true')
-  clone.classList.remove('pc-selected', 'pc-dim')
+  clone.classList.remove('pc-selected', 'pc-dim', 'pc-tap')
   Object.assign(clone.style, {
     position: 'fixed', left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`,
     margin: '0', zIndex: '40', pointerEvents: 'none', transition: 'none',
   })
+  clone.dataset.flying = ''
   document.body.appendChild(clone)
   const a = centre(from), b = centre(to)
   const s = (opts.endScale ?? to.width / from.width) || 1
@@ -48,6 +52,9 @@ export function flyClone(node: Element, from: DOMRect, to: DOMRect, k: number, o
   anim.onfinish = () => clone.remove()
   anim.oncancel = () => clone.remove()
 }
+
+/** Takes every flying card off the screen, such as when the phone is about to change hands. */
+export const clearFlights = () => document.querySelectorAll('[data-flying]').forEach(el => el.remove())
 
 export function shake(el: Element | null, k: number) {
   if (!canAnimate(el) || !k) return
@@ -61,8 +68,8 @@ export function shake(el: Element | null, k: number) {
 export function flipIn(el: Element | null, k: number, delay = 0) {
   if (!canAnimate(el) || !k) return
   el.animate([
-    { transform: 'perspective(500px) rotateY(90deg)', filter: 'brightness(.7)' },
-    { transform: 'perspective(500px) rotateY(0deg)', filter: 'brightness(1)' },
+    { transform: 'perspective(500px) rotateY(90deg)' },
+    { transform: 'perspective(500px) rotateY(0deg)' },
   ], { duration: 320 * k, delay: delay * k, easing: 'cubic-bezier(.2,.9,.3,1)', fill: 'backwards' })
 }
 

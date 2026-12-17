@@ -23,5 +23,8 @@ Cribbage web app for phones. Full plan and decisions: `docs/PLAN.md`. Read it be
 - User-facing text: short, plain, sentence case. No em dashes.
 - Three dependencies at runtime beyond React (trystero, qrcode, @mediapipe/tasks-vision) plus the font. Keep tasks-vision at 0.10.35: 1.4.0 sends usage data to Google. Do not add more without a reason.
 
+- Keep it smooth: animate only `transform` and `opacity` (never filters, shadows, sizes or backgrounds); keep drawings memoised and pass them the same objects and handlers; load heavy libraries when first needed; put start-up work in `whenIdle`. An element moved by a big transform needs a clipping parent (`overflow: clip`), or the screen can scroll sideways.
+- A new board style goes in four places: `Settings['board']` (`store/types.ts`), `readSettings` (`store/persist.ts`), `THEMES` (`ui/board/Board.tsx`) and `BOARD_STYLES` (`ui/scoreboard/model.ts`), with its label in `ui/board/BoardStyles.tsx`.
+
 ## Interfaces between modules
 See `.ai/interfaces.md`.

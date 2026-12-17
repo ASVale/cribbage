@@ -61,7 +61,7 @@ for (const players of [2, 3] as const) {
     const guests: Phone[] = []
     for (let i = 1; i < players; i++) {
       const t0 = Date.now()
-      const g = await newPhone(browser, `Guest${i}`, `${baseURL}/#join=${code}`, ['Rachel', 'Jack'][i - 1])
+      const g = await newPhone(browser, `Guest${i}`, `${baseURL!.replace(/\/$/, '')}/#join=${code}`, ['Rachel', 'Jack'][i - 1])
       const ready = g.page.getByRole('button', { name: /ready/i }).first()
       await expect(ready).toBeVisible({ timeout: 40_000 })
       console.log(`Guest${i} in the lobby after ${Date.now() - t0} ms`)
@@ -106,7 +106,7 @@ for (const players of [2, 3] as const) {
 test('reactions cross to the other phone with the sender\'s face', async ({ browser, baseURL }) => {
   const host = await newPhone(browser, 'Hosty', baseURL!, 'Simon')
   const code = await openRoom(host, 2)
-  const guest = await newPhone(browser, 'Guest', `${baseURL}/#join=${code}`, 'Helena')
+  const guest = await newPhone(browser, 'Guest', `${baseURL!.replace(/\/$/, '')}/#join=${code}`, 'Helena')
   const ready = guest.page.getByRole('button', { name: /ready/i }).first()
   await expect(ready).toBeVisible({ timeout: 40_000 })
   await ready.click()
@@ -141,7 +141,7 @@ test('an avatar made in the app is drawn on the other phone, reactions included'
   })
   await host.page.reload()
   const code = await openRoom(host, 2)
-  const guest = await newPhone(browser, 'Guest', `${baseURL}/#join=${code}`, 'Adam')
+  const guest = await newPhone(browser, 'Guest', `${baseURL!.replace(/\/$/, '')}/#join=${code}`, 'Adam')
   const ready = guest.page.getByRole('button', { name: /ready/i }).first()
   await expect(ready).toBeVisible({ timeout: 40_000 })
   await ready.click()

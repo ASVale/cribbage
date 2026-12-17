@@ -1,7 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { PlayerProfile } from '../engine/types'
+import { whenIdle } from './idle'
 import { Avatar, Icon, Sheet, type IconName } from './kit'
 import { getActive, netDeps, onActiveChange, setActive } from './screens/active'
+import { BoardSetup } from './scoreboard/BoardSetup'
+import { PlayBoard } from './scoreboard/PlayBoard'
 import { Daily } from './screens/Daily'
 import { codeFromUrl, dateKey, friendFromUrl, getData, joinSession, openInbox, useAppData } from './screens/deps'
 import { FriendPage, Friends } from './screens/Friends'
@@ -42,7 +45,7 @@ const TABS: { path: string; label: string; icon: IconName }[] = [
   { path: 'stats', label: 'Stats', icon: 'stats' },
   { path: 'profile', label: 'Profile', icon: 'profile' },
 ]
-const TAB_OF: Record<string, string> = { new: '', online: '', join: '', history: 'stats', friend: 'friends', add: 'friends', rules: 'profile', install: 'profile' }
+const TAB_OF: Record<string, string> = { new: '', board: '', online: '', join: '', history: 'stats', friend: 'friends', add: 'friends', rules: 'profile', install: 'profile' }
 
 function TabBar({ current, dailyDot }: { current: string; dailyDot: boolean }) {
   return (
@@ -72,7 +75,7 @@ export function App() {
   const [invite, setInvite] = useState<Invite | null>(null)
   const [route, ...rest] = hash.split('/')
   const param = decodeURIComponent(rest.join('/'))
-  const inGame = route === 'game' || route === 'lobby'
+  const inGame = route === 'game' || route === 'lobby' || (route === 'board' && param === 'play')
 
   // Listen for invitations while not in a game.
   const profile = data.profile
@@ -80,7 +83,10 @@ export function App() {
   useEffect(() => {
     if (!profile || session || inGame) return
     const friend = (id: string) => getData().friends.find(f => f.id === id) ?? null
-    return openInbox(profile, turn, i => setInvite(i), { friend })
+    // Connecting takes real work, so let the screen draw first.
+    let close = () => {}
+    const cancel = whenIdle(() => { close = openInbox(profile, turn, i => setInvite(i), { friend }) })
+    return () => { cancel(); close() }
   }, [profile, turn, session, inGame])
 
   useEffect(() => { window.scrollTo(0, 0) }, [route, param])
@@ -103,6 +109,7 @@ export function App() {
     case 'join': screen = <Online key={param} joinCode={param} />; break
     case 'lobby': screen = <LobbyRoute />; break
     case 'game': screen = <GameRoute />; break
+    case 'board': screen = param === 'play' ? <PlayBoard /> : <BoardSetup />; break
     case 'daily': screen = <Daily key={param} date={param || undefined} />; break
     case 'friends': screen = <Friends />; break
     case 'add': screen = <Friends key={param} adding={friendFromUrl(location.href)} />; break

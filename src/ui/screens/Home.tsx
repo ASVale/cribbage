@@ -7,9 +7,9 @@ import { play, speak } from '../feedback'
 import { MomentLayer } from '../game/Moments'
 import { voiceOf, VOICE_STYLE, WIN_LINES } from '../game/voices'
 import { getActive, setActive } from './active'
-import { computeStats, dailyHand, dateKey, discardSaved, PlayingCard, savedGame, useAppData } from './deps'
+import { quickStats, dailyHand, dateKey, discardSaved, PlayingCard, savedGame, useAppData } from './deps'
 import { dismissInstallHint, showInstallHint } from './install'
-import { ago, ArtBot, ArtLocal, ArtOnline, ModeCard, Page, pct, Section } from './parts'
+import { ago, ArtBoard, ArtBot, ArtLocal, ArtOnline, ModeCard, Page, pct, Section } from './parts'
 import { RecordRow } from './records'
 import { continueGame } from './StartGuard'
 import { riskOfSaved } from './startRisk'
@@ -72,7 +72,7 @@ const BEANS = { kind: 'win' } as const
 export function Home() {
   const data = useAppData()
   const profile = data.profile!
-  const stats = useMemo(() => computeStats(data.records, { mode: 'all', players: 'all', days: 'all' }), [data.records])
+  const stats = useMemo(() => quickStats(data.records, { mode: 'all', players: 'all', days: 'all' }), [data.records])
   const [saved, setSaved] = useState(savedGame)
   const [hint, setHint] = useState(showInstallHint)
   const today = dateKey(new Date())
@@ -187,6 +187,7 @@ export function Home() {
           <ModeCard art={<ArtOnline />} title="Play online" text="Friends on their own phones, by code or link." href="#/online" />
           <ModeCard art={<ArtLocal />} title="Same phone" text="Pass this phone around the table." href="#/new/local" />
           <ModeCard art={<ArtBot />} title="Play the computer" text="Three levels, from gentle to sharp." href="#/new/bot" accent />
+          <ModeCard art={<ArtBoard />} title="Just the board" text="Playing with real cards? Peg the score here." href="#/board" />
         </div>
       </Section>
 

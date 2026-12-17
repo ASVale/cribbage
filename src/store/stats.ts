@@ -4,12 +4,25 @@ import type { DailyResult, Stats, StatsFilter } from './types'
 
 const DAY = 86_400_000
 
-/** Expected points given up, per record id, deal and seat. Costly to work out, and a saved deal never changes. */
-const lossCache = new Map<string, number | null>()
+/**
+ * Expected points given up, for each deal of a game, by game id and seat. Costly to work out (every other throw with
+ * every starter), and a saved deal never changes.
+ */
+const lossCache = new Map<string, (number | null)[]>()
+const MAX_CACHED_GAMES = 8000
 
-function dealLoss(r: GameRecord, i: number): number | null {
-  const key = `${r.id}#${i}#${r.mySeat}`
-  const known = lossCache.get(key)
+function lossesOf(r: GameRecord): (number | null)[] {
+  const key = `${r.id}#${r.mySeat}`
+  let list = lossCache.get(key)
+  if (!list) {
+    if (lossCache.size >= MAX_CACHED_GAMES) lossCache.clear()
+    lossCache.set(key, list = [])
+  }
+  return list
+}
+
+function dealLoss(r: GameRecord, i: number, list: (number | null)[]): number | null {
+  const known = list[i]
   if (known !== undefined) return known
   const deal = r.history[i]
   let loss: number | null = null
@@ -20,9 +33,43 @@ function dealLoss(r: GameRecord, i: number): number | null {
       loss = null
     }
   }
-  if (lossCache.size > 60_000) lossCache.clear()
-  lossCache.set(key, loss)
+  list[i] = loss
   return loss
+}
+
+const isAnalysed = (r: GameRecord) => {
+  const list = lossesOf(r)
+  for (let i = 0; i < r.history.length; i++) if (list[i] === undefined) return false
+  return true
+}
+/** True if computeStats can give the discard figures without working any out. */
+export const throwsAnalysed = (records: GameRecord[]) => records.every(isAnalysed)
+
+/** Most work done at once, in ms, so that taps still get an answer at once. */
+const SLICE_MS = 6
+
+/** Works out the discard figures of these games a little at a time, then calls `done`. Returns a cancel function. */
+export function analyseThrows(records: GameRecord[], done: () => void): () => void {
+  let at = 0, deal = 0
+  let timer = setTimeout(run, 0)
+  function run() {
+    const end = performance.now() + SLICE_MS
+    while (at < records.length) {
+      const r = records[at]
+      const list = lossesOf(r)
+      for (; deal < r.history.length; deal++) {
+        if (performance.now() > end) {
+          timer = setTimeout(run, 0)
+          return
+        }
+        dealLoss(r, deal, list)
+      }
+      at++
+      deal = 0
+    }
+    done()
+  }
+  return () => clearTimeout(timer)
 }
 
 /** A running total that answers null when nothing was added. */
@@ -50,8 +97,9 @@ function included(r: GameRecord, f: StatsFilter, cutoff: number): boolean {
  * the histogram use points available. A daily-mode record is left out. Skunks and doubles count each opponent
  * skunked in games I won. mugginsWon is points gained, mugginsLost points opponents took from what I missed
  * (for older deals without mugginsFrom, an estimate never more than I actually missed that deal).
+ * The discard figures are slow the first time: pass `throws` false to leave them null.
  */
-export function computeStats(records: GameRecord[], filter: StatsFilter, now: number = Date.now()): Stats {
+export function computeStats(records: GameRecord[], filter: StatsFilter, now: number = Date.now(), throws = true): Stats {
   const cutoff = filter.days === 'all' ? -Infinity : now - filter.days * DAY
   const list = records.filter(r => included(r, filter, cutoff)).sort((a, b) => a.endedAt - b.endedAt || a.startedAt - b.startedAt)
 
@@ -96,6 +144,7 @@ export function computeStats(records: GameRecord[], filter: StatsFilter, now: nu
     margin.add(m)
     if (won && (s.biggestWin === null || m > s.biggestWin)) s.biggestWin = m
 
+    const losses = throws ? lossesOf(r) : null
     r.history.forEach((d, i) => {
       s.deals++
       const dealer = d.dealer === me
@@ -136,7 +185,7 @@ export function computeStats(records: GameRecord[], filter: StatsFilter, now: nu
         s.mugginsLost += Math.min(taken, missedHere + (d.pegMissed[me] ?? 0))
       }
 
-      const l = dealLoss(r, i)
+      const l = losses && dealLoss(r, i, losses)
       if (l !== null) {
         loss.add(l)
         if (l < 0.005) best++
@@ -159,6 +208,9 @@ export function computeStats(records: GameRecord[], filter: StatsFilter, now: nu
   s.discardBest = loss.n ? best / loss.n : null
   return s
 }
+
+/** Everything but the discard figures, which take far longer than all the rest. */
+export const quickStats = (records: GameRecord[], filter: StatsFilter) => computeStats(records, filter, Date.now(), false)
 
 const dayNumber = (key: string) => {
   const [y, m, d] = key.split('-').map(Number)

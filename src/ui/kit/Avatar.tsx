@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { Emote } from '../../net/types'
 import { initialsBg, presetArt } from './avatars'
 import { madeArt } from './made'
@@ -23,8 +24,11 @@ export const hasMoods = (avatar: string) => avatar.startsWith('preset:') && mood
 const initials = (name: string) =>
   name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0] ?? '').join('').toUpperCase() || '?'
 
-/** Round player picture: a preset drawing, a photo, or initials. */
-export function Avatar({ profile, size, ring, label, mood }: AvatarProps) {
+/**
+ * Round player picture: a preset drawing, a photo, or initials. Drawings have dozens of shapes, so one is only drawn
+ * again when it changes; the profile object itself is often a fresh copy of the same thing.
+ */
+export const Avatar = memo(function Avatar({ profile, size, ring, label, mood }: AvatarProps) {
   const { avatar, name } = profile
   const ringWidth = ring ? Math.max(2, Math.round(size / 18)) : 0
   const style = {
@@ -53,4 +57,5 @@ export function Avatar({ profile, size, ring, label, mood }: AvatarProps) {
       {initials(name)}
     </span>
   )
-}
+}, (a, b) => a.profile.avatar === b.profile.avatar && a.profile.name === b.profile.name
+  && a.size === b.size && a.ring === b.ring && a.label === b.label && a.mood === b.mood)

@@ -12,5 +12,8 @@
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <title>Cribbage</title>
 </head>
-<body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
+<body><div id="root">
+  <!-- Shown until the app has loaded; React replaces it. -->
+  <div style="position:fixed;inset:0;display:grid;place-items:center;background:#211f1c"><img src="./favicon.svg" width="96" height="96" alt="Cribbage" /></div>
+</div><script type="module" src="/src/main.tsx"></script></body>
 </html>

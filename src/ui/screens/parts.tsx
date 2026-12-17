@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import { Icon, type IconName } from '../kit'
 import './screens.css'
+import { dayMonth, weekdayDate } from './dates'
 
 export const go = (hash: string) => { location.hash = hash }
 
@@ -144,6 +145,16 @@ export function ArtBot() {
     </svg>
   )
 }
+export function ArtBoard() {
+  return (
+    <svg viewBox="0 0 56 56" aria-hidden>
+      <rect x="15" y="4" width="26" height="48" rx="6" fill="#b97a45" stroke={CREAM} strokeWidth="2" />
+      {[12, 19, 26, 33, 40, 47].map(y => <g key={y} fill="#3a2010"><circle cx="23" cy={y} r="1.7" /><circle cx="33" cy={y} r="1.7" /></g>)}
+      <circle cx="23" cy="19" r="4" fill="#e5534b" /><circle cx="23" cy="33" r="4" fill="#e5534b" />
+      <circle cx="33" cy="12" r="4" fill="#4f9cf0" /><circle cx="33" cy="26" r="4" fill="#4f9cf0" />
+    </svg>
+  )
+}
 export function ArtDaily() {
   return (
     <svg viewBox="0 0 56 56" aria-hidden>
@@ -171,9 +182,9 @@ export function ago(t: number, now = Date.now()) {
   if (d < 1) return `${Math.round((now - t) / 3600000)} h ago`
   if (d === 1) return 'yesterday'
   if (d < 7) return `${d} days ago`
-  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  return dayMonth(t)
 }
 export const longDate = (key: string) =>
-  new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+  weekdayDate(new Date(`${key}T12:00:00`))
 export const shortDate = (key: string) =>
-  new Date(`${key}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  dayMonth(new Date(`${key}T12:00:00`))

@@ -3,7 +3,7 @@ import type { PlayerProfile } from '../../engine/types'
 import type { Friend } from '../../store/types'
 import { Avatar, Icon, Sheet } from '../kit'
 import {
-  addFriend, computeStats, friendCode, friendUrl, parseFriendCode, removeFriend, useAppData,
+  addFriend, quickStats, friendCode, friendUrl, parseFriendCode, removeFriend, useAppData,
 } from './deps'
 import { challenge } from './Online'
 import { Empty, fixed, go, Page, pct, Section, signed, Tile, TopBar } from './parts'
@@ -22,7 +22,7 @@ export function Friends({ adding }: { adding?: PlayerProfile | null }) {
   const data = useAppData()
   const [sheet, setSheet] = useState<'mine' | 'code' | null>(null)
   const [pending, setPending] = useState(adding ?? null)
-  const rows = useMemo(() => data.friends.map(f => ({ f, s: computeStats(data.records, { ...ALL, opponentId: f.id }) }))
+  const rows = useMemo(() => data.friends.map(f => ({ f, s: quickStats(data.records, { ...ALL, opponentId: f.id }) }))
     .sort((a, b) => b.s.games - a.s.games || a.f.name.localeCompare(b.f.name)), [data.friends, data.records])
   const known = pending && data.friends.some(f => f.id === pending.id)
 
@@ -125,7 +125,7 @@ export function FriendPage({ id }: { id: string }) {
   const data = useAppData()
   const friend = data.friends.find(f => f.id === id)
   const [confirm, setConfirm] = useState(false)
-  const s = useMemo(() => computeStats(data.records, { ...ALL, opponentId: id }), [data.records, id])
+  const s = useMemo(() => quickStats(data.records, { ...ALL, opponentId: id }), [data.records, id])
   const together = useMemo(() => data.records.filter(r => r.seats.some((x, i) => x.id === id && i !== r.mySeat))
     .sort((a, b) => b.endedAt - a.endedAt), [data.records, id])
   const games = together.slice(0, 10)

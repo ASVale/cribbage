@@ -130,7 +130,7 @@ export function readSettings(v: unknown): Settings {
     haptics: o.haptics === undefined ? d.haptics : bool(o.haptics, 'haptics'),
     speed: o.speed === undefined ? d.speed : oneOf(o.speed, ['normal', 'fast'] as const, 'speed'),
     fourColour: o.fourColour === undefined ? d.fourColour : bool(o.fourColour, 'fourColour'),
-    board: o.board === undefined ? d.board : oneOf(o.board, ['walnut', 'maple', 'slate'] as const, 'board'),
+    board: o.board === undefined ? d.board : oneOf(o.board, ['walnut', 'maple', 'cherry', 'slate', 'ocean', 'beans'] as const, 'board'),
     cardBack: o.cardBack === undefined ? d.cardBack : oneOf(o.cardBack, ['green', 'red', 'blue'] as const, 'cardBack'),
     turn,
     lastConfig: o.lastConfig === undefined ? { ...d.lastConfig } : readConfig(o.lastConfig),

@@ -1,7 +1,5 @@
-import { joinRoom } from 'trystero'
-import type { JsonValue, TurnServerConfig } from 'trystero'
 import type { Settings } from '../store/types'
-import type { Transport, WireMessage } from './types'
+import type { Transport } from './types'
 
 export const APP_ID = 'cribbage-asvale-p2p'
 /** Largest message accepted from a peer. A finished game's view with full history and two photo avatars fits well inside. */
@@ -13,57 +11,49 @@ export type Connect = (room: string, turn: Settings['turn']) => Transport
 /** Room id and password both come from the room name, so anyone with the code can join and relays only see hashes. */
 export const roomKeys = (room: string) => ({ id: `crib-${room}`, password: `cribbage/${room}/p2p` })
 
-const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('')
+type Library = typeof import('./room')
+let library: Library | null = null
+let loading: Promise<Library> | null = null
+const RETRY_MS = 1500
 
-/**
- * Transport over Trystero's Nostr strategy. Default STUN servers are kept; a TURN server from settings is added after them.
- * identity 'local' gives each device a persistent signed userId (key pair in IndexedDB) that peers verify on connecting.
- */
-export const trysteroConnect: Connect = (room, turn) => {
-  const keys = roomKeys(room)
-  const turnConfig: TurnServerConfig[] | undefined = turn?.url
-    ? [{ urls: turn.url, username: turn.username || undefined, credential: turn.credential || undefined }]
-    : undefined
-  const r = joinRoom(
-    { appId: APP_ID, password: keys.password, identity: 'local', maxReceiveBytes: MAX_RECEIVE_BYTES, ...(turnConfig ? { turnConfig } : {}) },
-    keys.id,
-  )
-  const channel = r.makeAction<JsonValue>('m')
-  const blocked: (() => void)[] = []
+/** Fetches the peer-to-peer library, once. A failed fetch is tried again by the next caller. */
+export function loadOnline(): Promise<Library> {
+  loading ??= import('./room').then(m => (library = m), e => { loading = null; throw e })
+  return loading
+}
+
+/** Opens a room. If the library is still on its way, the room opens as soon as it arrives. */
+export const trysteroConnect: Connect = (room, turn) => (library ? library.openRoom(room, turn) : openLater(room, turn))
+
+export function openLater(room: string, turn: Settings['turn'], load: () => Promise<{ openRoom: Connect }> = loadOnline): Transport {
+  let inner: Transport | null = null
   let closed = false
+  const waiting: ((t: Transport) => void)[] = []
+  const blocked: (() => void)[] = []
+  const whenOpen = (fn: (t: Transport) => void) => { if (inner) fn(inner); else waiting.push(fn) }
 
-  r.onError(e => {
-    if (e.code === 'peer-connect-failed') blocked.forEach(h => h())
-  })
+  const open = ({ openRoom }: { openRoom: Connect }) => {
+    if (closed) return
+    const t = inner = openRoom(room, turn)
+    waiting.forEach(fn => fn(t))
+    waiting.length = 0
+  }
+  load()
+    .catch(() => new Promise(r => setTimeout(r, RETRY_MS)).then(load))
+    // Without the library there is no connection to be had, which is what a blocked network looks like too.
+    .then(open, () => { if (!closed) blocked.forEach(h => h()) })
 
   return {
-    selfId: randomId(),
-    send(message, peerId) {
-      if (closed) return
-      channel.send(message as unknown as JsonValue, peerId ? { target: peerId } : undefined).catch(() => {})
-    },
-    onMessage(handler) {
-      channel.onMessage((data, ctx) => {
-        if (!closed) handler(data as unknown as WireMessage, ctx.peerId, ctx.userId)
-      })
-    },
-    onPeerJoin(handler) {
-      r.onPeerJoin(ctx => {
-        if (!closed) handler(ctx.peerId, ctx.userId)
-      })
-    },
-    onPeerLeave(handler) {
-      r.onPeerLeave(ctx => {
-        if (!closed) handler(ctx.peerId)
-      })
-    },
-    onBlocked(handler) {
-      blocked.push(handler)
-    },
+    get selfId() { return inner?.selfId ?? '' },
+    // Nobody has joined a room that is not open yet, so there is nobody to send to.
+    send: (m, p) => inner?.send(m, p),
+    onMessage: h => whenOpen(t => t.onMessage(h)),
+    onPeerJoin: h => whenOpen(t => t.onPeerJoin(h)),
+    onPeerLeave: h => whenOpen(t => t.onPeerLeave(h)),
+    onBlocked: h => { blocked.push(h); whenOpen(t => t.onBlocked(h)) },
     close() {
-      if (closed) return
       closed = true
-      r.leave().catch(() => {})
+      inner?.close()
     },
   }
 }

@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { GameRecord } from '../../engine/types'
 import type { StatsFilter } from '../../store/types'
 import { HandChart, WinRateChart } from './charts'
-import { computeStats, useAppData } from './deps'
+import { analyseThrows, computeStats, throwsAnalysed, useAppData } from './deps'
 import { Empty, fixed, Page, pct, Section, signed, Tile, TopBar } from './parts'
 import { RecordRow } from './records'
 
@@ -20,10 +21,22 @@ function Select<T extends string | number>({ label, value, options, onChange }: 
 
 const Row = ({ k, v }: { k: string; v: string | number }) => <div><span>{k}</span><span>{v}</span></div>
 
+/** Looks back over every throw without holding up the screen. True once the discard figures are ready. */
+function useThrows(records: GameRecord[]) {
+  const [ready, setReady] = useState(() => throwsAnalysed(records))
+  useEffect(() => {
+    const now = throwsAnalysed(records)
+    setReady(now)
+    if (!now) return analyseThrows(records, () => setReady(true))
+  }, [records])
+  return ready
+}
+
 export function Stats() {
   const data = useAppData()
   const [filter, setFilter] = useState<StatsFilter>({ mode: 'all', players: 'all', days: 'all' })
-  const s = useMemo(() => computeStats(data.records, filter), [data.records, filter])
+  const ready = useThrows(data.records)
+  const s = useMemo(() => computeStats(data.records, filter, Date.now(), ready), [data.records, filter, ready])
   const recent = useMemo(() => {
     const ids = new Set<string>()
     return [...data.records].sort((a, b) => b.endedAt - a.endedAt).filter(r => !ids.has(r.id) && ids.add(r.id)).slice(0, 20)
@@ -104,8 +117,8 @@ export function Stats() {
                 <div className="kv">
                   <Row k="Points found when counting" v={pct(s.countAccuracy)} />
                   <Row k="Points missed" v={s.pointsMissed} />
-                  <Row k="Best throw chosen" v={pct(s.discardBest)} />
-                  <Row k="Points given up by throws" v={s.discardLoss === null ? '–' : `${fixed(s.discardLoss, 2)} a deal`} />
+                  <Row k="Best throw chosen" v={ready ? pct(s.discardBest) : '…'} />
+                  <Row k="Points given up by throws" v={!ready ? '…' : s.discardLoss === null ? '–' : `${fixed(s.discardLoss, 2)} a deal`} />
                   <Row k="Muggins won / lost" v={`${s.mugginsWon} / ${s.mugginsLost}`} />
                 </div>
               </Section>

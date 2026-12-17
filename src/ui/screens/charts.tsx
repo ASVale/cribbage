@@ -1,4 +1,5 @@
-import { useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useMemo, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { dayMonth as shortDay } from './dates'
 import { useWidth } from './MiniCard'
 
 /* Chart colours: one series in the brand green (validated against the surface), recessive grid, text in text tokens. */
@@ -6,8 +7,6 @@ const SERIES = '#5fa843'
 const GRID = '#45403a'
 const SURFACE = '#2b2825'
 const TEXT_DIM = '#b9b1a6'
-
-const shortDay = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
 interface Tip { x: number; y: number; value: string; label: string }
 function Tooltip({ tip }: { tip: Tip | null }) {
@@ -19,12 +18,15 @@ function Tooltip({ tip }: { tip: Tip | null }) {
 export function WinRateChart({ trend }: { trend: { at: number; winRate: number; won: boolean }[] }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
+  const [table, setTable] = useState(false)
   const H = 180, padL = 36, padR = 40, padT = 12, padB = 26
   const n = trend.length
   const plotW = Math.max(10, width - padL - padR)
   const x = (i: number) => padL + (n <= 1 ? plotW : (i / (n - 1)) * plotW)
   const y = (v: number) => padT + (1 - v) * (H - padT - padB)
-  const line = trend.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.winRate).toFixed(1)}`).join('')
+  // Not worked out again while a finger moves along the chart.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const line = useMemo(() => trend.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.winRate).toFixed(1)}`).join(''), [trend, width])
   const area = n ? `${line}L${x(n - 1).toFixed(1)},${y(0)}L${x(0).toFixed(1)},${y(0)}Z` : ''
   const last = trend[n - 1]
 
@@ -77,12 +79,12 @@ export function WinRateChart({ trend }: { trend: { at: number; winRate: number; 
       )}
       <Tooltip tip={tip} />
       <p className="dim small">Dashed line: 50%, an even record.</p>
-      <details className="table-view">
+      <details className="table-view" onToggle={e => setTable(e.currentTarget.open)}>
         <summary>Show as a table</summary>
-        <table className="chart-table">
+        {table && <table className="chart-table">
           <thead><tr><th>Game</th><th>Date</th><th>Result</th><th>Win rate</th></tr></thead>
           <tbody>{trend.map((p, i) => <tr key={i}><td>{i + 1}</td><td>{shortDay(p.at)}</td><td>{p.won ? 'Won' : 'Lost'}</td><td>{Math.round(p.winRate * 100)}%</td></tr>)}</tbody>
-        </table>
+        </table>}
       </details>
     </div>
   )

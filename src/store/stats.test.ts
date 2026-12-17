@@ -7,7 +7,7 @@ vi.mock('../ai/discard', () => ({
   throwLoss: (d: { thrown: number[][] }, seat: number) => d.thrown[seat][0] / 10,
 }))
 
-import { computeStats, dailySummary } from './stats'
+import { analyseThrows, computeStats, dailySummary, quickStats, throwsAnalysed } from './stats'
 
 const all: StatsFilter = { mode: 'all', players: 'all', days: 'all' }
 const stats = (f: Partial<StatsFilter> = {}, recs = SAMPLE) => computeStats(recs, { ...all, ...f }, NOW)
@@ -202,5 +202,20 @@ describe('muggins lost in 3 player games', () => {
   })
   it('older deals without mugginsFrom keep the estimate', () => {
     expect(computeStats([rec([d])], all, NOW).mugginsLost).toBe(4) // all 6 taken, capped by the 4 I missed
+  })
+})
+
+describe('discard figures worked out a little at a time', () => {
+  it('matches working them out in one go, and quickStats leaves them out', async () => {
+    const records = SAMPLE.map(r => ({ ...r, id: `slow-${r.id}` }))
+    const seen = computeStats(SAMPLE, all)
+    expect(seen.discardLoss).not.toBeNull()
+    expect(throwsAnalysed(records)).toBe(false)
+    expect(quickStats(records, all).discardLoss).toBeNull()
+    expect(throwsAnalysed(records)).toBe(false)
+    await new Promise<void>(done => { analyseThrows(records, done) })
+    expect(throwsAnalysed(records)).toBe(true)
+    expect(computeStats(records, all).discardLoss).toBe(seen.discardLoss)
+    expect(quickStats(records, all)).toEqual({ ...seen, discardBest: null, discardLoss: null })
   })
 })

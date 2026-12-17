@@ -15,7 +15,7 @@ export default defineConfig({
       registerType: 'prompt',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,json}'],
         // The photo reader is large, so it is fetched the first time somebody uses it, and kept for next time.
         globIgnores: ['**/vision_*'],
         runtimeCaching: [{

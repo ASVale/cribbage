@@ -5,6 +5,8 @@ async function playOut(p: Phone, limitMs = 280_000) {
   const end = Date.now() + limitMs
   while (Date.now() < end) {
     if (await isOver(p)) return
+    // Nothing, such as a moving peg or a long speech bubble, may push the screen sideways.
+    expect(await p.page.evaluate(() => document.querySelector('.gs')?.scrollLeft ?? 0)).toBe(0)
     if (!(await step(p))) await p.page.waitForTimeout(40)
   }
   await p.page.screenshot({ path: test.info().outputPath('stuck.png') })
@@ -53,12 +55,22 @@ test('pass and play with a guest covers private hands', async ({ browser, baseUR
   await p.page.getByRole('button', { name: 'Add', exact: true }).click()
   await p.page.getByRole('button', { name: 'Start game' }).click()
   await expect(p.page.locator('.gs').first()).toBeVisible()
+  // Look at every frame: a card left flying over the cover for a moment would show a hand to the wrong player.
+  await p.page.evaluate(() => {
+    const w = window as unknown as { peeks: string[] }
+    w.peeks = []
+    const look = () => {
+      const seen = document.querySelector('.gs-cover') ? [...document.querySelectorAll('[data-card]')] : []
+      if (seen.length) w.peeks.push(seen.map(e => `${(e as HTMLElement).dataset.card} in ${e.closest('.gs') ? 'game' : 'flight'}`).join())
+      requestAnimationFrame(look)
+    }
+    look()
+  })
   let covers = 0
   const end = Date.now() + 280_000
   while (Date.now() < end && !(await isOver(p))) {
     if (await p.page.locator('.gs-cover').isVisible()) {
       covers++
-      expect(await p.page.locator('[data-card]').count(), 'no cards behind the cover').toBe(0)
     }
     if (!(await step(p))) await p.page.waitForTimeout(40)
   }
@@ -66,6 +78,7 @@ test('pass and play with a guest covers private hands', async ({ browser, baseUR
   console.log('pass and play', scores, 'covers shown', covers)
   expect(Math.max(...scores)).toBe(61)
   expect(covers).toBeGreaterThan(4)
+  expect(await p.page.evaluate(() => (window as unknown as { peeks: string[] }).peeks), 'no cards on the cover, in any frame').toEqual([])
   expect((await saved(p)).records).toHaveLength(1)
   expect(p.errors).toEqual([])
 })

@@ -56,7 +56,7 @@ input { user-select: text; -webkit-user-select: text; }
   display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
   min-height: 48px; padding: 0 20px; border: 0; border-radius: var(--r-md);
   background: var(--raised); color: var(--text); font-weight: 800; text-decoration: none;
-  box-shadow: 0 4px 0 #24211e; transition: transform 80ms, box-shadow 80ms, background 120ms;
+  box-shadow: 0 4px 0 #24211e; transition: transform 80ms;
 }
 .btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #24211e; }
 .btn:disabled { opacity: .45; cursor: default; }

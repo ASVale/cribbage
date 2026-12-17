@@ -61,7 +61,7 @@ a.list-row:hover, button.list-row:hover { background: var(--raised); }
 .mode-card {
   display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 84px; padding: var(--s3);
   background: var(--surface); border: 0; border-radius: var(--r-lg); color: var(--text-dim); text-align: left;
-  text-decoration: none; box-shadow: 0 3px 0 var(--bg-deep); transition: transform 80ms, background 120ms, box-shadow 80ms;
+  text-decoration: none; box-shadow: 0 3px 0 var(--bg-deep); transition: transform 80ms;
 }
 .mode-card:hover { background: var(--raised); }
 .mode-card:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--bg-deep); }
