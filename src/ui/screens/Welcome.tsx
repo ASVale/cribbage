@@ -78,6 +78,7 @@ export function Welcome({ next, continueText }: { next: string; continueText?: s
         <AvatarPicker name={name || '?'} value={avatar} onChange={setAvatar} />
         <button className="btn primary big wide" type="submit">{continueText ?? 'Start playing'}</button>
       </form>
+      <p className="dim small" style={{ textAlign: 'center' }}><a href="./privacy.html" style={{ color: 'inherit', textDecoration: 'underline' }}>Privacy policy</a></p>
     </Page>
   )
 }

@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-17
+- Privacy policy page (`public/privacy.html`), linked from the welcome and profile screens. Google requires one before sign-in can be opened to everyone. Update it whenever what the app stores or sends changes.
+
 ## 2026-12-16
 - First version: engine, computer players, daily hand, online play, friends, stats, game table and app screens.
 - Security review fixes: host and seats tied to a verified device identity, one tab per game, lobby and finished game survive a host reload, stricter checks on messages, invitations from friends only.

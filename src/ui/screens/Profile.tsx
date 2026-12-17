@@ -68,6 +68,7 @@ export function Profile() {
         <div className="list">
           <a className="list-row" href="#/rules"><span className="row-icon"><Icon name="help" /></span><span className="grow row-title">How to play</span><Icon name="forward" size={18} /></a>
           <a className="list-row" href="#/install"><span className="row-icon"><Icon name="install" /></span><span className="grow row-title">Add to home screen</span><Icon name="forward" size={18} /></a>
+          <a className="list-row" href="./privacy.html"><span className="row-icon"><Icon name="lock" /></span><span className="grow row-title">Privacy policy</span><Icon name="forward" size={18} /></a>
         </div>
       </Section>
 
