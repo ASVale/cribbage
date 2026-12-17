@@ -4,6 +4,7 @@
 - Privacy policy page (`public/privacy.html`), linked from the welcome and profile screens. Google requires one before sign-in can be opened to everyone. Update it whenever what the app stores or sends changes.
 - Google sign-in switched on. Checked live: the button shows and Google's sign-in page opens for this site. Not yet tried: a completed sign-in, the iPhone home screen app, real phones.
 - Google sign-in switched off again by removing the `GOOGLE_CLIENT_ID` repository variable. Without stats backup it added little. The code stays; privacy policy updated to match.
+- Seven drawn faces added to the avatar picker, first in the grid (`src/ui/kit/people.tsx`). They share one head, so a new person is hair or hat, glasses, beard and top. Drawn from photos that are not in the project. New players and the second player on one phone never start with a face (`STARTER_AVATARS`).
 
 ## 2026-12-16
 - First version: engine, computer players, daily hand, online play, friends, stats, game table and app screens.

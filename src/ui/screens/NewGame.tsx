@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { BotLevel, GameConfig, SeatInfo } from '../../engine/types'
-import { Avatar, Icon, PICKABLE_AVATARS, Sheet } from '../kit'
+import { Avatar, Icon, STARTER_AVATARS, Sheet } from '../kit'
 import { recordGame, setActive } from './active'
 import { AvatarPicker } from './AvatarPicker'
 import { ConfigFields, LEVELS } from './ConfigFields'
@@ -117,7 +117,7 @@ function SeatSheet({ open, seat, me, friends, onClose, onPick }: {
   open: boolean; seat: number; me: SeatInfo; friends: SeatInfo[]; onClose: () => void; onPick: (p: SeatInfo) => void
 }) {
   const [guest, setGuest] = useState('')
-  const [avatar, setAvatar] = useState(`preset:${PICKABLE_AVATARS[5].id}`)
+  const [avatar, setAvatar] = useState(`preset:${STARTER_AVATARS[5].id}`)
   const [tried, setTried] = useState(false)
   const err = nameError(guest)
   const addGuest = () => {

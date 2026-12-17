@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
+import { PEOPLE } from './people'
 
 /** Original preset avatars, drawn for this app on a 64 x 64 grid. */
-interface Preset { id: string; label: string; bg: string; art: ReactNode; bot?: true }
+interface Preset { id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true }
 
 const INK = '#1d1b19'
 const CREAM = '#fffdf8'
@@ -20,6 +21,7 @@ function botArt(face: string, eye: string, mouth: ReactNode): ReactNode {
 }
 
 const PRESETS: Preset[] = [
+  ...PEOPLE.map(p => ({ ...p, person: true as const })),
   {
     id: 'fox', label: 'Fox', bg: '#2f5d43',
     art: <>
@@ -185,8 +187,11 @@ const PRESETS: Preset[] = [
 ]
 
 /** All presets. Entries with `bot` are for computer players and are left out of the picker. */
-export const PRESET_AVATARS: { id: string; label: string; bot?: boolean }[] = PRESETS.map(p => ({ id: p.id, label: p.label, ...(p.bot ? { bot: true } : {}) }))
+export const PRESET_AVATARS: { id: string; label: string; bot?: boolean; person?: boolean }[] =
+  PRESETS.map(p => ({ id: p.id, label: p.label, ...(p.bot ? { bot: true } : {}), ...(p.person ? { person: true } : {}) }))
 export const PICKABLE_AVATARS = PRESET_AVATARS.filter(p => !p.bot)
+/** What a new player may start with. Faces are left out, so nobody starts as somebody else. */
+export const STARTER_AVATARS = PICKABLE_AVATARS.filter(p => !p.person)
 
 export const presetArt = (id: string) => PRESETS.find(p => p.id === id) ?? null
 

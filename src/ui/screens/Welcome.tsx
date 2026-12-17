@@ -1,6 +1,6 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { GoogleSignIn, type GoogleResult } from '../../auth/GoogleSignIn'
-import { Avatar, PICKABLE_AVATARS } from '../kit'
+import { Avatar, STARTER_AVATARS } from '../kit'
 import { AvatarPicker, squarePhoto } from './AvatarPicker'
 import { nameError, saveProfile } from './deps'
 import { Page, PegTrack } from './parts'
@@ -25,7 +25,7 @@ export function BrandMark({ size = 88 }: { size?: number }) {
 /** First run: name and avatar. `next` is where to go afterwards, for example a room link. */
 export function Welcome({ next, continueText }: { next: string; continueText?: string }) {
   const [name, setName] = useState('')
-  const [avatar, setAvatar] = useState(() => `preset:${PICKABLE_AVATARS[Math.floor(Math.random() * PICKABLE_AVATARS.length)].id}`)
+  const [avatar, setAvatar] = useState(() => `preset:${STARTER_AVATARS[Math.floor(Math.random() * STARTER_AVATARS.length)].id}`)
   const [tried, setTried] = useState(false)
   const [googleId, setGoogleId] = useState<string | null>(null)
   const error = nameError(name)
