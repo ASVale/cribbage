@@ -3,6 +3,7 @@
 ## 2026-12-17
 - Privacy policy page (`public/privacy.html`), linked from the welcome and profile screens. Google requires one before sign-in can be opened to everyone. Update it whenever what the app stores or sends changes.
 - Google sign-in switched on. Checked live: the button shows and Google's sign-in page opens for this site. Not yet tried: a completed sign-in, the iPhone home screen app, real phones.
+- Google sign-in switched off again by removing the `GOOGLE_CLIENT_ID` repository variable. Without stats backup it added little. The code stays; privacy policy updated to match.
 
 ## 2026-12-16
 - First version: engine, computer players, daily hand, online play, friends, stats, game table and app screens.

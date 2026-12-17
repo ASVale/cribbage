@@ -60,7 +60,14 @@ Push to `main`. GitHub Actions runs the tests, builds and publishes. Open phones
 
 ## Google sign-in
 
-On since 17 December 2026, through a Google Cloud project named Cribbage. The steps below are for setting it up again.
+Off since 17 December 2026: it only filled in a name and photo, and people expect it to keep their stats. The Google Cloud project named Cribbage is still set up, so to turn it back on do step 6 with the client ID from its Clients page, and put the Google section back in `public/privacy.html` (it is in the git history, commit 5862b40). The other steps are for setting it up from scratch.
+
+To turn it off again:
+
+```
+gh variable delete GOOGLE_CLIENT_ID --repo ASVale/cribbage
+gh workflow run deploy.yml --repo ASVale/cribbage
+```
 
 The button appears only when a Google client ID is set. Without one the app works the same, with a name and avatar.
 
