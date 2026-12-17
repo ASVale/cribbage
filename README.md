@@ -60,20 +60,25 @@ Push to `main`. GitHub Actions runs the tests, builds and publishes. Open phones
 
 ## Google sign-in
 
+On since 17 December 2026, through a Google Cloud project named Cribbage. The steps below are for setting it up again.
+
 The button appears only when a Google client ID is set. Without one the app works the same, with a name and avatar.
 
 1. In the Google Cloud console, open Google Auth Platform and register the app. Choose External users.
 2. Under Clients, create a client of type Web application.
 3. Add `https://asvale.github.io` as an authorised JavaScript origin, with no path. A redirect address is not needed.
-4. Under Audience, set the publishing status to In production so any Google account can sign in.
-5. Save the client ID, then publish again:
+4. Under Branding, add the home page `https://asvale.github.io/cribbage/` and the privacy policy `https://asvale.github.io/cribbage/privacy.html`. Google will not publish without them. Leave the logo empty: adding one means Google has to review the app.
+5. Under Audience, set the publishing status to In production so any Google account can sign in.
+6. Save the client ID, then publish again:
 
 ```
 gh variable set GOOGLE_CLIENT_ID --repo ASVale/cribbage --body "YOUR_CLIENT_ID"
 gh workflow run deploy.yml --repo ASVale/cribbage
 ```
 
-Google says changes can take from five minutes to a few hours. The client ID is public. Do not create or store a client secret.
+Google says changes can take from five minutes to a few hours. The client ID is public. Google also creates a client secret; the app does not use it, so never store it.
+
+Keep `public/privacy.html` true: update it and its date whenever the app starts to store or send something new.
 
 Signing in fills in the name and photo and gives the same player identity on every phone. It does not copy games or stats between phones, because there is no server to hold them.
 
