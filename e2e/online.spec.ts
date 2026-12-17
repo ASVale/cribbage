@@ -91,6 +91,8 @@ for (const players of [2, 3] as const) {
     console.log('final scores', JSON.stringify(all), 'taps', phones.map(p => p.taps).join('/'), 'phases', [...host.seen].join(','))
     for (const s of all) expect(s).toEqual(all[0])
     expect(Math.max(...all[0])).toBe(121)
+    // If a big hand won it, its celebration goes first and the last words follow.
+    for (const p of phones) await expect(p.page.locator('.last-words .quip-text').first()).toBeVisible({ timeout: 10_000 })
     const words = await Promise.all(phones.map(p => p.page.locator('.last-words .quip-text').allInnerTexts()))
     console.log('last words', JSON.stringify(words[0]))
     expect(words[0].length).toBeGreaterThan(0)
