@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { PEOPLE } from './people'
+import { madeArt } from './made'
+import { PEOPLE, person } from './people'
 
 /** Original preset avatars, drawn for this app on a 64 x 64 grid. */
 interface Preset { id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true }
@@ -21,7 +22,7 @@ function botArt(face: string, eye: string, mouth: ReactNode): ReactNode {
 }
 
 const PRESETS: Preset[] = [
-  ...PEOPLE.map(p => ({ ...p, person: true as const })),
+  ...PEOPLE.map(({ id, label, bg, face }) => ({ id, label, bg, art: person(face), person: true as const })),
   {
     id: 'fox', label: 'Fox', bg: '#2f5d43',
     art: <>
@@ -193,7 +194,7 @@ export const PICKABLE_AVATARS = PRESET_AVATARS.filter(p => !p.bot)
 /** What a new player may start with. Faces are left out, so nobody starts as somebody else. */
 export const STARTER_AVATARS = PICKABLE_AVATARS.filter(p => !p.person)
 
-export const presetArt = (id: string) => PRESETS.find(p => p.id === id) ?? null
+export const presetArt = (id: string): { id: string; bg: string; art: ReactNode } | null => PRESETS.find(p => p.id === id) ?? madeArt(id)
 
 const INITIAL_BGS = ['#8f3b35', '#2f6a8f', '#8a6a1f', '#3f7a4a', '#6b3a6b', '#2f6f6f']
 export function initialsBg(name: string) {

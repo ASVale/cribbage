@@ -2,7 +2,7 @@ import { getData } from '../store/store'
 
 /** Short synthesised sounds and vibration. No audio files: every sound is built from oscillators and noise. */
 
-export type Sound = 'card' | 'peg' | 'score' | 'bad' | 'win' | 'lose' | 'tap' | 'turn'
+export type Sound = 'card' | 'peg' | 'score' | 'bad' | 'win' | 'lose' | 'tap' | 'turn' | 'big' | 'perfect' | 'skunk' | 'pop'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -35,6 +35,43 @@ function unlock() {
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', unlock, true)
   window.addEventListener('keydown', unlock, true)
+}
+
+/** Voices on this device only. The others send the text to a server, so they are not used. British English first. */
+function localVoice(): SpeechSynthesisVoice | null {
+  if (typeof speechSynthesis === 'undefined') return null
+  const all = speechSynthesis.getVoices().filter(v => v.localService && /^en/i.test(v.lang))
+  return all.find(v => /^en[-_]GB/i.test(v.lang)) ?? all[0] ?? null
+}
+
+/** iPhones only speak after one utterance has started from a tap, so the first tap says nothing, silently. */
+function unlockVoice() {
+  if (typeof speechSynthesis === 'undefined') return
+  const voice = localVoice()
+  if (!voice) return   // asking for the list makes the browser load it; try again on the next tap
+  window.removeEventListener('pointerdown', unlockVoice, true)
+  const u = new SpeechSynthesisUtterance(' ')
+  u.voice = voice
+  u.volume = 0
+  speechSynthesis.speak(u)
+}
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', unlockVoice, true)
+
+/** Read a line aloud, if sounds are on and the device has a voice of its own. */
+export function speak(text: string, style: { pitch: number; rate: number }): void {
+  if (settings()?.sound === false) return
+  const voice = localVoice()
+  if (!voice) return
+  const u = new SpeechSynthesisUtterance(text)
+  u.voice = voice
+  u.lang = voice.lang
+  u.pitch = style.pitch
+  u.rate = style.rate
+  speechSynthesis.speak(u)
+}
+
+export function hush(): void {
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
 }
 
 function settings() {
@@ -82,6 +119,16 @@ const SOUNDS: Record<Sound, (a: AudioContext, t: number) => void> = {
   win: (a, t) => [523, 659, 784, 1047].forEach((f, i) => tone(a, f, t + i * 0.11, 0.35, { type: 'triangle', vol: 0.2 })),
   lose: (a, t) => [392, 330, 262].forEach((f, i) => tone(a, f, t + i * 0.16, 0.4, { type: 'triangle', vol: 0.16 })),
   tap: (a, t) => { tone(a, 1400, t, 0.03, { type: 'triangle', vol: 0.08 }) },
+  pop: (a, t) => { tone(a, 420, t, 0.09, { vol: 0.2, to: 900 }) },
+  big: (a, t) => { [523, 784, 1047].forEach((f, i) => tone(a, f, t + i * 0.09, 0.3, { type: 'triangle', vol: 0.2 })); hiss(a, t + 0.27, 0.22, 6000, 0.12) },
+  // A long fanfare: two rising runs, then a held chord.
+  perfect: (a, t) => {
+    [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(a, f, t + i * 0.13, 0.3, { type: 'triangle', vol: 0.2 }))
+    ;[1047, 1319, 1568].forEach(f => tone(a, f, t + 0.95, 1.3, { type: 'triangle', vol: 0.12 }))
+    hiss(a, t + 0.95, 0.25, 7000, 0.15)
+  },
+  // A cheeky little tuba walk.
+  skunk: (a, t) => [131, 98, 131, 98, 117, 87, 131].forEach((f, i) => tone(a, f, t + i * 0.22, 0.17, { type: 'sawtooth', vol: 0.09, to: f * 0.94 })),
   turn: (a, t) => { tone(a, 587, t, 0.12, { vol: 0.14 }); tone(a, 880, t + 0.09, 0.16, { vol: 0.12 }) },
 }
 

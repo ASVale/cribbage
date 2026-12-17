@@ -1,6 +1,13 @@
 # Changelog
 
 ## 2026-12-17
+- Reactions: the drawn people show the sender's own face for each of the eight reactions (`moodArt` in `kit/people.tsx`, `Avatar mood`). What phones send is unchanged, so old and new versions play together.
+- Big moments (`game/Moments.tsx`): hands and cribs of 20 or more, a full-screen 29, beans raining on a phone that won, a skunk (two for a double) crossing the final board. Nothing blocks play except the versus screen and the 29, which a tap closes. Reduced motion shows the cards only.
+- Voice lines (`game/voices.ts`, plain text to edit): banter for all 21 pairs before the first cut, plus lines for winning, being skunked and an opponent's big hand. Same on every phone in the game. Read aloud with voices on the device only, never ones that need a server. A phone reads the other players' lines, not its owner's. Follows the Sound setting.
+- Make your avatar from a photo (`screens/AvatarMaker.tsx`): the photo is read on the device and turned into drawn parts, which can be changed by hand. Works with group photos (tap which face is yours). Made faces have all eight reactions. The avatar is a short code, `preset:me1-...` (`kit/look.ts`), drawn by every phone (`kit/made.tsx`). Older versions of the app show initials for it. Only add choices at the end of a list: saved codes hold positions.
+- The photo reader (`ui/photo/`) uses MediaPipe, loaded only when first used (about 8 to 16 MB) and then kept. `@mediapipe/tasks-vision` is pinned to 0.10.35 on purpose: 1.4.0 sends usage data to Google. Check for outside addresses before moving to another version; `e2e/maker.spec.ts` fails if the app contacts one.
+- Easter eggs: a hand worth nothing is "Nineteen!"; tapping your own name on Home seven times.
+- Browser tests keep Vite's cache in the temp folder, because OneDrive can lock it inside the project.
 - Privacy policy page (`public/privacy.html`), linked from the welcome and profile screens. Google requires one before sign-in can be opened to everyone. Update it whenever what the app stores or sends changes.
 - Google sign-in switched on. Checked live: the button shows and Google's sign-in page opens for this site. Not yet tried: a completed sign-in, the iPhone home screen app, real phones.
 - Google sign-in switched off again by removing the `GOOGLE_CLIENT_ID` repository variable. Without stats backup it added little. The code stays; privacy policy updated to match.

@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import type { GameConfig } from '../../engine/types'
+import type { GameConfig, PlayerProfile } from '../../engine/types'
 import type { Emote } from '../../net/types'
-import { Sheet } from '../kit'
+import { Avatar, hasMoods, Sheet } from '../kit'
 import { EMOTES } from './model'
 
 const VALUES: [string, string][] = [
@@ -44,12 +44,16 @@ export function MenuSheet({ open, onClose, config, onLeave }: { open: boolean; o
   )
 }
 
-export function EmoteSheet({ open, onClose, onPick }: { open: boolean; onClose: () => void; onPick: (e: Emote) => void }) {
+export function EmoteSheet({ open, onClose, onPick, profile }: { open: boolean; onClose: () => void; onPick: (e: Emote) => void; profile: PlayerProfile }) {
+  const faces = hasMoods(profile.avatar)
   return (
     <Sheet open={open} onClose={onClose} title="Say something">
-      <div className="emote-grid">
+      <div className={`emote-grid${faces ? ' has-faces' : ''}`}>
         {EMOTES.map(e => (
-          <button key={e.id} type="button" className="btn" onClick={() => { onPick(e.id); onClose() }}>{e.text}</button>
+          <button key={e.id} type="button" className={faces ? 'emote-face' : 'btn'} onClick={() => { onPick(e.id); onClose() }}>
+            {faces && <Avatar profile={profile} size={64} mood={e.id} />}
+            {e.text}
+          </button>
         ))}
       </div>
     </Sheet>

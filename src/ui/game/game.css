@@ -161,6 +161,21 @@
 .seat .bubble-say::after { left: 22px; }
 @keyframes bubble-in { from { opacity: 0; scale: .7; } }
 
+/* A drawn person reacting: the face, large, with the words under it. */
+.reaction {
+  position: absolute; z-index: 21; left: 0; display: grid; justify-items: center; pointer-events: none;
+  animation: reaction-in 420ms cubic-bezier(.2, 1.5, .4, 1) both, reaction-out 260ms ease-in 2.35s forwards;
+}
+.reaction .avatar { box-shadow: 0 0 0 4px var(--card), 0 8px 22px rgb(0 0 0 / .55); }
+.reaction-text {
+  margin-top: -10px; padding: 3px 11px 4px; border-radius: 99px; background: var(--card); color: var(--card-black);
+  font: 900 14px/1.2 var(--font); white-space: nowrap; box-shadow: 0 3px 8px rgb(0 0 0 / .4); z-index: 1;
+}
+.reaction-below { top: calc(100% + 4px); transform-origin: 20% 0; }
+.reaction-above { bottom: calc(100% + 6px); transform-origin: 20% 100%; }
+@keyframes reaction-in { from { opacity: 0; transform: scale(.2) rotate(-14deg); } }
+@keyframes reaction-out { to { opacity: 0; transform: scale(.7); } }
+
 /* Small card rows and tallies */
 .card-row { display: inline-flex; gap: 2px; vertical-align: middle; }
 .card-row.is-dim { opacity: .55; }
@@ -206,6 +221,9 @@
 .rules-table th { text-align: left; font-weight: 600; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .rules-table td { text-align: right; font-weight: 900; padding: 6px 0 6px 10px; border-bottom: 1px solid var(--line); }
 .emote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.emote-grid.has-faces { grid-template-columns: repeat(4, 1fr); gap: 12px 6px; }
+.emote-face { display: grid; justify-items: center; align-content: start; gap: 6px; min-height: 92px; padding: 4px 0; border: 0; border-radius: var(--r-md); background: none; font-size: 12.5px; font-weight: 800; line-height: 1.15; }
+.emote-face:active { background: var(--raised); }
 
 /* Game over */
 .gs-over { overflow-y: auto; display: block; }

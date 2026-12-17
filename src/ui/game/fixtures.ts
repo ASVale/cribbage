@@ -1,6 +1,7 @@
 /** Development only: game positions for the gallery page, made by playing real games with bots. */
 import { chooseAction } from '../../ai/bot'
 import { createGame, reduce, viewFor, waitingFor } from '../../engine/game'
+import { handCombos } from '../../engine/score'
 import type { GameConfig, GameState, ScoringMode, SeatInfo } from '../../engine/types'
 import type { GameSession, SessionSnapshot } from '../../net/types'
 
@@ -92,7 +93,31 @@ type Fixture = () => { state: GameState; mySeats: number[]; opts?: Parameters<ty
 const at = (players: 2 | 3, scoring: ScoringMode, stop: (s: GameState) => boolean, seed = 7, mySeats = [0], target: 121 | 61 = 121) =>
   () => ({ state: playUntil(newGame(players, scoring, seed, target), stop, seed), mySeats })
 
+/** A hand about to be counted by seat 0, with chosen cards and scores and two of the drawn people. */
+const counting = (hand: number[], starter: number, scores: number[]): Fixture => () => {
+  const s = playUntil(newGame(2, 'lost', 9), x => x.phase === 'count' && x.claim?.seat === 0 && x.claim.item === 'hand' && !x.claim.claimed.length, 9)
+  const state = structuredClone(s)
+  state.hands[0] = hand
+  state.starter = starter
+  state.scores = scores
+  state.prevScores = scores.map(x => Math.max(0, x - 4))
+  state.claim!.available = handCombos(hand, starter, false)
+  state.seats = state.seats.map((x, i) => ({ ...x, kind: 'human' as const, botLevel: undefined, name: ['Alex', 'Adam'][i], avatar: ['preset:alex', 'preset:adam'][i] }))
+  return { state, mySeats: [0], opts: { mode: 'online' } }
+}
+
 export const FIXTURES: Record<string, Fixture> = {
+  // 5 5 5 J with the fourth 5 (29); 4 4 5 5 with a 6 (24); the same 24 to win by a skunk and by a double skunk.
+  perfect: counting([4, 17, 30, 49], 43, [60, 72]),
+  big: counting([3, 16, 4, 17], 31, [40, 52]),
+  nineteen: counting([1, 16, 31, 46], 11, [40, 52]),
+  versus: () => {
+    const state = newGame(2)
+    state.seats = state.seats.map((x, i) => ({ ...x, kind: 'human' as const, botLevel: undefined, name: ['Rachel', 'Richard'][i], avatar: ['preset:rachel', 'preset:richard'][i] }))
+    return { state, mySeats: [0], opts: { mode: 'online' } }
+  },
+  skunk: counting([3, 16, 4, 17], 31, [110, 74]),
+  skunk2: counting([3, 16, 4, 17], 31, [110, 48]),
   cut2: () => ({ state: newGame(2), mySeats: [0] }),
   cut3: at(3, 'lost', s => s.cuts[1] !== null && s.phase === 'cutForDeal'),
   discard2: at(2, 'lost', s => s.phase === 'discard' && s.dealNo >= 2 && s.scores[0] > 20),

@@ -3,6 +3,26 @@
   background: var(--raised); color: #fff; font-weight: 900; line-height: 1; letter-spacing: .02em;
 }
 .avatar svg, .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Reactions: small looping movements inside the drawing. */
+.has-mood .fx-face, .has-mood .fx-hat, .has-mood .fx-wave, .has-mood .fx-thumb, .has-mood .fx-tears, .has-mood .fx-sparkle { transform-box: view-box; }
+.has-mood .fx-wave { transform-origin: 51px 56px; animation: fx-wave 300ms ease-in-out infinite alternate; }
+.has-mood .fx-hat { transform-origin: 58px 24px; animation: fx-hat 900ms var(--ease) both; }
+.has-mood .fx-thumb { transform-origin: 50px 58px; animation: fx-thumb 500ms cubic-bezier(.2, 1.6, .4, 1) 120ms both; }
+.has-mood .fx-tears { animation: fx-drip 420ms ease-in infinite; }
+.has-mood .fx-sparkle { animation: fx-twinkle 500ms ease-in-out infinite alternate; }
+.has-mood.mood-laugh .fx-face { transform-origin: 32px 60px; animation: fx-laugh 160ms ease-in-out infinite alternate; }
+.has-mood.mood-ouch .fx-face { animation: fx-ouch 90ms linear 6 alternate; }
+.has-mood.mood-thinking .fx-face { transform-origin: 32px 60px; animation: fx-tilt 1200ms ease-in-out infinite alternate; }
+.has-mood.mood-gg .fx-face { animation: fx-hop 320ms ease-in-out infinite alternate; }
+@keyframes fx-wave { from { transform: rotate(-14deg); } to { transform: rotate(16deg); } }
+@keyframes fx-hat { from { transform: translate(-6px, 5px) rotate(-16deg); } }
+@keyframes fx-thumb { from { transform: translateY(20px) rotate(30deg); } }
+@keyframes fx-drip { from { transform: none; opacity: 1; } to { transform: translateY(4px); opacity: .3; } }
+@keyframes fx-twinkle { from { opacity: .3; } to { opacity: 1; } }
+@keyframes fx-laugh { from { transform: rotate(-2.5deg); } to { transform: translateY(-1.6px) rotate(2.5deg); } }
+@keyframes fx-ouch { from { transform: translateX(-1.6px); } to { transform: translateX(1.6px); } }
+@keyframes fx-tilt { to { transform: rotate(4deg); } }
+@keyframes fx-hop { to { transform: translateY(-1.8px); } }
 .avatar.initials { text-shadow: 0 1px 1px rgb(0 0 0 / .35); }
 
 .icon { display: block; flex: none; }

@@ -31,6 +31,9 @@ export function CountPanel({ view, me, width, height, selected, onPick, message 
   const missed = view.phase === 'reveal' ? missedCombos(view) : []
   const stolen = c.taken.map((t, seat) => ({ seat, rows: tallyRows(t) })).filter(x => x.rows.length)
 
+  // Nineteen is the one small score no hand can make, so players say it for a hand worth nothing.
+  const nineteen = view.phase === 'reveal' && !c.available?.length
+
   let hint: string
   if (view.phase === 'count') {
     if (mine) hint = c.warned ? 'There is more to find. Keep looking, or finish.' : rows.length ? 'Keep going, or tap Done.' : 'Tap the cards of a combination, then Score.'
@@ -39,6 +42,8 @@ export function CountPanel({ view, me, width, height, selected, onPick, message 
     hint = c.pending.includes(me)
       ? `Missed points? Tap any combination ${mine ? 'you' : view.seats[owner].name} missed, then Score.`
       : mine ? 'Others are looking for points you missed.' : 'Looking for missed points'
+  } else if (nineteen) {
+    hint = 'The only way to score nineteen in cribbage is to score nothing.'
   } else {
     const avail = sumPoints(c.available ?? [])
     hint = missed.length || stolen.length
@@ -67,7 +72,7 @@ export function CountPanel({ view, me, width, height, selected, onPick, message 
           </span>
         )}
       </div>
-      <p className={`count-phrase${phrase.length > 70 ? ' is-long' : ''}`} aria-live="polite">{phrase || ' '}</p>
+      <p className={`count-phrase${phrase.length > 70 ? ' is-long' : ''}`} aria-live="polite">{phrase || (nineteen ? 'Nineteen!' : ' ')}</p>
       <p className={`count-hint${c.warned && view.phase === 'count' ? ' is-warn' : ''}`}>{message ?? hint}</p>
       <div className="count-lists">
         {missed.length > 0 && (

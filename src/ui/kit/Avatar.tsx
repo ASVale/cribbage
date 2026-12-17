@@ -1,5 +1,10 @@
+import type { Emote } from '../../net/types'
 import { initialsBg, presetArt } from './avatars'
+import { madeArt } from './made'
+import { moodArt as personMood } from './people'
 import './kit.css'
+
+const moodArt = (id: string, mood: Emote) => personMood(id, mood) ?? madeArt(id, mood)?.art ?? null
 
 interface AvatarProps {
   profile: { name: string; avatar: string }
@@ -8,13 +13,18 @@ interface AvatarProps {
   ring?: string
   /** Text for screen readers. Defaults to none, since a name is usually shown next to it. */
   label?: string
+  /** A reaction. Only faces have them; other pictures stay as they are. */
+  mood?: Emote
 }
+
+/** True if this picture has its own drawing for each reaction. */
+export const hasMoods = (avatar: string) => avatar.startsWith('preset:') && moodArt(avatar.slice(7), 'nice') !== null
 
 const initials = (name: string) =>
   name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0] ?? '').join('').toUpperCase() || '?'
 
 /** Round player picture: a preset drawing, a photo, or initials. */
-export function Avatar({ profile, size, ring, label }: AvatarProps) {
+export function Avatar({ profile, size, ring, label, mood }: AvatarProps) {
   const { avatar, name } = profile
   const ringWidth = ring ? Math.max(2, Math.round(size / 18)) : 0
   const style = {
@@ -27,12 +37,13 @@ export function Avatar({ profile, size, ring, label }: AvatarProps) {
     return <span className="avatar" style={style} {...a11y}><img src={avatar} alt="" draggable={false} /></span>
 
   const preset = avatar.startsWith('preset:') ? presetArt(avatar.slice(7)) : null
+  const moodDrawing = preset && mood ? moodArt(preset.id, mood) : null
   if (preset)
     return (
-      <span className="avatar" style={style} {...a11y}>
+      <span className={`avatar${moodDrawing ? ` has-mood mood-${mood}` : ''}`} style={style} {...a11y}>
         <svg viewBox="0 0 64 64" width={size} height={size}>
           <circle cx="32" cy="32" r="32" fill={preset.bg} />
-          {preset.art}
+          {moodDrawing ? <g className="fx-face">{moodDrawing}</g> : preset.art}
         </svg>
       </span>
     )

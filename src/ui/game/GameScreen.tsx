@@ -5,7 +5,7 @@ import type { GameSession, SessionSnapshot } from '../../net/types'
 import { useAppData } from '../../store/store'
 import { Board } from '../board/Board'
 import { PlayingCard } from '../cards/PlayingCard'
-import { buzz, play } from '../feedback'
+import { buzz, hush, play } from '../feedback'
 import { Avatar } from '../kit'
 import { CountPanel } from './CountPanel'
 import { CutPanel } from './CutPanel'
@@ -14,6 +14,7 @@ import {
   chooseSeat, emoteText, isPrivate, lastPlayedSeries, latestView, missedCombos, nameOf, othersFrom,
   seriesCards, throwCount, waitText,
 } from './model'
+import { MomentLayer, momentsIn, versusMoment, type Moment } from './Moments'
 import { flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
 import { Bubble, IconButton, SeatChip, type BubbleData } from './parts'
 import { EmoteSheet, MenuSheet } from './Sheets'
@@ -72,8 +73,26 @@ export const SETTLE_MS = 600
 
 const ACTIVE_PHASES = new Set(['discard', 'cutStarter', 'heels', 'play', 'pegClaim', 'count', 'muggins'])
 
-/** The whole game, from cut for deal to the result and review. */
-export function GameScreen({ session, onExit, onAddFriend }: GameScreenProps) {
+/** The whole game, from cut for deal to the result and review, with celebrations on top. */
+export function GameScreen(props: GameScreenProps) {
+  // Held outside the game itself so a celebration carries on when the screen under it changes.
+  const [queue, setQueue] = useState<Moment[]>([])
+  const add = useCallback((m: Moment[]) => setQueue(q => [...q, ...m]), [])
+  const next = useCallback(() => setQueue(q => q.slice(1)), [])
+  const now = queue[0] ?? null
+  useEffect(() => {
+    if (!now || now.kind === 'win') return
+    play(now.kind === 'perfect' ? 'perfect' : now.kind === 'versus' ? 'turn' : 'big')
+    buzz('heavy')
+  }, [now])
+  useEffect(() => hush, [])
+  return <>
+    <Game {...props} onMoments={add} cardUp={now?.kind === 'hand' || now?.kind === 'perfect'} />
+    <MomentLayer moment={now} onDone={next} />
+  </>
+}
+
+function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenProps & { onMoments: (m: Moment[]) => void; cardUp: boolean }) {
   const snap = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
   const { settings } = useAppData()
   const k = motionScale(settings.speed)
@@ -140,9 +159,9 @@ export function GameScreen({ session, onExit, onAddFriend }: GameScreenProps) {
   }, [])
   useEffect(() => () => timers.current.forEach(t => clearTimeout(t)), [])
 
-  const bubble = useCallback((s: number, text: string, kind: BubbleData['kind'], ms = 2200) => {
+  const bubble = useCallback((s: number, text: string, kind: BubbleData['kind'], ms = 2200, emote?: BubbleData['emote']) => {
     const key = ++bubbleN.current
-    setBubbles(b => ({ ...b, [s]: { key, text, kind } }))
+    setBubbles(b => ({ ...b, [s]: { key, text, kind, emote } }))
     later(`bubble${s}`, ms, () => setBubbles(b => { const n = { ...b }; if (n[s]?.key === key) delete n[s]; return n }))
   }, [later])
 
@@ -158,6 +177,14 @@ export function GameScreen({ session, onExit, onAddFriend }: GameScreenProps) {
     if (!latest) return
     const maxN = latest.events.reduce((m, e) => Math.max(m, e.n), -1)
     const seen = lastN.current
+    // Banter before a new game, also after a rematch, but not when coming back to a game already under way.
+    if (seen?.id !== latest.id && latest.phase === 'cutForDeal' && latest.cuts.every(c => c === null)) {
+      const versus = versusMoment(latest, snap.mySeats)
+      if (versus?.kind === 'versus') {
+        onMoments([versus])
+        setSay(versus.lines.map(l => `${l.profile.name}: ${l.text}`).join(' '))
+      }
+    }
     if (!seen) { lastN.current = { id: latest.id, n: maxN }; return }
     const from = seen.id === latest.id ? seen.n : -1
     const fresh = latest.events.filter(e => e.n > from)
@@ -170,6 +197,8 @@ export function GameScreen({ session, onExit, onAddFriend }: GameScreenProps) {
       handleEvent(e, i)
     })
     if (words.length) setSay(words.slice(-3).join(' '))
+    const moments = momentsIn(fresh, latest, snap.mySeats)
+    if (moments.length) onMoments(moments)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latest?.id, latest?.rev])
 
@@ -270,7 +299,8 @@ export function GameScreen({ session, onExit, onAddFriend }: GameScreenProps) {
     snap.emotes.forEach((e, s) => {
       if (e && e.n > (emoteSeen.current[s] ?? 0)) {
         emoteSeen.current[s] = e.n
-        bubble(s, emoteText(e.emote), 'emote', 2600)
+        play('pop')
+        bubble(s, emoteText(e.emote), 'emote', 2600, e.emote)
       }
     })
   }, [snap.emotes, bubble])
@@ -342,7 +372,7 @@ export function GameScreen({ session, onExit, onAddFriend }: GameScreenProps) {
   if (view.phase === 'gameOver') {
     return (
       <div className="gs gs-over">
-        <GameOver view={view} me={me} snap={snap} onRematch={() => session.requestRematch()} onExit={leave} onAddFriend={onAddFriend} />
+        <GameOver view={view} me={me} snap={snap} wait={cardUp} onRematch={() => session.requestRematch()} onExit={leave} onAddFriend={onAddFriend} />
         <div className="sr-only" aria-live="polite">{say}</div>
       </div>
     )
@@ -514,14 +544,14 @@ export function GameScreen({ session, onExit, onAddFriend }: GameScreenProps) {
             <span className="me-name">{multi ? view.seats[me].name : 'You'}</span>
             <b className="me-score num" aria-label={`${view.scores[me]} points`}>{view.scores[me]}</b>
           </span>
-          <Bubble b={bubbles[me]} place="above" />
+          <Bubble b={bubbles[me]} place="above" profile={view.seats[me]} />
         </div>
         <div className="bar-actions">{bar}</div>
       </footer>
 
       <div className="sr-only" aria-live="polite">{say}</div>
       <MenuSheet open={menu} onClose={() => setMenu(false)} config={view.config} onLeave={leave} />
-      <EmoteSheet open={emotes} onClose={() => setEmotes(false)} onPick={e => session.emote(me, e)} />
+      <EmoteSheet open={emotes} onClose={() => setEmotes(false)} onPick={e => session.emote(me, e)} profile={view.seats[me]} />
     </div>
   )
 }

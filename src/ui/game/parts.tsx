@@ -1,8 +1,9 @@
 import { forwardRef, type ReactNode } from 'react'
 import { cardLabel } from '../../engine/score'
-import type { Card, GameView } from '../../engine/types'
+import type { Card, GameView, PlayerProfile } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
-import { Avatar } from '../kit'
+import type { Emote } from '../../net/types'
+import { Avatar, hasMoods } from '../kit'
 import type { TallyRow } from './speech'
 
 /** A small row of face-up cards, for claimed combinations and the review. */
@@ -31,10 +32,16 @@ export function TallyList({ rows, tone, by }: { rows: TallyRow[]; tone?: 'missed
   )
 }
 
-export interface BubbleData { key: number; text: string; kind: 'go' | 'say' | 'points' | 'emote' }
+export interface BubbleData { key: number; text: string; kind: 'go' | 'say' | 'points' | 'emote'; emote?: Emote }
 
-export function Bubble({ b, place = 'below' }: { b: BubbleData | undefined; place?: 'below' | 'above' }) {
+export function Bubble({ b, place = 'below', profile }: { b: BubbleData | undefined; place?: 'below' | 'above'; profile?: PlayerProfile }) {
   if (!b) return null
+  if (b.emote && profile && hasMoods(profile.avatar)) return (
+    <span key={b.key} className={`reaction reaction-${place}`} data-reaction={b.emote} aria-hidden>
+      <Avatar profile={profile} size={place === 'above' ? 76 : 96} mood={b.emote} />
+      <span className="reaction-text">{b.text}</span>
+    </span>
+  )
   return <span key={b.key} className={`bubble bubble-${b.kind} bubble-${place}`} aria-hidden>{b.text}</span>
 }
 
@@ -80,7 +87,7 @@ export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatC
         {lost ? <span className="seat-state lost">Reconnecting</span> : active ? <span className="seat-state">{s.kind === 'bot' ? 'Thinking' : 'Their turn'}</span> : null}
       </span>
       {children}
-      <Bubble b={bubble} />
+      <Bubble b={bubble} profile={s} />
     </div>
   )
 })

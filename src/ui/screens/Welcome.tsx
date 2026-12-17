@@ -1,7 +1,8 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { GoogleSignIn, type GoogleResult } from '../../auth/GoogleSignIn'
 import { Avatar, STARTER_AVATARS } from '../kit'
-import { AvatarPicker, squarePhoto } from './AvatarPicker'
+import { AvatarPicker } from './AvatarPicker'
+import { squarePhoto } from './squarePhoto'
 import { nameError, saveProfile } from './deps'
 import { Page, PegTrack } from './parts'
 

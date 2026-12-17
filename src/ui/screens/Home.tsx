@@ -1,7 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { corruptText, dropCorrupt, recoverCorrupt } from '../../store/store'
 import { deviceKV, readSaved } from '../../net/saved'
 import { Avatar, Icon, Sheet } from '../kit'
+import type { Emote } from '../../net/types'
+import { play, speak } from '../feedback'
+import { MomentLayer } from '../game/Moments'
+import { voiceOf, VOICE_STYLE, WIN_LINES } from '../game/voices'
 import { getActive, setActive } from './active'
 import { computeStats, dailyHand, dateKey, discardSaved, PlayingCard, savedGame, useAppData } from './deps'
 import { dismissInstallHint, showInstallHint } from './install'
@@ -62,6 +66,9 @@ function Unreadable() {
   )
 }
 
+const EGG: Emote[] = ['hello', 'lucky', 'thinking', 'hurry', 'ouch', 'laugh', 'gg']
+const BEANS = { kind: 'win' } as const
+
 export function Home() {
   const data = useAppData()
   const profile = data.profile!
@@ -74,6 +81,21 @@ export function Home() {
   const recent = useMemo(() => [...data.records].sort((a, b) => b.endedAt - a.endedAt).slice(0, 4), [data.records])
 
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+
+  // Keep tapping your own name.
+  const [egg, setEgg] = useState(0)
+  const [beans, setBeans] = useState(false)
+  const tapName = () => {
+    if (beans) return
+    play('pop')
+    setEgg(n => n + 1)
+    if (egg + 1 < EGG.length) return
+    play('big')
+    setBeans(true)
+    const voice = voiceOf({ ...profile, kind: 'human' })
+    if (voice) speak(WIN_LINES[voice][0], VOICE_STYLE[voice])
+  }
+  const beansDone = useCallback(() => { setBeans(false); setEgg(0) }, [])
 
   const resume = () => {
     if (continueGame()) return
@@ -92,11 +114,12 @@ export function Home() {
 
   return (
     <Page>
+      <MomentLayer moment={beans ? BEANS : null} onDone={beansDone} />
       <header className="hello">
-        <a href="#/profile" aria-label="Your profile"><Avatar profile={profile} size={56} ring="var(--green)" /></a>
+        <a href="#/profile" aria-label="Your profile"><Avatar profile={profile} size={56} ring="var(--green)" mood={EGG[egg - 1]} /></a>
         <div className="grow">
           <p className="dim small">{greeting()}</p>
-          <h1>{profile.name}</h1>
+          <h1 onClick={tapName}>{profile.name}</h1>
           <div className="hello-stats">
             {stats.games
               ? <><span>Win rate <b>{pct(stats.winRate)}</b></span><span><b>{stats.games}</b> games</span></>

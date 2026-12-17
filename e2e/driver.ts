@@ -5,7 +5,7 @@ import type { Combo } from '../src/engine/types'
 /** A phone-sized player in its own browser profile, driven only through what is on screen. */
 export interface Phone { page: Page; name: string; errors: string[]; taps: number; seen: Set<string>; missed: string }
 
-export async function newPhone(browser: Browser, name: string, url: string): Promise<Phone> {
+export async function newPhone(browser: Browser, name: string, url: string, avatar?: string): Promise<Phone> {
   const context = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
   const phone: Phone = { page, name, errors: [], taps: 0, seen: new Set(), missed: '' }
@@ -13,6 +13,7 @@ export async function newPhone(browser: Browser, name: string, url: string): Pro
   page.on('console', m => { if (m.type() === 'error' && !/WebSocket|ERR_|Failed to load resource/.test(m.text())) phone.errors.push(m.text()) })
   await page.goto(url)
   await page.locator('input').first().fill(name)
+  if (avatar) await page.getByRole('button', { name: avatar, exact: true }).click()
   await page.locator('button[type=submit]').click()
   return phone
 }

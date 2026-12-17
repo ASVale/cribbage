@@ -1,0 +1,92 @@
+/* Celebrations over the game. Transforms and opacity only. Only the versus screen and the perfect hand take taps. */
+.moment {
+  position: fixed; z-index: 45; inset: 0; max-width: 480px; margin: 0 auto; overflow: hidden; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.moment-hand { animation: moment-out 350ms ease-in calc(var(--ms) - 350ms) forwards; }
+.moment-perfect { pointer-events: auto; background: rgb(12 10 8 / .82); animation: moment-fade 250ms ease-out, moment-out 400ms ease-in calc(var(--ms) - 400ms) forwards; }
+.moment-versus { pointer-events: auto; background: rgb(12 10 8 / .9); animation: moment-fade 200ms ease-out, moment-out 350ms ease-in calc(var(--ms) - 350ms) forwards; }
+@keyframes moment-fade { from { opacity: 0; } }
+@keyframes moment-out { to { opacity: 0; } }
+
+.moment-card {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 210px; padding: 18px 26px 16px;
+  border-radius: 24px; background: rgb(24 22 20 / .94); box-shadow: 0 10px 40px rgb(0 0 0 / .6), inset 0 0 0 3px var(--amber); text-align: center;
+  animation: moment-pop 520ms cubic-bezier(.2, 1.5, .4, 1) both;
+}
+.moment-card > * { position: relative; }
+.moment-card > .burst, .moment-card > .rays { position: absolute; }
+@keyframes moment-pop { from { transform: scale(.3) rotate(-8deg); opacity: 0; } }
+.moment-num { font-size: 72px; font-weight: 900; line-height: 1; color: var(--amber); text-shadow: 0 4px 0 #6b4708; margin-top: 6px; }
+.moment-title { font-size: 22px; font-weight: 900; }
+.moment-sub { font-size: 14px; color: var(--text-dim); }
+.is-perfect { background: none; box-shadow: none; }
+.is-perfect .moment-num { font-size: 128px; color: #ffd27a; animation: moment-beat 900ms ease-in-out 600ms infinite; }
+.is-perfect .moment-title { font-size: 30px; }
+.is-perfect .moment-sub { color: #fff; }
+@keyframes moment-beat { 50% { transform: scale(1.08); } }
+
+.rays {
+  left: 50%; top: 42%; width: 900px; height: 900px; margin: -450px; border-radius: 50%;
+  background: repeating-conic-gradient(rgb(240 178 62 / .3) 0 12deg, transparent 12deg 24deg);
+  -webkit-mask: radial-gradient(circle, #000 10%, transparent 62%); mask: radial-gradient(circle, #000 10%, transparent 62%);
+  animation: spin 16s linear infinite;
+}
+.burst { left: 50%; top: 45%; width: 0; height: 0; }
+.burst i {
+  position: absolute; width: 9px; height: 9px; margin: -4px; border-radius: 2px; opacity: 0;
+  animation: burst 1100ms cubic-bezier(.1, .8, .3, 1) both;
+}
+@keyframes burst {
+  from { transform: rotate(var(--a)) translateX(20px); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: rotate(var(--a)) translateX(var(--r)) rotate(200deg) scale(.4); opacity: 0; }
+}
+
+.quip { display: flex; align-items: center; gap: 8px; margin-top: 12px; animation: quip-in 320ms cubic-bezier(.2, 1.5, .4, 1) 800ms both; }
+.quip-text, .vs-line { padding: 7px 13px; border-radius: 16px; background: var(--card); color: var(--card-black); font-weight: 800; line-height: 1.25; text-align: left; }
+.quip-text { font-size: 14px; max-width: 230px; }
+@keyframes quip-in { from { opacity: 0; transform: scale(.5); } }
+
+/* Two people facing off before the first cut. */
+.versus { position: relative; width: 100%; padding: 0 18px; display: flex; flex-direction: column; gap: 56px; }
+.vs-side { display: flex; align-items: center; gap: 16px; animation: vs-left 480ms cubic-bezier(.2, 1.2, .4, 1) both; }
+.vs-1 { flex-direction: row-reverse; animation-name: vs-right; }
+.vs-side > .avatar { flex: none; }
+.vs-words { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.vs-1 .vs-words { align-items: flex-end; }
+.vs-name { max-width: 100%; font-size: 24px; font-weight: 900; color: var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-line { font-size: 17px; animation: quip-in 320ms cubic-bezier(.2, 1.5, .4, 1) var(--at) both; }
+.vs-mark { position: absolute; left: 50%; top: 50%; margin: -26px 0 0 -40px; width: 80px; text-align: center; font-size: 42px; line-height: 52px; font-weight: 900; font-style: italic; color: var(--amber); text-shadow: 0 3px 0 #6b4708; animation: moment-pop 420ms cubic-bezier(.2, 1.6, .4, 1) 260ms both; }
+@keyframes vs-left { from { transform: translateX(-110%); } }
+@keyframes vs-right { from { transform: translateX(110%); } }
+
+/* What the winner, and anyone skunked, has to say. */
+.last-words { display: flex; flex-direction: column; align-items: center; }
+.last-words .quip { margin-top: 6px; }
+.last-words .quip + .quip { animation-delay: 2.6s; }
+
+.rain { position: absolute; inset: 0; }
+.rain-bean { position: absolute; top: -50px; animation: rain linear both; will-change: transform; }
+@keyframes rain { to { transform: translate(var(--drift), calc(100vh + 110px)) rotate(var(--turn)); } }
+
+/* The skunk crosses the final board once and leaves. */
+.over-board { position: relative; }
+.skunk-walk { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: var(--r-lg); }
+.skunk-lane { position: absolute; left: 0; bottom: 4px; transform: translateX(-110px); animation: skunk-cross 5.2s linear both; }
+.skunk { display: block; animation: skunk-bob 360ms ease-in-out infinite alternate; filter: drop-shadow(0 3px 3px rgb(0 0 0 / .5)) drop-shadow(0 0 1px #fff); }
+@keyframes skunk-cross { from { transform: translateX(-110px); } to { transform: translateX(490px); } }
+@keyframes skunk-bob { to { transform: translateY(-2px); } }
+.skunk .leg { transform-box: fill-box; transform-origin: 50% 0; animation: skunk-leg 360ms ease-in-out infinite alternate; }
+.skunk .leg-b { animation-direction: alternate-reverse; }
+@keyframes skunk-leg { from { transform: rotate(-20deg); } to { transform: rotate(20deg); } }
+.skunk-tail { transform-box: fill-box; transform-origin: 90% 100%; animation: skunk-tail 700ms ease-in-out infinite alternate; }
+@keyframes skunk-tail { to { transform: rotate(-9deg); } }
+.skunk-puff { animation: skunk-puff 900ms ease-out infinite; transform-box: fill-box; transform-origin: 100% 100%; }
+@keyframes skunk-puff { from { transform: scale(.3); opacity: 0; } 40% { opacity: .9; } to { transform: scale(1.3) translate(-4px, -4px); opacity: 0; } }
+
+/* Reduced motion: the card and the skunk badge say it without anything moving. */
+@media (prefers-reduced-motion: reduce) {
+  .rain, .burst, .rays, .skunk-walk { display: none; }
+  .moment-hand, .moment-perfect, .moment-versus { animation: none; }
+}
