@@ -16,7 +16,7 @@ A cribbage game for phones. Play friends online, pass one phone round, or play t
 2. They share the link, the QR code or the five-letter room code.
 3. The others join. On an iPhone, links open in Safari, so type the code if you use the home screen app.
 
-If a phone reloads or drops out, it can rejoin the same game.
+If a phone reloads, drops out or changes network (mobile data to Wi-Fi, say), it rejoins the same game by itself, usually within half a minute. A move made while it was cut off is kept and sent when it is back.
 
 ## Use only the board
 
@@ -44,8 +44,12 @@ From 1 December to 5 January the app dresses up by itself, going by the phone's 
 
 ## Good to know
 
-- Nothing scores by itself. Tap the cards that score, then Score, then Done.
-- The host picks what happens to missed points: a warning, points lost, or muggins.
+- Pegging scores itself as each card is played. If no card fits, press Can't go. When nobody can go on, the last player to lay a card presses Done for 1.
+- To cut the deck, hold it, slide along it and let go.
+- The daily hand has an Explain button: it shows why the best throw beats yours, by fifteens, pairs, runs, flush and nobs, in the hand and in the crib.
+- Aces are low: they count 1 and run with 2 and 3, never with a king.
+- Hands and cribs do not count themselves. Tap the cards that score, then Score, then Done.
+- The host picks what happens to points missed in the count: a warning, points lost, or muggins.
 - Games, friends and stats are stored on each phone. Profile has backup and restore.
 - There is no game server. Free public relays help phones find each other, then they talk directly.
 - Some mobile networks block direct connections. Switch to Wi-Fi, or enter a TURN relay under Profile, Advanced.

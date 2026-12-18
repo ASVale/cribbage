@@ -12,8 +12,7 @@ import { CountPanel } from './CountPanel'
 import { CutPanel } from './CutPanel'
 import { GameOver } from './GameOver'
 import {
-  chooseSeat, emoteText, isPrivate, lastPlayedSeries, latestView, missedCombos, nameOf, othersFrom,
-  seriesCards, throwCount, waitText,
+  chooseSeat, emoteText, isPrivate, latestView, missedCombos, othersFrom, pegPrompt, throwCount, waitText,
 } from './model'
 import { MomentLayer, momentsIn, versusMoment, type Moment } from './Moments'
 import { clearFlights, flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
@@ -48,10 +47,10 @@ function useSize<T extends HTMLElement>(): [(el: T | null) => void, { w: number;
   return [ref, size]
 }
 
-/** Done and Continue ignore taps this long after their step appears, so a double tap cannot finish the next step. */
+/** Done, Can't go and Continue ignore taps this long after their step appears, so a double tap cannot finish the next step. */
 export const SETTLE_MS = 600
 
-const ACTIVE_PHASES = new Set(['discard', 'cutStarter', 'heels', 'play', 'pegClaim', 'count', 'muggins'])
+const ACTIVE_PHASES = new Set(['discard', 'cutStarter', 'heels', 'play', 'count', 'muggins'])
 
 /** The whole game, from cut for deal to the result and review, with celebrations on top. */
 export function GameScreen(props: GameScreenProps) {
@@ -91,14 +90,12 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
   useLayoutEffect(() => { if (cover) clearFlights() }, [cover])
 
   // Selection, keyed to the step it belongs to so it clears itself when the step changes.
-  const [mugAt, setMugAt] = useState(-1)
-  const mugOn = !!view?.canMugPeg && mugAt === view.played.length
-  const selKey = view ? `${view.id}:${me}:${view.phase}:${view.dealNo}:${view.claim?.seat}:${view.claim?.item}:${view.claim?.claimed.length}:${view.claim?.taken[me]?.length}:${mugOn}:${view.played.length}` : ''
+  const selKey = view ? `${view.id}:${me}:${view.phase}:${view.dealNo}:${view.claim?.seat}:${view.claim?.item}:${view.claim?.claimed.length}:${view.claim?.taken[me]?.length}:${view.played.length}` : ''
   const [selState, setSelState] = useState<{ key: string; cards: Card[] }>({ key: '', cards: [] })
   const sel = selState.key === selKey ? selState.cards : []
 
   // When the current step (not each claim within it) first appeared.
-  const stepKey = view ? `${view.id}:${view.dealNo}:${view.phase}:${view.claim?.seat}:${view.claim?.item}:${me}` : ''
+  const stepKey = view ? `${view.id}:${view.dealNo}:${view.phase}:${view.claim?.seat}:${view.claim?.item}:${me}:${view.pegAction}` : ''
   const step = useRef({ key: '', at: 0 })
   const [settled, setSettled] = useState(true)
   useLayoutEffect(() => {
@@ -245,11 +242,13 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
         break
       }
       case 'go':
-        bubble(e.seat, 'Go', 'go', 1800)
+        bubble(e.seat, "Can't go", 'go', 1800)
         break
       case 'claimed': {
         play('score')
-        if (e.seat !== me || v.phase === 'heels' || e.combos[0]?.kind === 'heels') bubble(e.seat, tallyPhrase(tallyRows(e.combos)), 'say', 2600)
+        // Pegging scores itself, so the player's own pegging points get a bubble too; counted ones are shown in the count.
+        const pegged = latest.events.some(x => x.n === e.n + 1 && x.type === 'points' && x.reason === 'peg')
+        if (e.seat !== me || pegged || v.phase === 'heels' || e.combos[0]?.kind === 'heels') bubble(e.seat, tallyPhrase(tallyRows(e.combos)), 'say', 2600)
         break
       }
       case 'points':
@@ -329,7 +328,6 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
     const cards = sel.includes(c) ? sel.filter(x => x !== c) : [...sel, c].slice(-max)
     setSelState({ key: selKey, cards })
   }
-  const setSel = (cards: Card[]) => setSelState({ key: selKey, cards })
 
   // ---- Render
   if (!view) {
@@ -372,8 +370,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
   const claim = view.claim
   const countPhase = phase === 'count' || phase === 'muggins' || phase === 'reveal'
   const showCut = phase === 'cutForDeal' || !!cutShow
-  const pegClaimMine = phase === 'pegClaim' && claim?.seat === me
-  const pickSeries = pegClaimMine ? view.series : mugOn ? lastPlayedSeries(view) : null
+  const pegAct = view.pegAction
   const canCut = phase === 'cutStarter' && waiting
   const canHeels = phase === 'heels' && waiting
   const need = throwCount(view)
@@ -390,7 +387,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
 
   const onHandTap = (c: Card) => {
     if (phase === 'discard' && waiting) return toggle(c, need)
-    if (phase === 'play' && waiting && !mugOn) {
+    if (pegAct === 'play') {
       const el = handEl.current?.querySelector(`[data-hand-card="${c}"] .pc`)
       if (el) origins.current.set(c, el.getBoundingClientRect())
       buzz('light')
@@ -401,7 +398,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
     hand: onHandTap, pick: c => toggle(c),
     cut: i => act({ type: phase === 'cutForDeal' ? 'cutForDeal' : 'cutStarter', index: i }),
   }
-  const handTappable = (c: Card) => (phase === 'discard' && waiting) || (phase === 'play' && waiting && !mugOn && view.playable.includes(c))
+  const handTappable = (c: Card) => (phase === 'discard' && waiting) || (pegAct === 'play' && view.playable.includes(c))
 
   const throwCards = () => {
     throwClones.current = sel.map(c => {
@@ -418,13 +415,17 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
     act({ type: 'finish' })
   }
 
+  const pegStep = () => {
+    if (settling()) return
+    play('tap')
+    if (pegAct === 'go' || pegAct === 'last') act({ type: pegAct })
+  }
+
   // Prompt over the table.
   let prompt: string | null = null
-  if (canCut) prompt = 'Tap the deck to cut the starter'
+  if (canCut) prompt = 'Hold the deck and slide to cut the starter'
   else if (canHeels) prompt = 'His heels: tap the jack'
-  else if (pegClaimMine) prompt = claim?.warned ? 'There is more to find. Keep looking, or finish.' : 'Tap scoring cards, then Score'
-  else if (mugOn) prompt = `Tap points ${view.seats[view.played[view.played.length - 1]?.seat ?? 0]?.name ?? ''} missed, then Score`
-  else if (phase === 'pegClaim' && claim && claim.claimed.length) prompt = `${nameOf(view, claim.seat, me)}: ${tallyPhrase(tallyRows(claim.claimed))}`
+  else prompt = pegPrompt(view)
 
   const status = waitText(view, me)
   const bar = renderBar()
@@ -439,17 +440,13 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
         </button>
       )
     }
-    if (phase === 'play' && waiting) {
-      if (mugOn) return <>
-        <button type="button" className="btn" onClick={() => setMugAt(-1)}>Back</button>
-        <button type="button" className="btn primary bar-main" disabled={!sel.length} onClick={score}>Score</button>
-      </>
-      return <>
-        <span className="bar-status is-you">{view!.playable.length ? 'Your turn' : 'No card fits'}</span>
-        {view!.canMugPeg && view!.played.length > 0 && <button type="button" className="btn" onClick={() => setMugAt(view!.played.length)}>Missed points?</button>}
-      </>
+    if (pegAct === 'go' || pegAct === 'last') {
+      return <button type="button" className={`btn primary bar-main${settled ? '' : ' is-settling'}`} onClick={pegStep}>
+        {pegAct === 'go' ? "Can't go" : 'Done'}
+      </button>
     }
-    if ((pegClaimMine) || (phase === 'count' && claim?.seat === me) || (phase === 'muggins' && claim?.pending.includes(me))) {
+    if (pegAct === 'play') return <span className="bar-status is-you">Your turn</span>
+    if ((phase === 'count' && claim?.seat === me) || (phase === 'muggins' && claim?.pending.includes(me))) {
       return <>
         <button type="button" className={`btn bar-done${settled ? '' : ' is-settling'}`} onClick={done}>{claim?.warned ? 'Finish' : 'Done'}</button>
         <button type="button" className="btn primary bar-main" disabled={!sel.length} onClick={score}>Score</button>
@@ -503,8 +500,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
 
       <div className="gs-mid" ref={midRef}>
         {midContent ?? <>
-          <Table view={view} me={me} tw={tw} width={mid.w} pickSeries={pickSeries} selected={sel}
-            onPick={tapPick} onPickAll={() => pickSeries !== null && setSel(seriesCards(view, pickSeries))}
+          <Table view={view} me={me} tw={tw} width={mid.w}
             canCut={canCut} onCut={tapCut}
             canHeels={canHeels} onHeels={() => view.starter !== null && act({ type: 'claim', cards: [view.starter] })}
             setDeck={el => { deckEl.current = el }} setCrib={el => { cribEl.current = el }} prompt={msg?.text ?? prompt} />
@@ -512,7 +508,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
             <div className="gs-hand-cards" style={{ width: hw + hstep * Math.max(0, handCards.length - 1), height: hw * 1.4 }}>
               {handCards.map((c, i) => {
                 const tappable = handTappable(c)
-                const dim = phase === 'play' && waiting && !mugOn && !view.playable.includes(c)
+                const dim = pegAct !== null && !view.playable.includes(c)
                 return (
                   <span key={c} className="hand-slot" data-hand-card={c} style={{ transform: `translateX(${i * hstep}px)` }}>
                     <PlayingCard card={c} width={hw} selected={sel.includes(c)} dim={dim}
@@ -542,6 +538,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
       </footer>
 
       <div className="sr-only" aria-live="polite">{say}</div>
+      <div className="sr-only" aria-live="assertive">{pegAct === 'go' || pegAct === 'last' ? prompt : ''}</div>
       <MenuSheet open={menu} onClose={() => setMenu(false)} config={view.config} onLeave={leave} />
       <EmoteSheet open={emotes} onClose={() => setEmotes(false)} onPick={e => session.emote(me, e)} profile={view.seats[me]} />
     </div>

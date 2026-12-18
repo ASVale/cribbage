@@ -1,6 +1,6 @@
 import type {
   Action, Card, ClaimError, ClaimState, Combo, DealRecord, GameConfig, GameEvent, GameMode, GameRecord, GameState, GameView,
-  ReduceResult, SeatInfo,
+  PegAction, ReduceResult, SeatInfo,
 } from './types'
 import { byRank, handCombos, JACK, matchSelection, pegCombos, rankOf, remaining, sumPoints, valueOf } from './score'
 import { shuffled } from './rng'
@@ -47,7 +47,7 @@ function clone(s: GameState): GameState {
   return {
     ...s, deck: [...s.deck], cuts: [...s.cuts], cutPending: [...s.cutPending], hands: s.hands.map(h => [...h]),
     discarded: [...s.discarded], crib: [...s.crib], played: [...s.played],
-    pegMiss: s.pegMiss && { seat: s.pegMiss.seat, combos: [...s.pegMiss.combos] },
+    gone: [...s.gone],
     claim: c && {
       ...c, claimed: [...c.claimed], taken: c.taken.map(t => [...t]), pending: [...c.pending],
       available: c.available && [...c.available],
@@ -101,7 +101,7 @@ function blank(config: GameConfig, seats: SeatInfo[], seed: number, opts: { id?:
     config: { ...config }, seats: seats.map(x => ({ ...x })), rev: 0, rng, phase: 'cutForDeal', dealer: 0, dealNo: 0,
     deck, cuts: range(p).map(() => null), cutPending: range(p), hands: range(p).map(() => []),
     discarded: range(p).map(() => false), crib: [], starter: null, played: [], series: 0, count: 0, turn: 0,
-    pegMiss: null, claim: null, scores: zeros(p), prevScores: zeros(p), winner: null, events: [], history: [],
+    gone: range(p).map(() => false), claim: null, scores: zeros(p), prevScores: zeros(p), winner: null, events: [], history: [],
   }
 }
 
@@ -122,7 +122,7 @@ function startDeal(s: GameState, dealer: number, seat0?: Card[]) {
   s.deck = deck
   Object.assign(s, {
     phase: 'discard', discarded: range(p).map(() => false), starter: null, played: [], series: 0, count: 0,
-    turn: nextSeat(s, dealer), pegMiss: null, claim: null,
+    turn: nextSeat(s, dealer), gone: range(p).map(() => false), claim: null,
   })
   s.history.push({
     dealer, dealt: s.hands.map(h => [...h]), thrown: range(p).map(() => []), cribExtra: p === 3 ? s.crib[0] : null,
@@ -151,27 +151,18 @@ export function createPosition(p: {
   return s
 }
 
-export function waitingFor(s: GameState): number[] {
+export function waitingFor(state: GameState): number[] {
+  const s = upgradeState(state)
   switch (s.phase) {
     case 'cutForDeal': return [...s.cutPending]
     case 'discard': return range(s.config.players).filter(x => !s.discarded[x])
     case 'cutStarter': return [nextSeat(s, s.dealer)]
     case 'heels': return [s.dealer]
     case 'play': return [s.turn]
-    case 'pegClaim': case 'count': return s.claim ? [s.claim.seat] : []
+    case 'count': return s.claim ? [s.claim.seat] : []
     case 'muggins': case 'reveal': return s.claim ? [...s.claim.pending] : []
     default: return []
   }
-}
-
-/** True if `seat` already said go in the current series. */
-function saidGo(s: GameState, seat: number) {
-  for (let i = s.events.length - 1; i >= 0; i--) {
-    const e = s.events[i]
-    if (e.type === 'go' && e.seat === seat) return true
-    if (e.type === 'played' && e.count === valueOf(e.card)) return false
-  }
-  return false
 }
 
 function badClaim(s: GameState, seat: number, reason: ClaimError) {
@@ -179,37 +170,60 @@ function badClaim(s: GameState, seat: number, reason: ClaimError) {
   return null
 }
 
-function go(s: GameState, seat: number) {
-  if (unplayed(s, seat).length && !saidGo(s, seat)) emit(s, { type: 'go', seat })
+/** The seat that played the last card of the current series, or -1 before the first. */
+function lastPlayer(s: GameState) {
+  const p = s.played[s.played.length - 1]
+  return p && p.series === s.series ? p.seat : -1
+}
+
+/** What `seat` must do now in pegging: play a card, say it can't go, or take 1 for the go or last card. */
+function pegAction(s: GameState, seat: number): PegAction | null {
+  if (s.phase !== 'play' || s.turn !== seat) return null
+  if (canPlay(s, seat)) return 'play'
+  return seat === lastPlayer(s) ? 'last' : 'go'
 }
 
 function startPlay(s: GameState) {
-  Object.assign(s, { phase: 'play', turn: nextSeat(s, s.dealer), series: 0, count: 0, claim: null, pegMiss: null })
+  Object.assign(s, {
+    phase: 'play', turn: nextSeat(s, s.dealer), series: 0, count: 0, claim: null, gone: range(s.config.players).map(() => false),
+  })
 }
 
-/** After a play (and its claim step): next seat to play, a new series, or the count. */
-function afterPeg(s: GameState, player: number) {
-  s.phase = 'play'
-  s.claim = null
+/** Pegging points for one seat: announced as a claim, then pegged. */
+function pegCombosFor(s: GameState, seat: number, combos: Combo[]) {
+  if (!combos.length) return
+  emit(s, { type: 'claimed', seat, combos })
+  const points = sumPoints(combos)
+  current(s).pegged[seat] += points
+  peg(s, seat, points, 'peg')
+}
+
+/** A new series from 0, led by the first seat after `seat` that holds cards; the count when nobody does. */
+function newSeries(s: GameState, seat: number) {
   const p = s.config.players
   if (!anyLeft(s)) {
-    s.pegMiss = null
     openCount(s, nextSeat(s, s.dealer), 'hand')
     return
   }
-  if (s.count === 31 || !range(p).some(x => canPlay(s, x))) {
-    s.series++
-    s.count = 0
-    for (let k = 1; k <= p; k++)
-      if (unplayed(s, nextSeat(s, player, k)).length) { s.turn = nextSeat(s, player, k); break }
-  } else {
-    for (let k = 1; k <= p; k++) {
-      const t = nextSeat(s, player, k)
-      if (canPlay(s, t)) { s.turn = t; break }
-      go(s, t)
-    }
+  s.phase = 'play'
+  s.series++
+  s.count = 0
+  s.gone = range(p).map(() => false)
+  for (let k = 1; k <= p; k++)
+    if (unplayed(s, nextSeat(s, seat, k)).length) { s.turn = nextSeat(s, seat, k); break }
+}
+
+/**
+ * The turn after `seat` played or said go: the next seat holding cards that has not said go, or the
+ * seat that played last, who then plays on or takes 1. Seats with no cards are skipped.
+ */
+function passTurn(s: GameState, seat: number) {
+  const p = s.config.players
+  const last = lastPlayer(s)
+  for (let k = 1; k <= p; k++) {
+    const t = nextSeat(s, seat, k)
+    if (t === last || (unplayed(s, t).length && !s.gone[t])) { s.turn = t; return }
   }
-  if (s.pegMiss && s.pegMiss.seat === s.turn) s.pegMiss = null
 }
 
 function openCount(s: GameState, seat: number, item: 'hand' | 'crib') {
@@ -314,42 +328,34 @@ function apply(s: GameState, seat: number, a: Action): string | null {
       return null
     }
     case 'play': {
-      if (a.type === 'claim') {
-        if (s.config.scoring !== 'muggins') return 'Nothing to claim'
-        const cards = cardList(a.cards)
-        if (!cards) return 'Bad selection'
-        const miss = s.pegMiss?.combos ?? []
-        const m = matchSelection(miss, [], cards)
-        if (!m.ok) return badClaim(s, seat, m.reason)
-        const from = s.pegMiss!.seat
-        s.pegMiss = { seat: from, combos: remaining(miss, m.combos) }
-        emit(s, { type: 'claimed', seat, combos: m.combos })
-        const points = sumPoints(m.combos)
-        rec.muggins[seat] += points
-        if (rec.mugginsFrom) rec.mugginsFrom[from] += points
-        peg(s, seat, points, 'muggins')
+      const can = pegAction(s, seat)
+      if (a.type === 'go') {
+        if (can !== 'go') return can === 'play' ? 'You can play' : 'Take your point'
+        s.gone[seat] = true
+        emit(s, { type: 'go', seat })
+        passTurn(s, seat)
+        return null
+      }
+      if (a.type === 'last') {
+        if (can !== 'last') return can === 'play' ? 'You can play' : 'Not yours'
+        pegCombosFor(s, seat, [{ kind: anyLeft(s) ? 'go' : 'last', cards: [s.played[s.played.length - 1].card], points: 1 }])
+        if (s.winner === null) newSeries(s, seat)
         return null
       }
       if (a.type !== 'play' || !isCard(a.card)) return 'Expected a card'
       const card = a.card
       if (!unplayed(s, seat).includes(card)) return 'Card not held'
       if (s.count + valueOf(card) > 31) return 'Over 31'
-      s.pegMiss = null
       s.played.push({ card, seat, series: s.series })
       s.count += valueOf(card)
       emit(s, { type: 'played', seat, card, count: s.count })
-      const p = s.config.players
-      const end = !anyLeft(s) ? 'last' : range(p).some(x => canPlay(s, x)) ? null : 'go'
-      if (end === 'go' && s.count !== 31) for (let k = 1; k < p; k++) go(s, nextSeat(s, seat, k))
-      const combos = pegCombos(seriesCards(s), end)
-      if (s.config.scoring === 'warn' && !combos.length) afterPeg(s, seat)
-      else {
-        s.phase = 'pegClaim'
-        s.claim = newClaim(s, seat, 'peg', combos)
-      }
+      pegCombosFor(s, seat, pegCombos(seriesCards(s), null))
+      if (s.winner !== null) return null
+      if (s.count === 31) newSeries(s, seat)
+      else passTurn(s, seat)
       return null
     }
-    case 'pegClaim': case 'count': {
+    case 'count': {
       if (a.type === 'claim') {
         const cards = cardList(a.cards)
         if (!cards) return 'Bad selection'
@@ -361,15 +367,6 @@ function apply(s: GameState, seat: number, a: Action): string | null {
       if (!left) return null
       const c = s.claim!
       const points = sumPoints(c.claimed)
-      if (c.item === 'peg') {
-        rec.pegged[seat] += points
-        rec.pegMissed[seat] += sumPoints(left)
-        peg(s, seat, points, 'peg')
-        if (s.winner !== null) return null
-        s.pegMiss = s.config.scoring === 'muggins' && left.length ? { seat, combos: left } : null
-        afterPeg(s, seat)
-        return null
-      }
       const score = { available: sumPoints(c.available!), taken: points }
       if (c.item === 'crib') rec.crib = score
       else rec.hands[seat] = score
@@ -412,9 +409,60 @@ function apply(s: GameState, seat: number, a: Action): string | null {
   }
 }
 
+/**
+ * A game saved before pegging scored itself, brought up to date: the play's claim step is scored in full
+ * and the game moves on as it did then, and the seats that said go are worked out from the events.
+ * Returns the same object when there is nothing to change. Pure.
+ */
+export function upgradeState(state: GameState): GameState {
+  if (Array.isArray(state.gone) && (state.phase as string) !== 'pegClaim' && !('pegMiss' in state)) return state
+  const old = state as GameState & { pegMiss?: unknown }
+  const { pegMiss: _, ...rest } = old
+  const s = clone({ ...rest, gone: Array.isArray(old.gone) ? old.gone : range(old.config.players).map(() => false) })
+  if ((s.phase === 'play' || (s.phase as string) === 'pegClaim') && !Array.isArray(old.gone)) s.gone = goneFromEvents(s)
+  if ((s.phase as string) !== 'pegClaim' || !s.claim) return s
+  const c = s.claim
+  const seat = c.seat
+  s.rev++
+  const left = remaining(c.available ?? [], c.claimed)
+  if (left.length) emit(s, { type: 'claimed', seat, combos: left })
+  const points = sumPoints(c.available ?? [])
+  current(s).pegged[seat] += points
+  s.claim = null
+  s.phase = 'play'
+  peg(s, seat, points, 'peg')
+  if (s.winner !== null) return s
+  // As the old rules moved on: everyone who could not play said go at once.
+  const p = s.config.players
+  if (!anyLeft(s)) openCount(s, nextSeat(s, s.dealer), 'hand')
+  else if (s.count === 31 || !range(p).some(x => canPlay(s, x))) newSeries(s, seat)
+  else for (let k = 1; k <= p; k++) {
+    const t = nextSeat(s, seat, k)
+    if (canPlay(s, t)) { s.turn = t; break }
+    if (unplayed(s, t).length && !s.gone[t]) {
+      s.gone[t] = true
+      emit(s, { type: 'go', seat: t })
+    }
+  }
+  return s
+}
+
+/** Old saves: who said go since the first card of the current series. */
+function goneFromEvents(s: GameState): boolean[] {
+  const out = range(s.config.players).map(() => false)
+  if (!seriesCards(s).length) return out
+  for (let i = s.events.length - 1; i >= 0; i--) {
+    const e = s.events[i]
+    if (e.type === 'go') out[e.seat] = true
+    if (e.type === 'played' && e.count === valueOf(e.card)) break
+  }
+  return out
+}
+
 /** Pure: returns a new state. Never throws; illegal or malformed actions give ok:false. */
-export function reduce(state: GameState, seat: number, action: Action): ReduceResult {
+export function reduce(old: GameState, seat: number, action: Action): ReduceResult {
   try {
+    const state = upgradeState(old)
     if (!Number.isInteger(seat) || seat < 0 || seat >= state.config.players) return { ok: false, error: 'Bad seat' }
     if (!action || typeof action !== 'object' || typeof action.type !== 'string') return { ok: false, error: 'Bad action' }
     if (!waitingFor(state).includes(seat)) return { ok: false, error: 'Not your turn' }
@@ -438,7 +486,8 @@ function shown(s: GameState, seat: number) {
   return pos(seat) <= (c.item === 'crib' ? p : pos(c.seat))
 }
 
-export function viewFor(s: GameState, seat: number): GameView {
+export function viewFor(state: GameState, seat: number): GameView {
+  const s = upgradeState(state)
   const p = s.config.players
   const over = s.phase === 'gameOver'
   const hand = unplayed(s, seat)
@@ -453,7 +502,7 @@ export function viewFor(s: GameState, seat: number): GameView {
     crib: cribShown ? [...s.crib] : null, starter: s.starter, deckCount: s.deck.length, played: [...s.played],
     series: s.series, count: s.count, turn: s.turn,
     playable: myTurn ? hand.filter(x => s.count + valueOf(x) <= 31) : [],
-    canMugPeg: myTurn && s.config.scoring === 'muggins',
+    pegAction: pegAction(s, seat),
     claim: c && {
       ...c, claimed: [...c.claimed], taken: c.taken.map(t => [...t]), pending: [...c.pending],
       available: s.phase === 'reveal' && c.available ? [...c.available] : null,

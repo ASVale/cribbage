@@ -1,7 +1,7 @@
 import type { Card, GameView } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
 import { Avatar } from '../kit'
-import { CutSpread } from './Table'
+import { CutSpread } from './CutSpread'
 
 interface CutPanelProps {
   view: GameView
@@ -29,7 +29,7 @@ export function CutPanel({ view, me, width, height, cuts, dealer, canCut, onCut,
   return (
     <section className="cut-panel" aria-label="Cut for deal">
       <h2 className="cut-title">{head}</h2>
-      <p className="cut-note dim small">{note ?? (dealer !== null ? 'Lowest card deals. Aces are low.' : canCut ? 'Tap the deck to cut. Lowest card deals.' : 'Lowest card deals.')}</p>
+      <p className="cut-note dim small">{note ?? (dealer !== null ? 'Lowest card deals. Aces are low.' : canCut ? 'Hold the deck, slide along it and let go to cut. Lowest card deals.' : 'Lowest card deals.')}</p>
       <div className="cut-spread-wrap">
         {dealer === null && canCut
           ? <CutSpread n={52} tw={tw} onCut={onCut} wide />

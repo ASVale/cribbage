@@ -23,6 +23,12 @@ export interface MemoryNet {
   heal(id: string): void
   /** Messages to and from the peer are lost, with no leave events (a frozen phone). */
   silence(id: string, on: boolean): void
+  /**
+   * The device loses its network, as when a phone moves from mobile data to Wi-Fi. Its open connections go silent for
+   * good, with no leave events on either side (their address is gone). Rooms it opens while offline find nobody until
+   * it is back online; after that they work as normal.
+   */
+  offline(userId: string, on: boolean): void
   /** Open transports in a room. */
   peers(room: string): string[]
   /** Send a raw value as if it came from peer `from`; it carries that peer's identity unless `asUser` is given. */
@@ -46,9 +52,11 @@ export function memoryNet(): MemoryNet {
   const nodes = new Map<string, Node>()
   const cut = new Set<string>()
   const silent = new Set<string>()
+  const offline = new Set<string>()
   let next = 1
 
   const inRoom = (room: string) => [...nodes.values()].filter(n => n.room === room && n.open)
+  const quiet = (n: Node) => silent.has(n.id) || offline.has(n.user)
   const linked = (a: Node, b: Node) => a.open && b.open && !cut.has(a.id) && !cut.has(b.id)
   const later = (fn: () => void, ms = 0) => setTimeout(fn, ms)
 
@@ -56,7 +64,7 @@ export function memoryNet(): MemoryNet {
     const ms = typeof net.delay === 'function' ? net.delay(message as WireMessage, from.id, to.id) : net.delay
     const text = JSON.stringify(message)
     later(() => {
-      if (!linked(from, to) || silent.has(from.id) || silent.has(to.id)) return
+      if (!linked(from, to) || quiet(from) || quiet(to)) return
       const copy = JSON.parse(text)
       net.log.push({ room: to.room, from: from.id, to: to.id, message: copy })
       to.message.forEach(h => h(copy, from.id, from.user))
@@ -72,7 +80,7 @@ export function memoryNet(): MemoryNet {
       return
     }
     later(() => {
-      if (!linked(a, b)) return
+      if (!linked(a, b) || offline.has(a.user) || offline.has(b.user)) return
       a.join.forEach(h => h(b.id, b.user))
       b.join.forEach(h => h(a.id, a.user))
     }, 5)
@@ -135,6 +143,19 @@ export function memoryNet(): MemoryNet {
     silence(id, on) {
       if (on) silent.add(id)
       else silent.delete(id)
+    },
+    offline(user, on) {
+      const mine = [...nodes.values()].filter(n => n.user === user && n.open)
+      if (on) {
+        offline.add(user)
+        mine.forEach(n => silent.add(n.id))
+        return
+      }
+      if (!offline.delete(user)) return
+      for (const n of mine) {
+        if (silent.has(n.id) || cut.has(n.id)) continue
+        for (const o of inRoom(n.room)) if (o !== n && !cut.has(o.id) && !quiet(o)) meet(n, o)
+      }
     },
     peers: room => inRoom(room).map(n => n.id),
     inject(room, from, to, message, asUser) {

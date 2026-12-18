@@ -2,9 +2,9 @@ import type { BotLevel, GameConfig, ScoringMode } from '../../engine/types'
 import { Segmented, type Choice } from './parts'
 
 export const SCORING: Choice<ScoringMode>[] = [
-  { value: 'warn', label: 'Warn me', hint: 'If you miss points, you are told there is more, not where.' },
-  { value: 'lost', label: 'Points lost', hint: 'You peg only what you tap. Then you see what you missed.' },
-  { value: 'muggins', label: 'Muggins', hint: 'Opponents can tap what you missed and take the points.' },
+  { value: 'warn', label: 'Warn me', hint: 'Miss points in the count and you are told there is more, not where.' },
+  { value: 'lost', label: 'Points lost', hint: 'In the count you peg only what you tap. Then you see what you missed.' },
+  { value: 'muggins', label: 'Muggins', hint: 'Opponents can tap what you missed in the count and take the points.' },
 ]
 export const LEVELS: Choice<BotLevel>[] = [
   { value: 'easy', label: 'Easy', hint: 'Plays fair cards, misses a few chances.' },

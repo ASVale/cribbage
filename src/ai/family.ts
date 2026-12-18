@@ -18,7 +18,7 @@ export interface Style {
   throws?: 'bold' | 'safe' | 'crib'
   /** careful weighs the other player's reply more heavily. */
   pegging?: 'careful'
-  /** Chance of spotting each point an opponent missed, in muggins. Defaults to the level's. */
+  /** Chance of spotting each point an opponent missed in the count, in muggins. Defaults to the level's. */
   mug?: number
 }
 

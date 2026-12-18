@@ -25,6 +25,8 @@ export interface Phone {
   reload(): NetDeps
   /** Verified identity of this phone. */
   user: string
+  /** The phone loses its network (on) and gets a new one (off): its old connections die without a word. */
+  offline(on: boolean): void
 }
 
 let phones = 0
@@ -36,7 +38,7 @@ export function phone(net: MemoryNet, n: number): Phone {
   const kv = memoryKV()
   const user = `device${++phones}`
   const lock = memoryLock()
-  const ph = { kv, records, peers, user } as Phone
+  const ph = { kv, records, peers, user, offline: on => net.offline(user, on) } as Phone
   const page = () => {
     const ids = new Set<string>()
     const releases: (() => void)[] = []
@@ -91,8 +93,8 @@ export async function until(cond: () => boolean, max = 30_000, step = 25) {
   if (!cond()) throw new Error('timed out')
 }
 
-/** Plays every seat of every given session with the medium bot, as fast as the sessions accept. */
-export function autoplay(sessions: GameSession[]) {
+/** Plays every seat of every given session with the medium bot, as fast as the sessions accept. `hold` pauses a seat. */
+export function autoplay(sessions: GameSession[], hold?: (v: GameView) => boolean) {
   let on = true
   const errors: string[] = []
   const step = () => {
@@ -102,7 +104,7 @@ export function autoplay(sessions: GameSession[]) {
       if (snap.status !== 'playing') continue
       for (const seat of snap.mySeats) {
         const v = snap.views[seat]
-        if (!v || !v.waitingFor.includes(seat)) continue
+        if (!v || !v.waitingFor.includes(seat) || hold?.(v)) continue
         const a = chooseAction(v, 'medium')
         if (!a) continue
         const err = s.act(seat, a)

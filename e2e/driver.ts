@@ -52,8 +52,14 @@ export async function step(p: Phone): Promise<boolean> {
     if (await deal.isVisible()) { await tap(deal); return true }
     const cut = page.getByRole('button', { name: 'Cut the deck' })
     if (await cut.isVisible()) {
+      // Hold the deck, slide along it, and let go.
       const box = (await cut.boundingBox())!
-      await cut.click({ ...quick, position: { x: box.width * (0.1 + Math.random() * 0.8), y: box.height / 2 } }); p.taps++
+      const y = box.y + box.height / 2, from = box.x + box.width * (0.1 + Math.random() * 0.3), to = box.x + box.width * (0.5 + Math.random() * 0.4)
+      await page.mouse.move(from, y)
+      await page.mouse.down()
+      await page.mouse.move((from + to) / 2, y)
+      await page.mouse.move(to, y)
+      await page.mouse.up(); p.taps++
       return true
     }
     const heels = page.getByRole('button', { name: /Tap for his heels/ })
@@ -69,6 +75,17 @@ export async function step(p: Phone): Promise<boolean> {
       return true
     }
     if (phase === 'play') {
+      // No card fits: the only button is Can't go, or Done for 1 after playing the last card.
+      const only = page.locator('.bar-main')
+      if (await only.isVisible()) {
+        const label = await only.innerText(quick)
+        // The step moved on since the phase was read (a count's Score): look again.
+        if (label !== "Can't go" && label !== 'Done') return true
+        p.seen.add(label)
+        await tap(only)
+        await page.waitForTimeout(120)
+        return true
+      }
       const held = await cardsOf(page, '.gs-hand button[data-card]')
       if (!held.length) return false
       let card = held[0]
@@ -83,25 +100,22 @@ export async function step(p: Phone): Promise<boolean> {
       return true
     }
     const done = page.locator('.bar-done')
-    if ((phase === 'pegClaim' || phase === 'count') && await done.isVisible()) {
+    if (phase === 'count' && await done.isVisible()) {
       // The step can change between the two looks above. Never press Done on a step that was not read.
       if (await page.locator('.gs').first().getAttribute('data-phase', quick) !== phase) return true
-      const root = phase === 'count' ? '.count-cards' : '.pile'
+      const root = '.count-cards'
       const cards = await cardsOf(page, `${root} button[data-card]`)
-      let all: Combo[]
-      if (phase === 'count') {
-        const starter = (await cardsOf(page, '.count-starter button[data-card]'))[0]
-        const crib = /crib/i.test(await page.locator('.count-title').innerText())
-        all = handCombos(cards.filter(c => c !== starter), starter, crib)
-      } else all = pegCombos(cards, 'go')
+      const starter = (await cardsOf(page, '.count-starter button[data-card]'))[0]
+      const crib = /crib/i.test(await page.locator('.count-title').innerText())
+      const all = handCombos(cards.filter(c => c !== starter), starter, crib)
       for (const sel of selections(all)) {
-        // Pile cards overlap, so tap near the left edge, where a person would.
+        // Cards may overlap, so tap near the left edge, where a person would.
         const pick = async (c: number) => { await page.locator(`${root} button[data-card="${c}"]`).click({ ...quick, position: { x: 9, y: 24 } }); p.taps++ }
         for (const c of sel) await pick(c)
         await tap(page.locator('.bar-main'))
         const taken = await page.waitForFunction(() => document.querySelector<HTMLButtonElement>('.bar-main')?.disabled !== false, null, { timeout: 700 })
           .then(() => true, () => false)
-        // Not a score after all (a go that was not there): put the cards back and carry on.
+        // Not a score after all: put the cards back and carry on.
         if (!taken) for (const c of await cardsOf(page, `${root} button[data-card][aria-pressed="true"]`)) await pick(c)
       }
       await tap(done)

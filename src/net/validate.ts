@@ -54,6 +54,8 @@ export function cleanAction(v: unknown): Action | null {
       return c ? { type: 'claim', cards: c } : null
     }
     case 'finish':
+    case 'go':
+    case 'last':
     case 'ack':
       return { type: v.type }
     default:
@@ -97,7 +99,8 @@ export function sizeOf(v: unknown): number {
 
 // ---- From the host. Pinned by identity, but still checked so a bad message cannot break the screen.
 
-const PHASES: readonly Phase[] = ['cutForDeal', 'discard', 'cutStarter', 'heels', 'play', 'pegClaim', 'count', 'muggins', 'reveal', 'gameOver']
+/** 'pegClaim' is left out: only games saved before pegging scored itself have it, and views never show it. */
+const PHASES: readonly Phase[] = ['cutForDeal', 'discard', 'cutStarter', 'heels', 'play', 'count', 'muggins', 'reveal', 'gameOver']
 const isArr = (v: unknown, n?: number, max = 100): v is unknown[] =>
   Array.isArray(v) && (n === undefined ? v.length <= max : v.length === n)
 const ints = (v: unknown, n: number | undefined, min: number, max: number) => isArr(v, n) && v.every(x => isInt(x, min, max))
@@ -148,7 +151,7 @@ export function cleanView(v: unknown): GameView | null {
     isInt(v.deckCount, 0, 52) && isArr(v.played, undefined, 18) &&
     v.played.every(p => isObj(p) && isCard(p.card) && seat(p.seat) && isInt(p.series, 0, 20)) &&
     isInt(v.series, 0, 20) && isInt(v.count, 0, 31) && seat(v.turn) && cardsOk(v.playable, 6) &&
-    typeof v.canMugPeg === 'boolean' && ints(v.waitingFor, undefined, 0, n - 1) &&
+    (v.pegAction === null || v.pegAction === 'play' || v.pegAction === 'go' || v.pegAction === 'last') && ints(v.waitingFor, undefined, 0, n - 1) &&
     ints(v.scores, n, 0, 400) && ints(v.prevScores, n, 0, 400) && (v.winner === null || seat(v.winner)) &&
     isArr(v.events, undefined, 60) && v.events.every(e => isObj(e) && typeof e.type === 'string' && typeof e.n === 'number') &&
     (v.history === null || isArr(v.history, undefined, 80)) &&

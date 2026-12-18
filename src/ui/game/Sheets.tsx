@@ -12,9 +12,9 @@ const VALUES: [string, string][] = [
 ]
 
 const MODES: Record<GameConfig['scoring'], string> = {
-  warn: 'Warn me: you are told if points are left, but not where.',
-  lost: 'Points are lost: anything you miss is shown after you finish.',
-  muggins: 'Muggins: opponents can take the points you miss.',
+  warn: 'Warn me: in the count, you are told if points are left, but not where.',
+  lost: 'Points are lost: anything you miss in the count is shown after you finish.',
+  muggins: 'Muggins: opponents can take the points you miss in the count.',
 }
 
 export function MenuSheet({ open, onClose, config, onLeave }: { open: boolean; onClose: () => void; config: GameConfig; onLeave: () => void }) {
@@ -36,7 +36,7 @@ export function MenuSheet({ open, onClose, config, onLeave }: { open: boolean; o
               {VALUES.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}
             </tbody>
           </table>
-          <p className="small dim">Tap the cards of one combination, then Score. A double run is its two runs and the pair. Nothing scores by itself.</p>
+          <p className="small dim">Pegging scores itself. To count a hand or crib, tap the cards of one combination, then Score. A double run is its two runs and the pair.</p>
           <button type="button" className="btn danger wide" onClick={() => setConfirm(true)}>Leave game</button>
         </div>
       )}

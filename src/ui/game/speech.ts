@@ -105,7 +105,7 @@ export function describeEvent(e: GameEvent, view: GameView, mySeats: number[]): 
     case 'discarded': return null
     case 'starter': return `The starter is the ${cardName(e.card)}.`
     case 'played': return `${name(e.seat)} played the ${cardName(e.card)}. Count ${e.count}.`
-    case 'go': return `${name(e.seat)}: go.`
+    case 'go': return `${name(e.seat)} can't go.`
     case 'claimed': return `${name(e.seat)}: ${tallyPhrase(tallyRows(e.combos))}.`
     case 'points': return `${name(e.seat)} pegged ${e.points}, now ${e.to}.`
     case 'badClaim': return null

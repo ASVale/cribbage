@@ -19,7 +19,11 @@ Cribbage web app for phones. Full plan and decisions: `docs/PLAN.md`. Read it be
 ## Conventions
 - Named exports, function components, no default exports, no semicolons, single quotes, 2 spaces.
 - Engine, ai, daily and store logic are pure and have no DOM use outside their storage adapter.
-- Nothing scores automatically. Points only come from a `claim` action (a player's tap, or a bot).
+- Hands, cribs and his heels score only from a `claim` action (a player's tap, or a bot). Pegging scores itself as each card is played: a seat that holds cards but none that fits presses Can't go (action `go`), and when nobody can go on the seat that laid the last card presses Done for 1 (action `last`). 31 scores 2 and starts the next series at once. Seats with no cards are skipped.
+- The UI reads `GameView.pegAction` (`'play' | 'go' | 'last' | null`) and never works it out itself. `GameState.gone` holds who has said go this series. States saved by an older version pass through `upgradeState`, which runs inside `reduce`, `viewFor` and `waitingFor`; the old `pegClaim` phase exists only for that.
+- The board is one continuous track shaped like a real board (`ui/board/layout.ts`): out along one edge, round the far end, back along the other edge, a tight turn, and home up the middle to the finish. Keep the `BoardLayout` shape if the geometry changes; three screens draw from it.
+- Losing the connection: a guest leaves and rejoins the room while it cannot hear the host, and the host does the same when it can hear no player. Do not rely on leave events or on `online` and `visibilitychange`: a phone changing network fires none of them. Trystero reuses one peer id for every room a page joins, so a fresh room is the only reliable cure. A guest's action counts as delivered only when a `view` arrives whose `acted` covers it. In unit tests `memoryNet().offline(user, on)` is a network change. In Chrome, Playwright's `setOffline` does not end a WebRTC connection; `e2e/network.spec.ts` closes them itself.
+- The deck is cut by holding it and sliding (`ui/game/CutSpread.tsx`), for the cut for deal and the starter. The same deck stays up for the next player in pass and play, so it must never latch after one cut.
 - User-facing text: short, plain, sentence case. No em dashes.
 - Three dependencies at runtime beyond React (trystero, qrcode, @mediapipe/tasks-vision) plus the font. Keep tasks-vision at 0.10.35: 1.4.0 sends usage data to Google. Do not add more without a reason.
 

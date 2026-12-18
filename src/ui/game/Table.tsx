@@ -1,7 +1,8 @@
-import { forwardRef, memo, type CSSProperties, type MouseEvent } from 'react'
+import { forwardRef, type CSSProperties } from 'react'
 import { cardName } from '../../engine/score'
-import type { Card, GameView } from '../../engine/types'
+import type { GameView } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
+import { CutSpread } from './CutSpread'
 import { possessive, seriesCards } from './model'
 
 interface TableProps {
@@ -10,11 +11,6 @@ interface TableProps {
   /** Card width for the table. */
   tw: number
   width: number
-  /** Pile cards that can be tapped now (claiming), with the series they belong to. */
-  pickSeries: number | null
-  selected: Card[]
-  onPick: (card: Card) => void
-  onPickAll: () => void
   canCut: boolean
   onCut: (index: number) => void
   canHeels: boolean
@@ -32,12 +28,11 @@ export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, re
   const { view, me, tw } = p
   const cribOwner = view.dealer
   const cribMine = cribOwner === me
-  const pile = p.pickSeries !== null ? seriesCards(view, p.pickSeries) : seriesCards(view, view.series)
-  const earlier = view.played.filter(x => (p.pickSeries ?? view.series) !== x.series).length
-  const showCount = view.phase === 'play' || view.phase === 'pegClaim'
+  const pile = seriesCards(view, view.series)
+  const earlier = view.played.filter(x => x.series !== view.series).length
+  const showCount = view.phase === 'play'
   const pileW = Math.max(tw, p.width - (tw + 22) * 2 - 8)
   const step = pile.length > 1 ? Math.min(tw * 0.55, (pileW - tw) / (pile.length - 1)) : 0
-  const picking = p.pickSeries !== null
   const cribN = view.cribCount
 
   return (
@@ -68,12 +63,11 @@ export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, re
       <div className="table-pile" style={{ ['--tw' as string]: `${tw}px` }}>
         {p.prompt && <p className="table-prompt">{p.prompt}</p>}
         {showCount && <div className="pile-row">
-          <button type="button" className={`count-badge${picking ? ' is-tap' : ''}`} onClick={picking ? p.onPickAll : undefined}
-            disabled={!picking} aria-label={picking ? `Count ${view.count}. Tap to select the whole series` : `Count ${view.count}`}>
+          <button type="button" className="count-badge" disabled aria-label={`Count ${view.count}`}>
             <span className="count-num num">{view.count}</span>
             <span className="count-cap">count</span>
           </button>
-          {earlier > 0 && !picking && (
+          {earlier > 0 && (
             <span className="pile-earlier" aria-label={`${earlier} cards played earlier`} role="img">
               <PlayingCard card={null} width={16} label="" />
               <span className="num">{earlier}</span>
@@ -86,8 +80,7 @@ export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, re
             const who = view.played.find(x => x.card === c)?.seat ?? 0
             return (
               <span key={c} className="pile-card" data-pile-card={c} style={{ transform: `translateX(${i * step}px)` }}>
-                <PlayingCard card={c} width={tw} selected={p.selected.includes(c)}
-                  onTap={picking ? p.onPick : undefined}
+                <PlayingCard card={c} width={tw}
                   label={`${cardName(c)}, played by ${who === me ? 'you' : view.seats[who].name}`} />
                 <span className="pile-who" style={{ background: `var(--peg-${who})` }} aria-hidden />
               </span>
@@ -114,26 +107,5 @@ export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, re
         )}
       </div>
     </div>
-  )
-})
-
-/** The deck spread out for a cut. Where you tap picks the card. */
-export const CutSpread = memo(function CutSpread({ n, tw, onCut, wide }: { n: number; tw: number; onCut: (i: number) => void; wide?: boolean }) {
-  const shown = Math.min(n, wide ? 26 : 14)
-  const tap = (e: MouseEvent<HTMLButtonElement>) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    const f = Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width))
-    onCut(Math.floor(f * n))
-  }
-  return (
-    <button type="button" className={`cut-spread${wide ? ' is-wide' : ''}`} onClick={tap} aria-label="Cut the deck"
-      style={{ width: wide ? '100%' : tw * 2.1, height: tw * 1.4 + 10 }}>
-      {Array.from({ length: shown }, (_, i) => (
-        <PlayingCard key={i} card={null} width={tw} label="" style={{
-          position: 'absolute', left: `calc(${(i / Math.max(1, shown - 1)) * 100}% - ${(i / Math.max(1, shown - 1)) * tw}px)`,
-          transform: wide ? `rotate(${(i - shown / 2) * 0.9}deg) translateY(${Math.abs(i - shown / 2) * 0.6}px)` : undefined,
-        }} />
-      ))}
-    </button>
   )
 })

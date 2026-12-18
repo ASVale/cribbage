@@ -222,11 +222,12 @@ describe('reloads and lost hosts', () => {
     expect(resumed.getSnapshot().record).toBeNull()
   })
 
-  it('a guest gives up after about three minutes without the host', async () => {
+  it('a guest gives up after about ten minutes without the host', async () => {
     const { a, guest, b } = await playing()
     a.kill()
     await until(() => guest.getSnapshot().status === 'reconnecting', 20_000)
-    await tick(150_000)
+    // Long enough for a host's phone to change network or sit in a pocket for a while.
+    await tick(570_000)
     expect(guest.getSnapshot().status).toBe('reconnecting')
     await until(() => guest.getSnapshot().status === 'failed', 60_000)
     expect(guest.getSnapshot().error).toBe('host-left')

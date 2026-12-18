@@ -4,6 +4,7 @@ import type { Card } from '../../engine/types'
 import type { Friend } from '../../store/types'
 import { Avatar, Icon } from '../kit'
 import { dailyGameId, recordGame, setActive } from './active'
+import { DailyWhy } from './DailyWhy'
 import {
   createLocalSession, dailyHand, dailySummary, dateKey, FIRST_DAY, PlayingCard, rankThrows, saveDaily, useAppData,
   type ThrowEval,
@@ -93,6 +94,10 @@ function Results({ day, hand, thrown }: { day: string; hand: Hand; thrown: Card[
   const lo = Math.min(...ranked.map(t => t.total)), hi = Math.max(...ranked.map(t => t.total))
   const picksByRow = (t: ThrowEval) => data.friends.filter(f => f.daily[day] && sameSet(f.daily[day], t.thrown))
   const res = data.daily[day]
+  /** The throw being compared with the best one, or null while the explanation is closed. */
+  const [versus, setVersus] = useState<number | null>(null)
+  // Asking about the best throw itself compares it with yours, or with the runner-up if yours was the best.
+  const explain = (i: number) => setVersus(v => { const to = i > 0 ? i : mine > 0 ? mine : 1; return v === to ? null : to })
   const summary = dailySummary(data.daily, dateKey(new Date()))
 
   const share = () => {
@@ -122,6 +127,7 @@ function Results({ day, hand, thrown }: { day: string; hand: Hand; thrown: Card[
           </p>
         </div>
         <div className="row" style={{ justifyContent: 'center' }}>
+          <button className="btn" onClick={() => explain(0)} aria-expanded={versus !== null}><Icon name="help" size={20} />Explain</button>
           <button className="btn" onClick={share}><Icon name="share" size={20} />Share</button>
           {res?.playedOut
             ? <span className="chip good" style={{ minHeight: 32 }}>Played out: {res.playedOut === 'won' ? 'won' : 'lost'}</span>
@@ -129,8 +135,13 @@ function Results({ day, hand, thrown }: { day: string; hand: Hand; thrown: Card[
         </div>
       </div>
 
+      {versus !== null && ranked[versus] && (
+        <DailyWhy cards={hand.cards} isDealer={hand.isDealer} best={best} other={ranked[versus]}
+          otherName={versus === mine ? 'Yours' : `Number ${versus + 1}`} onClose={() => setVersus(null)} />
+      )}
+
       <Section title="All 15 throws">
-        <p className="dim small" style={{ marginTop: -4 }}>Expected points: hand average {hand.isDealer ? 'plus' : 'minus'} crib average. Range is the hand's lowest and highest.</p>
+        <p className="dim small" style={{ marginTop: -4 }}>Expected points: hand average {hand.isDealer ? 'plus' : 'minus'} crib average. Range is the hand's lowest and highest. Tap Why? on a throw to see why the best one beats it.</p>
         <ol className="list" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
           {ranked.map((t, i) => {
             const friends = picksByRow(t)
@@ -153,8 +164,9 @@ function Results({ day, hand, thrown }: { day: string; hand: Hand; thrown: Card[
                 <span className="throw-bar" style={{ gridColumn: '2 / -1' }}>
                   <span style={{ width: `${hi > lo ? 8 + 92 * (t.total - lo) / (hi - lo) : 100}%` }} />
                 </span>
-                <span className="small dim" style={{ gridColumn: '2 / -1', marginTop: -4 }}>
-                  Hand {fixed(t.handAvg, 2)} · Crib {hand.isDealer ? '+' : '−'}{fixed(t.cribAvg, 2)}
+                <span className="small dim throw-foot" style={{ gridColumn: '2 / -1', marginTop: -4 }}>
+                  <span>Hand {fixed(t.handAvg, 2)} · Crib {hand.isDealer ? '+' : '−'}{fixed(t.cribAvg, 2)}</span>
+                  <button className="why-link" onClick={() => explain(i)} aria-label={i === 0 ? 'Why is this the best throw?' : `Why is the best throw better than number ${i + 1}?`}>Why?</button>
                 </span>
               </li>
             )

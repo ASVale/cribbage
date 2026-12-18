@@ -15,7 +15,7 @@ function counted(s: GameState, seat: number) {
 
 /**
  * Same state with every card the viewer cannot know swapped around, a different generator state, and
- * pegMiss and claim.available changed. The view must not change.
+ * and claim.available changed. The view must not change.
  */
 function scramble(s: GameState, v: number, r: () => number): GameState {
   const d = s.history[s.history.length - 1]
@@ -34,7 +34,6 @@ function scramble(s: GameState, v: number, r: () => number): GameState {
   const d2 = d && { ...d, dealt: d.dealt.map(h => h.map(f)), thrown: d.thrown.map(h => h.map(f)), cribExtra: d.cribExtra === null ? null : f(d.cribExtra) }
   const t: GameState = {
     ...s, rng: Math.floor(r() * 1e9), deck: s.deck.map(f), hands: s.hands.map(h => h.map(f)), crib: s.crib.map(f),
-    pegMiss: r() < 0.5 ? null : { seat: (v + 1) % s.config.players, combos: [{ kind: 'pair', cards: [1, 2], points: 2 }] },
     history: d2 ? [...s.history.slice(0, -1), d2] : [],
   }
   if (s.claim && s.phase !== 'reveal') t.claim = { ...s.claim, available: r() < 0.5 ? [] : [{ kind: 'fifteen', cards: [3, 4], points: 2 }] }
@@ -68,15 +67,24 @@ describe('views', () => {
         }
     expect(checked).toBeGreaterThan(1000)
   })
-  it('show own playable cards and the turn seat may claim muggins', () => {
-    simulate(3, 'muggins', 8, 121, s => {
-      if (s.phase !== 'play') return
-      const v = viewFor(s, s.turn)
-      expect(v.playable.every(c => v.hand.includes(c) && s.count + valueOf(c) <= 31)).toBe(true)
-      expect(v.playable.length).toBeGreaterThan(0)
-      expect(v.canMugPeg).toBe(true)
-      expect(viewFor(s, (s.turn + 1) % 3).canMugPeg).toBe(false)
-    })
+  it('show own playable cards and what the turn seat must do', () => {
+    const seen = new Set<string>()
+    for (const players of [2, 3] as const)
+      simulate(players, 'muggins', 8, 121, s => {
+        for (let x = 0; x < players; x++) if (x !== s.turn || s.phase !== 'play') expect(viewFor(s, x).pegAction).toBeNull()
+        if (s.phase !== 'play') return
+        const v = viewFor(s, s.turn)
+        seen.add(v.pegAction!)
+        expect(v.playable.every(c => v.hand.includes(c) && s.count + valueOf(c) <= 31)).toBe(true)
+        if (v.pegAction === 'play') expect(v.playable.length).toBeGreaterThan(0)
+        else expect(v.playable).toEqual([])
+        if (v.pegAction === 'go') expect(v.hand.length).toBeGreaterThan(0)
+        if (v.pegAction === 'last') {
+          expect(s.played[s.played.length - 1]).toMatchObject({ seat: s.turn, series: s.series })
+          expect(s.count).toBeLessThan(31)
+        }
+      })
+    expect([...seen].sort()).toEqual(['go', 'last', 'play'])
   })
   it('the game log in state is trimmed to 200 events', () => {
     const { s, events } = simulate(2, 'warn', 3)

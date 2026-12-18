@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createGame, createPosition, reduce, skunkLevel, toRecord, viewFor, waitingFor } from './game'
+import { createGame, createPosition, reduce, skunkLevel, toRecord, upgradeState, viewFor, waitingFor } from './game'
 import { handCombos, parseCard, parseCards, sumPoints } from './score'
-import type { Action, GameEvent, GameState, ScoringMode, SeatInfo } from './types'
+import type { Action, Combo, GameEvent, GameState, ScoringMode, SeatInfo } from './types'
 
 const seats = (n: number): SeatInfo[] =>
   Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, avatar: 'preset:fox', kind: 'human' }))
@@ -43,11 +43,14 @@ function toPlay(s: GameState, throws: string[]) {
   return act(s, (s.dealer + 1) % s.config.players, { type: 'cutStarter', index: 0 })
 }
 
-/** Plays out the pegging without claiming anything. */
+const go = (s: GameState, seat: number) => act(s, seat, { type: 'go' })
+const done = (s: GameState, seat: number) => act(s, seat, { type: 'last' })
+
+/** Plays out the pegging: the first playable card, Can't go or Done. */
 function toCount(s: GameState) {
-  while (s.phase === 'play' || s.phase === 'pegClaim') {
-    if (s.phase === 'play') s = act(s, s.turn, { type: 'play', card: viewFor(s, s.turn).playable[0] })
-    else s = finish(s, s.claim!.seat)
+  while (s.phase === 'play') {
+    const v = viewFor(s, s.turn)
+    s = act(s, s.turn, v.pegAction === 'play' ? { type: 'play', card: v.playable[0] } : { type: v.pegAction! })
   }
   return s
 }
@@ -97,38 +100,60 @@ describe('a whole deal in lost mode', () => {
     expect(s.starter).toBe(parseCard('4D'))
     expect(s.phase).toBe('play')
     expect(waitingFor(s)).toEqual([0])
+    expect(viewFor(s, 0).pegAction).toBe('play')
+    expect(viewFor(s, 1).pegAction).toBeNull()
     s = play(s, 0, '7S')
-    expect(s.phase).toBe('pegClaim') // lost mode always asks
-    s = finish(s, 0)
-    s = play(s, 1, '8H')
-    s = claim(s, 1, '7S 8H')
-    expect(last(s)).toMatchObject({ type: 'claimed', seat: 1 })
-    expect(s.scores).toEqual([0, 0]) // pegged on finish
-    s = finish(s, 1)
+    expect(s.phase).toBe('play')
+    expect(waitingFor(s)).toEqual([1])
+    s = play(s, 1, '8H') // 15 scores at once
+    expect(ofType(s, 'claimed').pop()).toMatchObject({ seat: 1, combos: [expect.objectContaining({ kind: 'fifteen' })] })
     expect(last(s)).toMatchObject({ type: 'points', seat: 1, points: 2, reason: 'peg' })
+    expect(s.scores).toEqual([0, 2])
+    expect(waitingFor(s)).toEqual([0])
     s = play(s, 0, '10S')
-    s = finish(s, 0)
     expect(reduce(s, 1, { type: 'play', card: parseCard('9H') })).toEqual({ ok: false, error: 'Over 31' })
-    s = play(s, 1, '5D') // 30: nobody can go on
+    expect(reduce(s, 1, { type: 'go' }).ok).toBe(false) // a card fits
+    expect(reduce(s, 1, { type: 'last' }).ok).toBe(false)
+    s = play(s, 1, '5D') // 30
+    // Seat 0 holds KS QS: no card fits, so the only thing it can do is say go.
+    expect(viewFor(s, 0).pegAction).toBe('go')
+    expect(viewFor(s, 0).playable).toEqual([])
+    expect(reduce(s, 0, { type: 'play', card: parseCard('KS') }).ok).toBe(false)
+    expect(reduce(s, 0, { type: 'last' }).ok).toBe(false)
+    expect(ofType(s, 'go')).toEqual([])
+    s = go(s, 0)
     expect(ofType(s, 'go').map(e => e.seat)).toEqual([0])
-    expect(s.claim!.available!.map(c => c.kind)).toEqual(['go'])
-    s = claim(s, 1, '5D')
-    s = finish(s, 1)
+    // Back to seat 1, who played last and holds two nines it cannot play: Done for 1.
+    expect(waitingFor(s)).toEqual([1])
+    expect(viewFor(s, 1).pegAction).toBe('last')
+    expect(reduce(s, 1, { type: 'go' }).ok).toBe(false)
+    expect(reduce(s, 1, { type: 'play', card: parseCard('9H') }).ok).toBe(false)
+    s = done(s, 1)
+    expect(ofType(s, 'claimed').pop()!.combos).toEqual([{ kind: 'go', cards: [parseCard('5D')], points: 1 }])
     expect(s.scores).toEqual([0, 3])
     expect(s.count).toBe(0)
     expect(s.series).toBe(1)
     expect(waitingFor(s)).toEqual([0])
-    s = finish(play(s, 0, 'KS'), 0)
-    s = finish(play(s, 1, '9H'), 1)
+    s = play(s, 0, 'KS')
+    s = play(s, 1, '9H')
     s = play(s, 0, 'QS') // 29, seat 1 holds a 9
+    expect(viewFor(s, 1).pegAction).toBe('go')
+    s = go(s, 1)
     expect(ofType(s, 'go').map(e => e.seat)).toEqual([0, 1])
-    s = finish(claim(s, 0, 'QS'), 0)
+    // Seat 0 has no cards left but played last: Done for the go.
+    expect(viewFor(s, 0).pegAction).toBe('last')
+    s = done(s, 0)
+    expect(ofType(s, 'claimed').pop()!.combos.map(c => c.kind)).toEqual(['go'])
     expect(waitingFor(s)).toEqual([1])
     s = play(s, 1, '9C')
-    expect(s.claim!.available!.map(c => c.kind)).toEqual(['last'])
-    s = finish(claim(s, 1, '9C'), 1)
+    // Seat 0 has nothing to decide: the turn comes straight back for the last card.
+    expect(waitingFor(s)).toEqual([1])
+    expect(viewFor(s, 1).pegAction).toBe('last')
+    s = done(s, 1)
+    expect(ofType(s, 'claimed').pop()!.combos.map(c => c.kind)).toEqual(['last'])
     expect(s.scores).toEqual([1, 4])
     expect(s.history[0].pegged).toEqual([1, 4])
+    expect(s.history[0].pegMissed).toEqual([0, 0])
 
     expect(s.phase).toBe('count')
     expect(s.claim).toMatchObject({ seat: 0, item: 'hand' })
@@ -171,14 +196,6 @@ describe('a whole deal in lost mode', () => {
 })
 
 describe('warn mode', () => {
-  it('skips the pegging claim when nothing scores', () => {
-    let s = toPlay(rig({ scoring: 'warn', hands: HANDS, starter: '4D' }), THROWS)
-    s = play(s, 0, '7S')
-    expect(s.phase).toBe('play')
-    expect(waitingFor(s)).toEqual([1])
-    s = play(s, 1, '8H')
-    expect(s.phase).toBe('pegClaim')
-  })
   it('warns once, then ends the claim', () => {
     let s = toCount(toPlay(rig({ scoring: 'warn', hands: ['7S 8D KS QH AH 2H', '8H 9H 9C 5D AC 2C'], starter: '4D' }), THROWS))
     expect(s.claim).toMatchObject({ seat: 0, warned: false })
@@ -198,28 +215,13 @@ describe('warn mode', () => {
 })
 
 describe('muggins', () => {
-  it('lets the next player take missed pegging points before playing', () => {
+  it('has nothing to take in pegging: every point scores itself', () => {
     let s = toPlay(rig({ scoring: 'muggins', hands: HANDS, starter: '4D' }), THROWS)
-    s = finish(play(s, 0, '7S'), 0)
-    expect(viewFor(s, 1).canMugPeg).toBe(true)
-    s = claim(s, 1, '7S') // nothing missed: a free bad claim
-    expect(last(s)).toMatchObject({ type: 'badClaim', seat: 1, reason: 'none' })
-    s = finish(play(s, 1, '8H'), 1) // misses the 15
-    expect(s.pegMiss).toEqual({ seat: 1, combos: [expect.objectContaining({ kind: 'fifteen' })] })
-    const v = viewFor(s, 0)
-    expect(v.canMugPeg).toBe(true)
-    expect(JSON.stringify(v)).not.toContain('pegMiss')
-    expect(viewFor(s, 1).canMugPeg).toBe(false)
-    expect(reduce(s, 1, { type: 'claim', cards: parseCards('7S 8H') }).ok).toBe(false)
-    s = claim(s, 0, '7S 8H')
-    expect(last(s)).toMatchObject({ type: 'points', seat: 0, points: 2, reason: 'muggins' })
-    expect(s.history[0].muggins).toEqual([2, 0])
-    expect(s.history[0].mugginsFrom).toEqual([0, 2])
-    expect(s.history[0].pegMissed).toEqual([0, 2])
-    s = claim(s, 0, '7S 8H')
-    expect(last(s)).toMatchObject({ type: 'badClaim' })
-    s = play(s, 0, '10S')
-    expect(s.pegMiss).toBeNull()
+    s = play(s, 0, '7S')
+    s = play(s, 1, '8H')
+    expect(s.scores).toEqual([0, 2])
+    expect(reduce(s, 0, { type: 'claim', cards: parseCards('7S 8H') }).ok).toBe(false)
+    expect(s.history[0].muggins).toEqual([0, 0])
   })
   it('lets opponents take missed hand points, then reveals', () => {
     let s = toCount(toPlay(rig({ scoring: 'muggins', hands: ['7S 8D KS QH AH 2H', '8H 9H 9C 5D AC 2C'], starter: '4D' }), THROWS))
@@ -228,9 +230,10 @@ describe('muggins', () => {
     expect(waitingFor(s)).toEqual([1])
     expect(viewFor(s, 1).claim!.available).toBeNull()
     expect(reduce(s, 0, { type: 'claim', cards: parseCards('7S 8D') }).ok).toBe(false)
+    const before = s.scores
     s = claim(s, 1, '7S 8D')
     expect(s.claim!.taken[1]).toHaveLength(1)
-    expect(s.scores).toEqual([0, 0])
+    expect(s.scores).toEqual(before)
     s = finish(s, 1)
     expect(last(s)).toMatchObject({ type: 'points', seat: 1, points: 2, reason: 'muggins' })
     expect(s.history[0].mugginsFrom).toEqual([2, 0]) // seat 0 missed them
@@ -277,7 +280,8 @@ describe('winning', () => {
     expect(s.scores).toEqual([0, 2])
   })
   it('a hand can win mid-count, capped at the target', () => {
-    let s = toCount(toPlay(rig({ target: 61, hands: ['7S 8S 8D QS AH 2H', '8H 9H 9C 5D AC 2C'], starter: '4D', scores: [59, 20] }), THROWS))
+    let s = toCount(toPlay(rig({ target: 61, hands: ['7S 8S 8D QS AH 2H', '8H 9H 9C 5D AC 2C'], starter: '4D' }), THROWS))
+    s = { ...s, scores: [59, 20] }
     s = claim(s, 0, '7S 8S')
     s = claim(s, 0, '7S 8D')
     s = claim(s, 0, '8S 8D')
@@ -294,5 +298,128 @@ describe('winning', () => {
   it('skunk levels', () => {
     expect([121, 91, 90, 61, 60, 0].map(x => skunkLevel(x, 121))).toEqual([0, 0, 1, 1, 2, 2])
     expect([61, 31, 30, 0].map(x => skunkLevel(x, 61))).toEqual([0, 0, 1, 1])
+  })
+})
+
+describe('pegging', () => {
+  it('31 by the last card of the deal scores 2 and goes straight to the count', () => {
+    let s = toPlay(rig({ hands: ['KS QS 5S 6S 2D 3D', 'KH AH 10H 10D 4D 7D'], starter: '8C' }), ['2D 3D', '4D 7D'])
+    s = play(s, 0, 'KS')
+    s = play(s, 1, 'KH') // pair
+    s = play(s, 0, 'QS') // 30
+    expect(viewFor(s, 1).pegAction).toBe('play')
+    expect(viewFor(s, 1).playable).toEqual([parseCard('AH')])
+    s = play(s, 1, 'AH') // 31: 2, and a new series at once with no go point
+    expect(ofType(s, 'claimed').pop()!.combos.map(c => c.kind)).toEqual(['thirtyone'])
+    expect(s.scores).toEqual([0, 4])
+    expect(s).toMatchObject({ phase: 'play', series: 1, count: 0, turn: 0 })
+    s = play(s, 0, '5S')
+    s = play(s, 1, '10H') // 15
+    s = play(s, 0, '6S')
+    s = play(s, 1, '10D') // 31 with the last card
+    expect(s.scores).toEqual([0, 8])
+    expect(s.phase).toBe('count')
+    expect(ofType(s, 'claimed').flatMap(e => e.combos).map(c => c.kind)).not.toContain('last')
+    expect(s.history[0].pegged).toEqual([0, 8])
+  })
+  it('3 players: go passes on, the last player plays on, seats with no cards are skipped', () => {
+    let s = toPlay(rig({
+      players: 3, dealer: 2, extra: '7D', starter: '8S',
+      hands: ['10S KS 2S 3S AD', 'KH QH JH 9H AH', 'QC 5C AC 4C 6D'],
+    }), ['AD', 'AH', '6D'])
+    expect(waitingFor(s)).toEqual([0])
+    s = play(s, 0, '10S')
+    s = play(s, 1, 'KH')
+    s = play(s, 2, 'QC') // 30
+    expect(viewFor(s, 0).pegAction).toBe('go')
+    s = go(s, 0)
+    expect(viewFor(s, 1).pegAction).toBe('go')
+    s = go(s, 1)
+    // Back to seat 2, who played last and can still play: plays on for 31.
+    expect(viewFor(s, 2).pegAction).toBe('play')
+    expect(reduce(s, 2, { type: 'last' }).ok).toBe(false)
+    s = play(s, 2, 'AC')
+    expect(s.scores).toEqual([0, 0, 2])
+    expect(s).toMatchObject({ series: 1, count: 0, turn: 0 })
+    expect(s.gone).toEqual([false, false, false])
+    s = play(s, 0, 'KS')
+    s = play(s, 1, 'QH')
+    s = play(s, 2, '5C') // 25
+    s = play(s, 0, '2S') // 27
+    // The second seat cannot go on, the third still can.
+    expect(viewFor(s, 1).pegAction).toBe('go')
+    s = go(s, 1)
+    expect(waitingFor(s)).toEqual([2])
+    expect(viewFor(s, 2).pegAction).toBe('play')
+    s = play(s, 2, '4C') // 31
+    expect(s.scores).toEqual([0, 0, 4])
+    expect(s).toMatchObject({ series: 2, turn: 0 }) // seat 2 is out of cards; seat 0 leads
+    s = play(s, 0, '3S')
+    s = play(s, 1, 'JH')
+    // Seats 2 and 0 have no cards: skipped without a word.
+    expect(waitingFor(s)).toEqual([1])
+    expect(viewFor(s, 1).pegAction).toBe('play')
+    s = play(s, 1, '9H')
+    expect(viewFor(s, 1).pegAction).toBe('last')
+    const goes = ofType(s, 'go').length
+    s = done(s, 1)
+    expect(ofType(s, 'go').length).toBe(goes)
+    expect(s.scores).toEqual([0, 1, 4])
+    expect(s.history[0].pegged).toEqual([0, 1, 4])
+    expect(s.phase).toBe('count')
+    expect(s.claim).toMatchObject({ seat: 0, item: 'hand' })
+  })
+  it('pegging can win the game', () => {
+    let s = toPlay(rig({ hands: HANDS, starter: '4D', scores: [100, 120] }), THROWS)
+    s = play(s, 0, '7S')
+    s = play(s, 1, '8H')
+    expect(s.phase).toBe('gameOver')
+    expect(s.scores).toEqual([100, 121])
+  })
+})
+
+describe('games saved before pegging scored itself', () => {
+  type Old = Omit<GameState, 'gone'> & { gone?: boolean[]; pegMiss: null }
+  /** The old shape: a pegClaim step after `card` by `seat`, nothing pegged for it yet. */
+  function oldClaim(s: GameState, seat: number, card: string, available: Combo[]): GameState {
+    const c = parseCard(card)
+    const { gone: _, ...rest } = s
+    const old: Old = {
+      ...rest, phase: 'pegClaim', pegMiss: null, played: [...s.played, { card: c, seat, series: s.series }],
+      count: s.count + Math.min(c % 13 + 1, 10),
+      claim: { seat, item: 'peg', claimed: [], warned: false, taken: s.seats.map(() => []), pending: [], available },
+    }
+    return old as unknown as GameState
+  }
+  it('scores the claim in full and plays on', () => {
+    let s = toPlay(rig({ hands: HANDS, starter: '4D' }), THROWS)
+    s = play(s, 0, '7S')
+    const old = oldClaim(s, 1, '8H', [{ kind: 'fifteen', cards: parseCards('7S 8H'), points: 2 }])
+    expect(waitingFor(old)).toEqual([0])
+    expect(viewFor(old, 0)).toMatchObject({ phase: 'play', pegAction: 'play', scores: [0, 2] })
+    const up = upgradeState(old)
+    expect(up).toMatchObject({ phase: 'play', turn: 0, claim: null, scores: [0, 2], gone: [false, false] })
+    expect(up.history[0].pegged).toEqual([0, 2])
+    expect('pegMiss' in up).toBe(false)
+    expect(upgradeState(up)).toBe(up)
+    s = toCount(play(old, 0, '10S'))
+    expect(s.phase).toBe('count')
+  })
+  it('a claim that ended the series gives its go and starts the next', () => {
+    let s = toPlay(rig({ hands: HANDS, starter: '4D' }), THROWS)
+    s = play(play(play(s, 0, '7S'), 1, '8H'), 0, '10S')
+    const old = oldClaim(s, 1, '5D', [{ kind: 'go', cards: parseCards('5D'), points: 1 }])
+    const up = upgradeState(old)
+    expect(up).toMatchObject({ phase: 'play', series: 1, count: 0, turn: 0, scores: [0, 3] })
+    expect(toCount(up).phase).toBe('count')
+  })
+  it('an old game in play works out who said go', () => {
+    let s = toPlay(rig({ hands: HANDS, starter: '4D' }), THROWS)
+    s = go(play(play(play(play(s, 0, '7S'), 1, '8H'), 0, '10S'), 1, '5D'), 0)
+    const { gone: _, ...rest } = s
+    const old = { ...rest, pegMiss: null } as unknown as GameState
+    expect(upgradeState(old).gone).toEqual([true, false])
+    expect(viewFor(old, 1).pegAction).toBe('last')
+    expect(toCount(old).phase).toBe('count')
   })
 })

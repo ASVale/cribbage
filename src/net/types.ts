@@ -1,7 +1,7 @@
 import type { Action, GameConfig, GameMode, GameRecord, GameView, PlayerProfile, SeatInfo } from '../engine/types'
 
-/** 3: seats and hosts are tied to verified device identities. */
-export const PROTOCOL = 3
+/** 3: seats and hosts are tied to verified device identities. 4: pegging scores itself, with go and last actions. */
+export const PROTOCOL = 4
 
 export type Emote = 'nice' | 'ouch' | 'lucky' | 'thinking' | 'hurry' | 'gg' | 'hello' | 'laugh'
 
@@ -99,7 +99,8 @@ export type WireMessage =
   | { t: 'bye' }
   // host to guests
   | { t: 'lobby'; lobby: LobbyState; yourSeat: number; daily?: DailyPicks }
-  | { t: 'view'; view: GameView; links: ('ok' | 'lost')[]; rematch: boolean[] }
+  /** `acted`: the game rev at which the host last took an action for this seat, so the guest knows its action is in. */
+  | { t: 'view'; view: GameView; links: ('ok' | 'lost')[]; rematch: boolean[]; acted?: number }
   | { t: 'refuse'; error: SessionError }
   | { t: 'nack'; error: string; rev: number }
   | { t: 'end'; record: GameRecord }

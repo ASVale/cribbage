@@ -106,7 +106,6 @@
   background: rgb(0 0 0 / .32); color: #fff; box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / .12);
 }
 .count-badge:disabled { opacity: 1; cursor: default; }
-.count-badge.is-tap { background: rgb(0 0 0 / .45); box-shadow: inset 0 0 0 2px var(--green-hi); min-height: 40px; }
 .count-num { font-size: 24px; font-weight: 900; line-height: 1.1; }
 .count-cap { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; opacity: .75; }
 .pile { position: relative; max-width: 100%; margin-top: calc(var(--tw) * .26); }
@@ -118,7 +117,11 @@
 
 .cut-spread { position: relative; display: block; border: 0; padding: 0; background: none; max-width: 100%; }
 .cut-spread.is-wide { width: 100%; }
-.cut-spread:active { transform: scale(.99); }
+/* Held and dragged, never scrolled: the page must not move under the finger. */
+.cut-spread { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
+.cut-spread .cut-leaf { transition: transform 110ms var(--ease); pointer-events: none; }
+.cut-how { margin: 6px 0 0; text-align: center; font-size: 13px; font-weight: 700; color: var(--amber); }
+@media (prefers-reduced-motion: reduce) { .cut-spread .cut-leaf { transition: none; } }
 .deck-gone { display: block; }
 
 /* My hand */

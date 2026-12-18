@@ -23,13 +23,11 @@ export function randomAction(s: GameState, seat: number, r: () => number): Actio
     case 'cutStarter': return { type: 'cutStarter', index: Math.floor(r() * 60) - 4 }
     case 'heels': return r() < 0.3 ? junk() : { type: 'claim', cards: [s.starter!] }
     case 'play': {
-      if (s.config.scoring === 'muggins') {
-        if (s.pegMiss?.combos.length && r() < 0.6) return { type: 'claim', cards: pick(s.pegMiss.combos).cards }
-        if (r() < 0.05) return junk()
-      }
-      return { type: 'play', card: pick(viewFor(s, seat).playable) }
+      const v = viewFor(s, seat)
+      if (v.pegAction === 'go' || v.pegAction === 'last') return { type: v.pegAction }
+      return { type: 'play', card: pick(v.playable) }
     }
-    case 'pegClaim': case 'count': {
+    case 'count': {
       const left = remaining(c!.available!, c!.claimed)
       if (left.length && r() < 0.75) return { type: 'claim', cards: pick(left).cards }
       return r() < 0.1 ? junk() : { type: 'finish' }
@@ -69,6 +67,14 @@ export function simulate(players: 2 | 3, scoring: ScoringMode, seed: number, tar
     if (s.phase === 'gameOver') break
     const w = waitingFor(s)
     if (!w.length) fail(`nobody to wait for in ${s.phase}`)
+    if (s.phase === 'play' && r() < 0.1) {
+      // Only the one thing the seat can do is accepted.
+      const can = viewFor(s, w[0]).pegAction
+      if (can !== 'go' && reduce(s, w[0], { type: 'go' }).ok) fail('go accepted')
+      if (can !== 'last' && reduce(s, w[0], { type: 'last' }).ok) fail('last accepted')
+      if (can !== 'play' && s.hands[w[0]].some(c => reduce(s, w[0], { type: 'play', card: c }).ok)) fail('play accepted')
+      if (reduce(s, w[0], { type: 'claim', cards: [s.hands[w[0]][0]] }).ok) fail('claim in play accepted')
+    }
     if (r() < 0.02) {
       const others = Array.from({ length: players }, (_, i) => i).filter(x => !w.includes(x))
       if (others.length && reduce(s, others[0], randomAction(s, w[0], r)).ok) fail('wrong seat accepted')
@@ -113,4 +119,52 @@ export function checkGame(s: GameState, events: GameEvent[]) {
   for (let x = 0; x < p; x++)
     if (x === s.winner ? fromHistory[x] < s.scores[x] : fromHistory[x] !== s.scores[x]) fail('history vs scores')
   if (s.config.scoring !== 'muggins' && !s.history.every(d => d.muggins.every(m => m === 0))) fail('muggins outside muggins mode')
+  if (!s.history.every(d => d.pegMissed.every(m => m === 0))) fail('pegging points missed')
+  checkPegging(s, events)
+}
+
+/** Pegging points worked out again from the cards played, by plain rules, against what was pegged. */
+function checkPegging(s: GameState, events: GameEvent[]) {
+  const p = s.config.players
+  const value = (c: number) => Math.min(c % 13 + 1, 10)
+  const deals: GameEvent[][] = []
+  for (const e of events) {
+    if (e.type === 'deal') deals.push([])
+    else deals[deals.length - 1]?.push(e)
+  }
+  deals.forEach((ev, i) => {
+    const whole = i < deals.length - 1
+    const want = Array(p).fill(0)
+    const got = Array(p).fill(0)
+    let series: { seat: number; card: number }[] = []
+    let count = 0
+    const endSeries = () => {
+      if (series.length && count !== 31) want[series[series.length - 1].seat] += 1
+      series = []
+      count = 0
+    }
+    for (const e of ev) {
+      if (e.type === 'points' && e.reason === 'peg') got[e.seat] += e.points
+      if (e.type !== 'played') continue
+      if (e.count === value(e.card)) endSeries()
+      series.push({ seat: e.seat, card: e.card })
+      count += value(e.card)
+      if (count !== e.count) fail(`count ${count} vs ${e.count}`)
+      let pts = count === 15 || count === 31 ? 2 : 0
+      const ranks = series.map(x => x.card % 13)
+      let same = 1
+      while (same < ranks.length && ranks[ranks.length - 1 - same] === ranks[ranks.length - 1]) same++
+      pts += same * (same - 1)
+      for (let n = ranks.length; n >= 3; n--) {
+        const tail = ranks.slice(-n).sort((a, b) => a - b)
+        if (tail.every((r, j) => j === 0 || r === tail[j - 1] + 1)) { pts += n; break }
+      }
+      want[e.seat] += pts
+    }
+    endSeries()
+    const same = (a: number[], b: number[]) => a.every((x, j) => x === b[j])
+    if (whole && !same(want, got)) fail(`deal ${i + 1} pegging ${JSON.stringify(got)}, recount ${JSON.stringify(want)}`)
+    if (whole && !same(s.history[i].pegged, got)) fail(`deal ${i + 1} pegged record`)
+    if (!whole && got.some((x, j) => x > want[j])) fail('last deal pegged too much')
+  })
 }

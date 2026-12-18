@@ -10,7 +10,7 @@ import { isOver, newPhone, step, type Phone } from './driver'
 const KEY = 'cribbage.data.v1'
 const on = (page: Page, date: string) => page.addInitScript(d => localStorage.setItem('cribbage.clock', d), date)
 async function join(page: Page, name = 'Sam') {
-  await page.goto('/')
+  await page.goto('./')
   await page.locator('input').first().fill(name)
   await page.locator('button[type=submit]').click()
   await expect(page.getByRole('heading', { name })).toBeVisible()
@@ -105,7 +105,7 @@ test('Father Christmas visits the family, says hello, and beating him gives a ha
   await shot(page, 'table')
 
   // A win over him, as the phone would have saved it.
-  await page.goto('/')
+  await page.goto('./')
   await seed(page, d => ({ family: { ...(d.family as object), beaten: { santa: 1 } }, settings: { ...(d.settings as object), hat: true } }))
   await page.getByRole('link', { name: 'Profile', exact: true }).click()
   const hat = page.getByRole('switch', { name: /Wear your Santa hat/ })
@@ -241,7 +241,7 @@ test('the Christmas screens fit a 320 px phone', async ({ browser, baseURL }) =>
   }
   await fits('home')
   for (const [name, hash] of [['family', '#/new/family'], ['twelve', '#/twelve'], ['profile', '#/profile'], ['badges', '#/badges'], ['cup', '#/cup']]) {
-    await page.goto('/' + hash)
+    await page.goto('./' + hash)
     await fits(name)
   }
   // The longest names the Cup takes, eight of them, as a knockout.

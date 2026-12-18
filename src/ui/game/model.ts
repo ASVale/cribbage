@@ -15,8 +15,12 @@ export const throwCount = (view: GameView) => (view.config.players === 2 ? 2 : 1
 /** Cards of one pegging series, in play order. */
 export const seriesCards = (view: GameView, series: number): Card[] => view.played.filter(p => p.series === series).map(p => p.card)
 
-/** Series of the most recent play: what a muggins claim during play is made against. */
-export const lastPlayedSeries = (view: GameView) => (view.played.length ? view.played[view.played.length - 1].series : -1)
+/** What to tell a player who cannot play a card: they can only say go, or take 1 for the go or last card. */
+export function pegPrompt(view: GameView): string | null {
+  if (view.pegAction === 'go') return "You can't play"
+  if (view.pegAction === 'last') return view.handCounts.some(n => n > 0) ? 'Nobody can go: 1 for you' : 'Last card: 1 for you'
+  return null
+}
 
 const WAIT: Record<Phase, (n: string) => string> = {
   cutForDeal: n => `Waiting for ${n} to cut`,
@@ -24,7 +28,7 @@ const WAIT: Record<Phase, (n: string) => string> = {
   cutStarter: n => `${n} is cutting the deck`,
   heels: n => `${n} is taking his heels`,
   play: n => `${n}'s turn`,
-  pegClaim: n => `${n} is scoring`,
+  pegClaim: n => `${n}'s turn`,
   count: n => `${n} is counting`,
   muggins: n => `${n} is looking for missed points`,
   reveal: n => `Waiting for ${n}`,

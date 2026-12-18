@@ -34,12 +34,13 @@ export function Rules() {
         <p>The player after the dealer cuts the deck and the top card is turned up. It counts with every hand. If it is a jack, the dealer pegs 2 for his heels.</p>
       </Block>
       <Block title="3. Pegging">
-        <p>Take turns laying cards and say the running total, never above 31. Score as you go:</p>
+        <p>Take turns laying cards, never taking the total above 31. Points score themselves as each card goes down:</p>
         <ul>
           <li>Total of 15: 2. Total of 31: 2.</li>
           <li>Pair: 2. Three of a kind: 6. Four: 12.</li>
           <li>Run of three or more, in any order: 1 a card.</li>
-          <li>Cannot play? Say go. The last player to lay a card gets 1.</li>
+          <li>No card fits? Press Can't go and the turn passes on.</li>
+          <li>When nobody can go on, the last player to lay a card presses Done for 1. Then the total starts again from 0.</li>
         </ul>
       </Block>
       <Block title="4. The count">
@@ -50,8 +51,8 @@ export function Rules() {
           <li>The jack of the cut card's suit in your hand: 1, his nobs.</li>
         </ul>
       </Block>
-      <Block title="Scoring by tapping">
-        <p>Nothing scores by itself. You find the points, like at a real table.</p>
+      <Block title="Counting by tapping">
+        <p>Hands and cribs do not count themselves. You find the points, like at a real table.</p>
         <Fig cards="7S 8H 9D 2C" picked={[0, 1]} caption="Tap 7 and 8, then Score: fifteen for 2" />
         <ol>
           <li>Tap the cards of one combination. Tap again to put a card back.</li>
@@ -59,9 +60,9 @@ export function Rules() {
           <li>Repeat for each combination, then press Done.</li>
         </ol>
         <p>One choice can count twice: 4, 5, 6 is a run and a fifteen, and scores both. Three or four of a kind can be taken in one go. A double run is counted as its two runs plus the pair.</p>
-        <p>During pegging, play your card, then tap the cards on the pile that score.</p>
       </Block>
       <Block title="Missed points">
+        <p>Only the count can miss points. Pegging always scores in full.</p>
         <ul>
           <li><b>Warn me</b>: you are told if points are left, not where.</li>
           <li><b>Points lost</b>: you keep only what you found, then see what you missed.</li>

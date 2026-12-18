@@ -133,8 +133,11 @@ export const FIXTURES: Record<string, Fixture> = {
   cutStarter2: at(2, 'lost', s => s.phase === 'cutStarter' && s.dealer === 1),
   play2: at(2, 'lost', s => s.phase === 'play' && s.turn === 0 && s.played.length >= 3 && s.scores[0] > 30),
   play3: at(3, 'lost', s => s.phase === 'play' && s.turn === 0 && s.played.length >= 4),
-  pegClaim2: at(2, 'lost', s => s.phase === 'pegClaim' && s.claim?.seat === 0 && s.played.length >= 2, 11),
-  mug2: at(2, 'muggins', s => s.phase === 'play' && s.turn === 0 && s.played.length >= 3, 5),
+  // Seat 0 cannot play: only Can't go. Then seat 0 played last and nobody can go on: only Done for 1.
+  cantGo2: at(2, 'lost', s => viewFor(s, 0).pegAction === 'go', 11),
+  done2: at(2, 'lost', s => viewFor(s, 0).pegAction === 'last' && s.played.length < 8, 11),
+  lastCard2: at(2, 'lost', s => viewFor(s, 0).pegAction === 'last' && s.played.length === 8, 11),
+  cantGo3: at(3, 'lost', s => viewFor(s, 0).pegAction === 'go', 5),
   count2: at(2, 'lost', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.claimed.length >= 2, 9),
   count3: at(3, 'warn', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.claimed.length >= 1, 4),
   warn2: at(2, 'warn', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.warned, 9),

@@ -42,8 +42,9 @@ export interface Combo {
  * discard     every seat throws to the crib (2 cards with 2 players, 1 with 3), in any order
  * cutStarter  the seat to the dealer's left cuts the starter
  * heels       only when the starter is a jack: the dealer taps it for 2
- * play        pegging; `turn` plays a card
- * pegClaim    `claim.seat` taps the scoring cards of the play just made
+ * play        pegging; `turn` plays a card, says it can't go, or takes 1 for the go or last card.
+ *             Pegging points score themselves as each card is played.
+ * pegClaim    only in games saved before pegging scored itself; the engine moves them on (see upgradeState)
  * count       `claim.seat` taps combinations in their hand, or the dealer in the crib
  * muggins     opponents tap combinations that were missed in the count
  * reveal      everyone sees the total and anything missed; every seat acknowledges
@@ -59,7 +60,9 @@ export type Action =
   | { type: 'cutStarter'; index: number }      // position in the remaining deck, clamped
   | { type: 'play'; card: Card }
   | { type: 'claim'; cards: Card[] }           // a tapped selection; scores if it is a combination
-  | { type: 'finish' }                         // done claiming (pegClaim, count, muggins)
+  | { type: 'finish' }                         // done claiming (count, muggins)
+  | { type: 'go' }                             // pegging: can't go, no card fits under 31
+  | { type: 'last' }                           // pegging: done, 1 for the go or the last card
   | { type: 'ack' }                            // seen the reveal
 
 export interface PlayedCard {
@@ -71,6 +74,7 @@ export interface PlayedCard {
 
 export interface ClaimState {
   seat: number
+  /** 'peg' only in games saved before pegging scored itself. */
   item: 'peg' | 'hand' | 'crib'
   /** Claimed so far by the owner. Pegged together when they finish. */
   claimed: Combo[]
@@ -113,6 +117,7 @@ export interface DealRecord {
   starter: Card | null
   /** Points pegged during play, go and last card included, heels excluded. */
   pegged: number[]
+  /** Pegging points left unclaimed. Always 0 since pegging scores itself; older records may have more. */
   pegMissed: number[]
   heels: boolean
   /** Points available and taken by the owner; null if the hand was never counted. */
@@ -153,8 +158,8 @@ export interface GameState {
   series: number
   count: number
   turn: number
-  /** Muggins only: pegging points the previous player missed, open to `turn` until they play. */
-  pegMiss: { seat: number; combos: Combo[] } | null
+  /** Seats that said go (can't go) in the current pegging series. Missing in games saved before it existed. */
+  gone: boolean[]
   claim: ClaimState | null
   scores: number[]
   /** Rear peg: the score before the most recent points. */
@@ -195,8 +200,11 @@ export interface GameView {
   turn: number
   /** Own cards that may legally be played now. */
   playable: Card[]
-  /** True if this seat may claim the previous player's missed pegging points (always true for the turn seat in muggins, whether or not any exist). */
-  canMugPeg: boolean
+  /**
+   * What this seat must do now in pegging, or null when it is not their turn to peg.
+   * 'play' a card; 'go' none fits, only Can't go; 'last' they played last and nobody can go on, only Done for 1.
+   */
+  pegAction: PegAction | null
   claim: ClaimState | null
   /** Seats the game is waiting for. */
   waitingFor: number[]
@@ -208,6 +216,8 @@ export interface GameView {
   /** Only in gameOver. */
   history: DealRecord[] | null
 }
+
+export type PegAction = 'play' | 'go' | 'last'
 
 export type ReduceResult =
   | { ok: true; state: GameState }

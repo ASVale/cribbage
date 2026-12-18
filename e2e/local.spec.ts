@@ -28,14 +28,17 @@ for (const [players, scoring, target] of [[3, 'Muggins', 61], [2, 'Points lost',
     console.log(scoring, scores, [...p.seen].join(','))
     expect(Math.max(...scores)).toBe(target)
     expect(p.seen.has('muggins')).toBe(scoring === 'Muggins')
+    // Pegging scores itself: no claiming step, and the player pressed Done for a go or last card.
+    expect(p.seen.has('pegClaim')).toBe(false)
+    expect(p.seen.has('Done')).toBe(true)
     const data = await saved(p)
     expect(data.records).toHaveLength(1)
     // Every point this player tapped for must have been counted.
-    const deals = data.records[0].history as { hands: ({ available: number; taken: number } | null)[]; crib: { available: number; taken: number } | null; dealer: number; pegMissed: number[] }[]
+    const deals = data.records[0].history as { hands: ({ available: number; taken: number } | null)[]; crib: { available: number; taken: number } | null; dealer: number; pegMissed: number[]; pegged: number[] }[]
     const short = deals.flatMap((d, i) => [
       ...(d.hands[0] && d.hands[0].available !== d.hands[0].taken ? [`deal ${i + 1} hand ${d.hands[0].taken}/${d.hands[0].available}`] : []),
       ...(d.dealer === 0 && d.crib && d.crib.available !== d.crib.taken ? [`deal ${i + 1} crib ${d.crib.taken}/${d.crib.available}`] : []),
-      ...(d.pegMissed[0] ? [`deal ${i + 1} pegging missed ${d.pegMissed[0]}`] : [])])
+      ...(d.pegMissed.some(Boolean) ? [`deal ${i + 1} pegging missed ${d.pegMissed}`] : [])])
     console.log('missed by the test player:', short.join('; ') || 'nothing', '| taps that failed:', p.missed || 'none')
     expect(short).toEqual([])
     await p.page.screenshot({ path: test.info().outputPath('over.png'), fullPage: true })

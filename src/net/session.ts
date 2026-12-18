@@ -42,12 +42,25 @@ const TICK_MS = 1_000
 const PING_MS = 4_000
 const LOST_MS = 12_000
 const FIND_MS = 15_000
-const GIVE_UP_MS = 180_000
+/** A guest stops waiting for a silent host after this long online. Offline time does not count. */
+const GIVE_UP_MS = 600_000
 const BLOCKED_GRACE_MS = 4_000
 const RESEND_MS = 3_000
 const WAKE_CHECK_MS = 3_000
 const PROBE_MS = 15_000
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000]
+/** A host that has lost every player rejoins its room this often: after a network change its old one may be dead. */
+const REJOIN_MS = [2_000, 15_000, 30_000]
+/**
+ * A connection opened this recently is given time to say hello rather than torn down for a fresh room. Kept short:
+ * Trystero gives every room of a page the same peer id, so a new connection can be refused while the other side
+ * still holds the old one, and the cure is another fresh room soon.
+ */
+const JOIN_GRACE_MS = 3_000
+/** A host leaves a room it joined this recently alone: connections through the relays take a few seconds. */
+const HOST_ROOM_AGE_MS = 15_000
+/** How long after a lobby guest drops out the host keeps rejoining its room for them. */
+const LOBBY_REJOIN_MS = 120_000
 const LOCK_RETRY_MS = [0, 300, 900]
 const CLOSE_DELAY_MS = 400
 const EMOTE_GAP_MS = 700
@@ -56,9 +69,11 @@ const PEER_MSGS_PER_SEC = 40
 const BOT_NAMES: Record<BotLevel, string> = { easy: 'Easy bot', medium: 'Medium bot', hard: 'Hard bot' }
 const ERRORS: SessionError[] = ['no-host', 'blocked', 'full', 'started', 'version', 'kicked', 'host-left', 'offline', 'taken', 'other-tab']
 
-/** Natural pace: quick for acknowledgements, a moment's thought for anything else. */
+/** Natural pace: quick for acknowledgements, a beat for Can't go and Done, a moment's thought for anything else. */
 export const naturalPause: BotPause = a =>
-  a.type === 'ack' ? 250 + Math.random() * 250 : a.type === 'finish' ? 450 + Math.random() * 350 : 600 + Math.random() * 600
+  a.type === 'ack' ? 250 + Math.random() * 250
+    : a.type === 'finish' ? 450 + Math.random() * 350
+      : a.type === 'go' || a.type === 'last' ? 700 + Math.random() * 400 : 600 + Math.random() * 600
 
 const gameRoom = (code: string) => `game:${code}`
 const range = (n: number) => Array.from({ length: n }, (_, i) => i)
@@ -341,7 +356,12 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   const probers = new Map<string, string>()
   let codeChanged = false
   let view0: { state: GameState | null; view: GameView | null } = { state: null, view: null }
-  let wakeCheck: number | null = null
+  /** While every player is lost: when to rejoin the room next, and how many times so far. */
+  let rejoin: { at: number; n: number } | null = null
+  let lastJoin = 0
+  let openedAt = 0
+  /** When a lobby guest last dropped out without saying goodbye. */
+  let lobbyLostAt: number | null = null
   let transport: Transport | null = null
   let tick: ReturnType<typeof setInterval> | null = null
   let stopWake = () => {}
@@ -388,7 +408,8 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   function sendView(seat: number) {
     const p = seatPeer[seat]
     if (!state || !p) return
-    send({ t: 'view', view: viewFor(state, seat), links: links(), rematch }, p)
+    // `acted` tells the guest which of its actions are in, so it neither loses nor repeats one after a reconnect.
+    send({ t: 'view', view: viewFor(state, seat), links: links(), rematch, acted: lastActRev[seat] }, p)
   }
 
   function sendEnd(seat: number) {
@@ -486,13 +507,15 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     if (id && users[id]) users = Object.fromEntries(Object.entries(users).filter(([k]) => k !== id))
   }
 
-  function unseat(peerId: string) {
+  /** `lost`: the connection died, rather than the guest saying goodbye. */
+  function unseat(peerId: string, lost = true) {
     const p = peers.get(peerId)
     peers.delete(peerId)
     if (!p || p.seat === null || seatPeer[p.seat] !== peerId) return
     const seat = p.seat
     seatPeer[seat] = null
     if (!state) {
+      if (lost) lobbyLostAt = Date.now()
       unbind(seat)
       lobby = { ...lobby, seats: lobby.seats.map((s, i) => (i === seat ? null : s)), ready: lobby.ready.map((r, i) => (i === seat ? false : r)) }
     }
@@ -541,6 +564,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     peer.seat = seat
     users = { ...users, [profile.id]: peer.user }
     probing = false
+    lastJoin = 0
     giveBack(seat)
     deps.onPeer(profile, cleanDaily(m.daily) ?? {})
     if (state) {
@@ -624,7 +648,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
         rematch = rematch.map((r, i) => r || i === seat)
         return checkRematch()
       case 'bye':
-        return unseat(peerId)
+        return unseat(peerId, false)
     }
   }
 
@@ -633,9 +657,12 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   function open() {
     const t = connect(gameRoom(code), deps.turn)
     transport = t
+    openedAt = Date.now()
     t.onMessage((m, p, u) => t === transport && onMessage(m, p, u))
     t.onPeerJoin(p => {
-      if (t !== transport || !probing || lobby.seats.some((s, i) => i > 0 && s?.kind === 'human')) return
+      if (t !== transport) return
+      lastJoin = Date.now()
+      if (!probing || lobby.seats.some((s, i) => i > 0 && s?.kind === 'human')) return
       probed.add(p)
       send({ t: 'hello', protocol: PROTOCOL, profile: { id: probeId, name: '', avatar: '' } }, p)
     })
@@ -659,9 +686,31 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     save()
   }
 
-  /** Called when coming back to the foreground: if every guest looks gone, the room itself may be dead. Reopen it. */
+  /** Called when coming back to the foreground or online: if every guest still looks gone soon after, rejoin straight away. */
   function wake() {
-    if (!closed && started) wakeCheck = Date.now() + WAKE_CHECK_MS
+    if (!closed && started) rejoin = { at: Date.now() + WAKE_CHECK_MS, n: 0 }
+  }
+
+  /**
+   * Every player is lost. After a network change the room can look open while its connections and relay sockets are
+   * dead, and nothing says so; then only leaving and joining the room again (fresh sockets, fresh announcements) works.
+   */
+  function stranded(now: number) {
+    const humans = range(players()).filter(s => s > 0 && seatsNow()[s]?.kind === 'human')
+    if (state) return state.phase !== 'gameOver' && humans.length > 0 && humans.every(s => linkOf(s) === 'lost')
+    return lobbyLostAt !== null && now - lobbyLostAt < LOBBY_REJOIN_MS && !humans.some(s => linkOf(s) === 'ok')
+  }
+
+  function reopen() {
+    transport?.close()
+    transport = null
+    peers.clear()
+    seatPeer = seatPeer.map(() => null)
+    try {
+      open()
+    } catch {
+      // The library refused (it may still be leaving the old room): the next tick tries again.
+    }
   }
 
   function onTick() {
@@ -676,15 +725,15 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
       }
     }
     if (probing && now - startedAt > PROBE_MS) probing = false
-    if (wakeCheck !== null && now >= wakeCheck) {
-      wakeCheck = null
-      const humans = range(players()).filter(s => s > 0 && seatsNow()[s]?.kind === 'human')
-      if (humans.length && humans.every(s => linkOf(s) === 'lost')) {
-        transport?.close()
-        peers.clear()
-        seatPeer = seatPeer.map(() => null)
-        open()
+    if (!stranded(now)) rejoin = null
+    else {
+      rejoin ??= { at: now + REJOIN_MS[0], n: 0 }
+      const settled = now - lastJoin >= JOIN_GRACE_MS && now - openedAt >= HOST_ROOM_AGE_MS
+      if (now >= rejoin.at && (settled || !transport)) {
+        reopen()
         changed = true
+        const n = rejoin.n + 1
+        rejoin = { at: now + REJOIN_MS[Math.min(n, REJOIN_MS.length - 1)], n }
       }
     }
     if (changed) {
@@ -844,7 +893,9 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   let found = false
   let started = false
   let release: (() => void) | null = null
-  let pending: { action: Action; rev: number; sentAt: number } | null = null
+  /** The action sent and not yet seen in by the host, kept and re-sent across reconnects. `id` is the game it is for. */
+  let pending: { action: Action; rev: number; id: string; sentAt: number } | null = null
+  let lastJoin = 0
   let attempt = 0
   let retry: ReturnType<typeof setTimeout> | null = null
   let wakeCheck: { at: number; heard: number } | null = null
@@ -903,6 +954,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     transport = t
     t.onPeerJoin((p, user) => {
       if (t !== transport || (hostUser && user !== hostUser)) return
+      lastJoin = Date.now()
       roomPeers.add(p)
       hello(p)
     })
@@ -920,11 +972,23 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   }
 
   function lostHost() {
+    // A connection that went silent is dead (a network change leaves it half open): stop counting on it.
+    if (hostPeer) roomPeers.delete(hostPeer)
     hostPeer = null
     if (closed || !found) return
     if (snap.get().status !== 'reconnecting') snap.set({ status: 'reconnecting' })
     roomPeers.forEach(hello)
     scheduleRetry()
+  }
+
+  /** Leaves and joins the room again, for fresh connections, unless one to the host has only just opened. */
+  function freshRoom() {
+    if (Date.now() - lastJoin < JOIN_GRACE_MS) return roomPeers.forEach(hello)
+    try {
+      open()
+    } catch {
+      // The library refused (it may still be leaving the old room): the next retry tries again.
+    }
   }
 
   function scheduleRetry() {
@@ -934,7 +998,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     retry = setTimeout(() => {
       retry = null
       if (closed || hostPeer) return
-      open()
+      freshRoom()
       scheduleRetry()
     }, ms)
   }
@@ -953,11 +1017,14 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
       // Only the host's own identity is listened to. A new connection of it is the host back after a reload.
       if (user !== hostUser) return
       hostPeer = peer
+      // The connection is made: nothing is being set up any more.
+      lastJoin = 0
     } else {
       // Before any host is known, only an answer to 'hello' can make a peer the host (trust on first use).
       if (raw.t !== 'lobby' && raw.t !== 'view' && raw.t !== 'refuse') return
       if (raw.t !== 'refuse') hostUser = user
       hostPeer = peer
+      lastJoin = 0
     }
     lastHeard = Date.now()
 
@@ -1005,8 +1072,14 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
           links: sameList(links, prev.links) ? prev.links : links, rematch, record,
           emotes: prev.emotes.length === n ? prev.emotes : range(n).map(() => null),
         })
-        if (pending && view.rev > pending.rev) pending = null
-        else if (pending && wasLost) sendPending()
+        if (pending && pending.id !== view.id) pending = null
+        if (pending && view.rev > pending.rev) {
+          // The game moved on. The action is in if the host says so, or if this seat is no longer asked for anything
+          // (a bot covered it). Otherwise it was lost on the way, perhaps while the host was moving first: send it again.
+          const acted = typeof raw.acted === 'number' ? raw.acted : null
+          if (acted === null || acted >= pending.rev || !view.waitingFor.includes(view.seat)) pending = null
+          else sendPending()
+        } else if (pending && wasLost) sendPending()
         // The save stays until the result has arrived, so a phone that reloads at the end still gets it.
         if (!record || !over) saveGuest(view.seats.map(s => s.name), [...view.scores], 'game')
         takeEnd()
@@ -1069,7 +1142,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
       if (retry) clearTimeout(retry)
       retry = null
       if (found) {
-        open()
+        freshRoom()
         scheduleRetry()
       }
       return
@@ -1082,7 +1155,8 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   function onTick() {
     if (closed) return
     const now = Date.now()
-    // The host has been silent for minutes: the room is gone.
+    // The host has been silent for many minutes while this phone was online: the room is gone.
+    if (isOffline()) lastHeard = Math.max(lastHeard, now - LOST_MS - TICK_MS)
     if (found && now - lastHeard > GIVE_UP_MS) return fail('host-left')
     if (!hostPeer) return
     if (now - lastPing >= PING_MS) {
@@ -1096,7 +1170,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
       lostHost()
       if (silentWake) {
         attempt = 0
-        open()
+        freshRoom()
       }
     }
   }
@@ -1126,7 +1200,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
       if (closed) return 'Not connected'
       if (pending) return 'Waiting for the host'
       if (!view.waitingFor.includes(seat)) return 'Not your turn'
-      pending = { action, rev: view.rev, sentAt: 0 }
+      pending = { action, rev: view.rev, id: view.id, sentAt: 0 }
       sendPending()
       return null
     },

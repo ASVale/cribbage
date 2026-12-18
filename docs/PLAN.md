@@ -11,7 +11,7 @@ A cribbage app for iPhone and Android **(you)**. It opens from a web link, insta
 | Local multiplayer | Pass one phone around, with a cover screen between private turns. Two or three phones in the same room can also join by QR code. |
 | Online multiplayer, no servers | Phones connect directly (WebRTC). One player's phone hosts and runs the game. Free public relays introduce the phones to each other **(you)**. |
 | Throw cards to the crib by tapping | Tap a card to lift it, tap again to put it back, then confirm. Two cards each with 2 players, one each with 3. |
-| Tap cards to score, never auto scored | Applies everywhere: hands, crib, pegging, go, last card, his heels and his nobs. |
+| Tap cards to score, never auto scored | Hands, crib, his heels and his nobs. Pegging scores itself (changed December 2026 at the owner's request); go and last card take one press. |
 | 2 or 3 players | Full rules for both, including the extra crib card dealt in a 3-player game. |
 | Real board with moving pegs | Three-track, 121-hole board. Each player has two pegs that leapfrog hole by hole. |
 | chess.com as the guide | Dark charcoal screens, green main buttons, large play-mode cards, bottom tabs, profile with trend lines. No chess.com artwork is used. |
@@ -35,8 +35,7 @@ How tap scoring works **(me)**:
 - Three or four of a kind can be taken in one go. A double run is counted as its separate runs plus the pair, as at a real table. Selecting all five cards never scores everything.
 - One selection that is several things at once (4-5-6 is a fifteen and a run) scores all of them.
 - A wrong selection costs nothing.
-- During pegging, you play a card and then tap the pile cards that score. In Warn mode this step is skipped when nothing scores. In the other two modes it always appears, because skipping it would give the answer away.
-- In Muggins, missed pegging points can be taken by the next player before they play.
+- Pegging scores itself: fifteens, pairs, runs and 31 are pegged as each card is played. A player with no card that fits presses Can't go. When the turn comes back to the player who laid the last card and nobody can go on, that player presses Done for 1 (the go, or last card). 31 scores 2 and starts the next series at once. The scoring modes only apply to counting hands and cribs.
 
 ## 3. Rules implemented
 

@@ -1,4 +1,4 @@
-import type { Action, BotLevel, Card, Combo, GameEvent, GameView } from '../engine/types'
+import type { Action, BotLevel, Card, Combo, GameView } from '../engine/types'
 import { comboKey, handCombos, pegCombos, rankOf, remaining, sumPoints, valueOf } from '../engine/score'
 import { rankThrows, scoreHand, type ThrowEval } from './discard'
 import { opponentOf, type Style } from './family'
@@ -30,13 +30,8 @@ export function chooseAction(view: GameView, level: BotLevel, random: () => numb
     case 'cutStarter': return { type: 'cutStarter', index: Math.floor(random() * Math.max(1, view.deckCount)) }
     case 'heels': return { type: 'claim', cards: [view.starter!] }
     case 'play': {
-      const mug = view.canMugPeg && !justFailed(view) ? missedPeg(view) : []
-      if (mug.length && random() < mugFind) return { type: 'claim', cards: mug[0].cards }
+      if (view.pegAction === 'go' || view.pegAction === 'last') return { type: view.pegAction }
       return { type: 'play', card: choosePlay(view, level, random, style) }
-    }
-    case 'pegClaim': {
-      const left = remaining(pegCombos(seriesOf(view, view.series), pegEnd(view)), claim!.claimed)
-      return ownerStep(view, level, left)
     }
     case 'count': return ownerStep(view, level, remaining(countAvailable(view), claim!.claimed))
     case 'muggins': {
@@ -58,7 +53,7 @@ function justFailed(view: GameView): boolean {
 /** One step of the owner's own count: claim the next combination, or finish. */
 function ownerStep(view: GameView, level: BotLevel, left: Combo[]): Action {
   if (!left.length || justFailed(view)) return { type: 'finish' }
-  if (level !== 'easy' || view.claim!.item === 'peg') return { type: 'claim', cards: left[0].cards }
+  if (level !== 'easy') return { type: 'claim', cards: left[0].cards }
   const seen = left.find(c => !overlooks(view, c))
   return seen ? { type: 'claim', cards: seen.cards } : { type: 'finish' }
 }
@@ -91,46 +86,6 @@ function countAvailable(view: GameView): Combo[] {
   const cards = c.item === 'crib' ? view.crib : view.shownHands[c.seat]
   if (!cards || view.starter === null) return []
   return handCombos(cards, view.starter, c.item === 'crib')
-}
-
-/** Events of the current pegging series, newest last. */
-function seriesEvents(view: GameView): GameEvent[] {
-  const ev = view.events
-  let i = ev.length - 1
-  for (; i >= 0; i--) {
-    const e = ev[i]
-    if (e.type === 'deal' || (e.type === 'played' && e.count === valueOf(e.card))) break
-  }
-  return ev.slice(Math.max(0, i))
-}
-
-/** How the pegging series ended with the card just played, as the engine scores it. */
-function pegEnd(view: GameView): 'go' | 'last' | null {
-  if (view.handCounts.every(n => n === 0)) return 'last'
-  const seat = view.claim!.seat
-  const mine = view.hand.some(c => view.count + valueOf(c) <= 31)
-  if (mine) return null
-  const said = new Set(seriesEvents(view).flatMap(e => (e.type === 'go' ? [e.seat] : [])))
-  const othersOut = view.handCounts.every((n, s) => s === seat || n === 0 || said.has(s))
-  return othersOut ? 'go' : null
-}
-
-/** Muggins: pegging points the previous player left unclaimed, open to this seat before it plays. */
-function missedPeg(view: GameView): Combo[] {
-  const ev = view.events
-  let i = ev.length - 1
-  while (i >= 0 && ev[i].type !== 'played') i--
-  if (i < 0) return []
-  const last = ev[i] as Extract<GameEvent, { type: 'played' }>
-  if (last.seat === view.seat) return []
-  const lastPlay = view.played[view.played.length - 1]
-  if (!lastPlay || lastPlay.card !== last.card) return []
-  const series = seriesOf(view, lastPlay.series)
-  const restarted = view.series !== lastPlay.series
-  const anyLeft = view.handCounts.some(n => n > 0)
-  const end = !anyLeft ? 'last' : restarted && last.count !== 31 ? 'go' : null
-  const claimed = ev.slice(i + 1).flatMap(e => (e.type === 'claimed' ? e.combos : []))
-  return remaining(pegCombos(series, end), claimed)
 }
 
 // ---------------------------------------------------------------- discard
