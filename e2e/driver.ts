@@ -134,7 +134,8 @@ export async function step(p: Phone): Promise<boolean> {
     }
     if (phase === 'muggins' && await done.isVisible()) { await tap(done); await page.waitForTimeout(120); return true }
     if (phase === 'reveal') {
-      const go = page.getByRole('button', { name: 'Continue' })
+      // The button names what comes next: "Next: your crib", "Next deal".
+      const go = page.getByRole('button', { name: /^Next/ })
       if (await go.isVisible()) { await tap(go); return true }
     }
   } catch (e) { p.missed = String(e).slice(0, 900) /* the screen moved on while we were tapping; look again */ }

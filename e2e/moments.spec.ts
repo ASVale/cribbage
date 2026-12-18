@@ -136,6 +136,10 @@ for (const local of [true, false])
 test('Easter egg: a hand worth nothing is nineteen', async ({ page }) => {
   const p = await open(page, 'nineteen')
   await page.waitForTimeout(700)
+  // Nothing to score: Done asks first (it asks for every hand with nothing scored, so it gives nothing away).
+  await page.locator('.bar-done').click()
+  await expect(page.locator('.bar-done')).toHaveText('Score nothing')
+  await page.waitForTimeout(1300)
   await page.locator('.bar-done').click()
   await expect(page.locator('.count-phrase')).toHaveText('Nineteen!')
   await shot(page, 'nineteen')

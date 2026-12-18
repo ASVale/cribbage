@@ -12,7 +12,7 @@ import { CountPanel } from './CountPanel'
 import { CutPanel } from './CutPanel'
 import { GameOver } from './GameOver'
 import {
-  chooseSeat, emoteText, isPrivate, latestView, missedCombos, othersFrom, pegPrompt, throwCount, waitText,
+  afterCount, chooseSeat, emoteText, isPrivate, latestView, missedCombos, othersFrom, pegPrompt, throwCount, waitText,
 } from './model'
 import { MomentLayer, momentsIn, versusMoment, type Moment } from './Moments'
 import { clearFlights, flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
@@ -50,6 +50,8 @@ function useSize<T extends HTMLElement>(): [(el: T | null) => void, { w: number;
 
 /** Done, Can't go and Continue ignore taps this long after their step appears, so a double tap cannot finish the next step. */
 export const SETTLE_MS = 600
+/** A button that would throw points away waits this long after it appears: two taps in a row cannot both count. */
+export const ASK_MS = 1200
 
 const ACTIVE_PHASES = new Set(['discard', 'cutStarter', 'heels', 'play', 'count', 'muggins'])
 
@@ -106,16 +108,22 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   const stepKey = view ? `${view.id}:${view.dealNo}:${view.phase}:${view.claim?.seat}:${view.claim?.item}:${me}:${view.pegAction}` : ''
   const step = useRef({ key: '', at: 0 })
   const [settled, setSettled] = useState(true)
+  // The step on which Done was pressed with nothing scored. Only the press after that gives the hand up.
+  const [bare, setBare] = useState('')
+  // Being asked "are you sure" is a step of its own, with a longer wait, whether this screen asked or the game did.
+  const asking = view?.phase === 'count' && (bare === stepKey || !!view.claim?.warned)
+  const holdKey = `${stepKey}:${asking}`
+  const holdMs = asking ? ASK_MS : SETTLE_MS
   useLayoutEffect(() => {
     // Keyed on the step, not on effect runs, so StrictMode's second run still sets a timer.
-    if (step.current.key !== stepKey) step.current = { key: stepKey, at: Date.now() }
-    const left = SETTLE_MS - (Date.now() - step.current.at)
+    if (step.current.key !== holdKey) step.current = { key: holdKey, at: Date.now() }
+    const left = holdMs - (Date.now() - step.current.at)
     if (left <= 0) { setSettled(true); return }
     setSettled(false)
     const t = window.setTimeout(() => setSettled(true), left)
     return () => clearTimeout(t)
-  }, [stepKey])
-  const settling = () => Date.now() - step.current.at < SETTLE_MS
+  }, [holdKey, holdMs])
+  const settling = () => Date.now() - step.current.at < holdMs
 
   const [msg, setMsg] = useState<{ text: string; key: number } | null>(null)
   const [bubbles, setBubbles] = useState<Record<number, BubbleData>>({})
@@ -434,9 +442,15 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
     if (act({ type: 'discard', cards: sel })) throwClones.current = []
   }
   const score = () => { if (sel.length) act({ type: 'claim', cards: sel }) }
+  // My own hand or crib, with nothing scored from it yet.
+  const nothing = phase === 'count' && claim?.seat === me && !claim.claimed.length
+  const unscored = nothing && (bare === stepKey || !!claim?.warned)
   const done = () => {
     if (settling()) return
     play('tap')
+    // Where missed points are simply lost, Done with nothing scored asks once first: a crib is easily taken for the
+    // hand just counted. It asks whether or not there are points to find, so it gives nothing away.
+    if (nothing && view.config.scoring !== 'warn' && bare !== stepKey) { setBare(stepKey); return }
     act({ type: 'finish' })
   }
 
@@ -476,13 +490,13 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
     if (pegAct === 'play') return <span className="bar-status is-you">Your turn</span>
     if ((phase === 'count' && claim?.seat === me) || (phase === 'muggins' && claim?.pending.includes(me))) {
       return <>
-        <button type="button" className={`btn bar-done${settled ? '' : ' is-settling'}`} onClick={done}>{claim?.warned ? 'Finish' : 'Done'}</button>
+        <button type="button" className={`btn bar-done${unscored ? ' is-ask' : ''}${settled ? '' : ' is-settling'}`} onClick={done}>{unscored ? 'Score nothing' : claim?.warned ? 'Finish' : 'Done'}</button>
         <button type="button" className="btn primary bar-main" disabled={!sel.length} onClick={score}>Score</button>
       </>
     }
     if (phase === 'reveal' && myPendingAcks.length) {
       return <button type="button" className={`btn primary bar-main${revealClean ? ' is-timer' : ''}${settled ? '' : ' is-settling'}`} onClick={() => ackAll(true)}
-        style={{ ['--t' as string]: `${settings.speed === 'fast' ? 2.5 : 4}s` }}>Continue</button>
+        style={{ ['--t' as string]: `${settings.speed === 'fast' ? 2.5 : 4}s` }}>{afterCount(view!, me)}</button>
     }
     if (canCut || canHeels) return <span className="bar-status is-you">{canCut ? 'Your cut' : 'Your heels'}</span>
     return <span className="bar-status">{status ?? ''}</span>
@@ -497,7 +511,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
       canCut={phase === 'cutForDeal' && waiting} onCut={tapCut}
       note={msg?.text ?? null} onDone={() => setCutShow(null)} />
     : countPhase && claim
-      ? <CountPanel view={view} me={me} width={mid.w} height={mid.h} selected={sel} onPick={tapPick} message={msg?.text ?? null} />
+      ? <CountPanel view={view} me={me} width={mid.w} height={mid.h} selected={sel} onPick={tapPick} message={msg?.text ?? null} unscored={unscored} />
       : null
 
   return (

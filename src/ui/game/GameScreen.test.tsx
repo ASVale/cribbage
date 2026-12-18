@@ -3,9 +3,10 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { viewFor } from '../../engine/game'
-import type { GameState } from '../../engine/types'
+import { rankOf } from '../../engine/score'
+import type { GameState, ScoringMode } from '../../engine/types'
 import { fixtureSession, newGame, playUntil } from './fixtures'
-import { GameScreen, SETTLE_MS } from './GameScreen'
+import { ASK_MS, GameScreen, SETTLE_MS } from './GameScreen'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -67,7 +68,103 @@ describe('GameScreen Done guard', () => {
     expect(v.claim).toMatchObject({ seat: 0, item: 'hand' })
 
     act(() => { vi.advanceTimersByTime(SETTLE_MS) })
-    act(() => done().click())                 // a deliberate tap later works
+    act(() => done().click())                 // a deliberate tap later: nothing is scored yet, so it asks first
+    expect(session.getSnapshot().views[0].phase).toBe('count')
+    expect(done().textContent).toBe('Score nothing')
+    act(() => { vi.advanceTimersByTime(ASK_MS + 50) })
+    act(() => done().click())
+    expect(session.getSnapshot().views[0].phase).toBe('reveal')
+  })
+
+  /** Seat 0's own crib, just opened, with one pair in it (and no three of a kind). */
+  function crib(scoring: ScoringMode): GameState {
+    for (let seed = 1; seed < 400; seed++) {
+      const s = playUntil(newGame(2, scoring, seed), x => x.phase === 'count' && x.claim?.item === 'crib' && x.claim.seat === 0, seed)
+      if (s.phase === 'count' && s.claim?.item === 'crib' && s.claim.available!.filter(c => c.kind === 'pair').length === 1) return s
+    }
+    throw new Error('No position found')
+  }
+  const hint = () => host.querySelector('.count-hint')!.textContent
+  const bar = () => [...host.querySelectorAll<HTMLButtonElement>('.bar-actions button')].map(b => b.textContent)
+
+  it('the crib is shown as the crib, and after the dealer\'s hand the button says it is next', () => {
+    const before = playUntil(newGame(2, 'lost', 9), x => x.phase === 'reveal' && x.claim?.item === 'hand' && x.claim.seat === 0 && x.dealer === 0, 9)
+    const session = fixtureSession(before, [0], { pause: 10 })
+    act(() => root.render(<GameScreen session={session} onExit={() => {}} />))
+    expect(host.querySelector('.count-panel')!.getAttribute('data-count')).toBe('hand')
+    expect(host.querySelector('.count-flag')).toBeNull()
+    expect(host.querySelector('.count-tray-cap')).toBeNull()
+    expect(host.querySelector('[aria-current="step"]')!.textContent).toBe('You')
+    expect(bar()).toEqual(['Next: your crib'])
+    act(() => { vi.advanceTimersByTime(SETTLE_MS + 50) })
+    act(() => host.querySelector<HTMLButtonElement>('.bar-main')!.click())
+    act(() => { vi.advanceTimersByTime(6000) })   // the computer player moves on too
+
+    expect(session.getSnapshot().views[0].claim).toMatchObject({ seat: 0, item: 'crib' })
+    expect(host.querySelector('.count-panel')!.getAttribute('data-count')).toBe('crib')
+    expect(host.querySelector('.count-title')!.textContent).toBe('Your crib')
+    expect(host.querySelector('.count-flag')!.textContent).toBe('Now your crib')
+    expect(host.querySelector('.count-tray-cap')!.textContent).toBe('Crib')
+    expect(host.querySelector('[aria-current="step"]')!.textContent).toBe('Crib')
+    expect([...host.querySelectorAll('.count-step')].map(x => x.className.includes('is-done'))).toEqual([true, true, false])
+  })
+
+  it('points lost: a crib with nothing scored is not given up by two taps in a row', () => {
+    const start = crib('lost')
+    const session = fixtureSession(start, [0])
+    act(() => root.render(<GameScreen session={session} onExit={() => {}} />))
+    act(() => { vi.advanceTimersByTime(SETTLE_MS + 50) })
+    expect(bar()).toEqual(['Done', 'Score'])
+    const done = () => host.querySelector<HTMLButtonElement>('.bar-done')!
+    const score0 = session.getSnapshot().views[0].scores[0]
+
+    act(() => done().click())                 // asks; nothing is sent to the game
+    expect(bar()).toEqual(['Score nothing', 'Score'])
+    expect(hint()).toBe('Nothing scored for your crib yet. Tap the cards, then Score. Or tap Score nothing.')
+    expect(session.getSnapshot().views[0].claim).toMatchObject({ item: 'crib', warned: false })
+    act(() => { vi.advanceTimersByTime(300) })
+    act(() => done().click())                 // the second of two taps in a row: ignored
+    expect(session.getSnapshot().views[0].phase).toBe('count')
+
+    // Scoring something puts the plain Done back.
+    const pair = start.claim!.available!.find(c => c.kind === 'pair')!
+    for (const c of pair.cards) act(() => host.querySelector<HTMLButtonElement>(`.count-cards button[data-card="${c}"]`)!.click())
+    act(() => host.querySelector<HTMLButtonElement>('.bar-main')!.click())
+    expect(rankOf(pair.cards[0])).toBe(rankOf(pair.cards[1]))
+    expect(session.getSnapshot().views[0].claim!.claimed).toHaveLength(1)
+    expect(bar()).toEqual(['Done', 'Score'])
+    act(() => { vi.advanceTimersByTime(ASK_MS + 50) })
+    act(() => done().click())                 // with something scored, Done is just Done
+    expect(session.getSnapshot().views[0].phase).toBe('reveal')
+    expect(session.getSnapshot().views[0].scores[0]).toBe(score0 + 2)
+    expect(bar()).toEqual(['Next deal'])
+  })
+
+  it('points lost: Score nothing, pressed after a pause, does give the crib up', () => {
+    const session = fixtureSession(crib('lost'), [0])
+    act(() => root.render(<GameScreen session={session} onExit={() => {}} />))
+    act(() => { vi.advanceTimersByTime(SETTLE_MS + 50) })
+    const done = () => host.querySelector<HTMLButtonElement>('.bar-done')!
+    act(() => done().click())
+    act(() => { vi.advanceTimersByTime(ASK_MS + 50) })
+    act(() => done().click())
+    expect(session.getSnapshot().views[0].phase).toBe('reveal')
+  })
+
+  it('warn me: the game\'s own warning names the crib, and its Score nothing also waits', () => {
+    const session = fixtureSession(crib('warn'), [0])
+    act(() => root.render(<GameScreen session={session} onExit={() => {}} />))
+    act(() => { vi.advanceTimersByTime(SETTLE_MS + 50) })
+    const done = () => host.querySelector<HTMLButtonElement>('.bar-done')!
+    act(() => done().click())                 // the game warns: there are points
+    expect(session.getSnapshot().views[0].claim).toMatchObject({ item: 'crib', warned: true })
+    expect(bar()).toEqual(['Score nothing', 'Score'])
+    expect(hint()).toBe('There are points in your crib and you have scored none. Tap the cards, then Score.')
+    act(() => { vi.advanceTimersByTime(300) })
+    act(() => done().click())                 // two taps in a row: the second is ignored
+    expect(session.getSnapshot().views[0].phase).toBe('count')
+    act(() => { vi.advanceTimersByTime(ASK_MS) })
+    act(() => done().click())
     expect(session.getSnapshot().views[0].phase).toBe('reveal')
   })
 

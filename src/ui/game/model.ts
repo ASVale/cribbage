@@ -6,6 +6,29 @@ import type { Emote, SessionSnapshot } from '../../net/types'
 export const nameOf = (view: GameView, seat: number, me: number) => (seat === me ? 'You' : view.seats[seat]?.name ?? 'Player')
 export const possessive = (view: GameView, seat: number, me: number) => (seat === me ? 'your' : `${view.seats[seat]?.name ?? 'Player'}'s`)
 
+export interface CountStep { seat: number; item: 'hand' | 'crib' }
+
+/** The order of the count: the player after the dealer first, round to the dealer, then the dealer's crib. */
+export const countSteps = (view: GameView): CountStep[] => {
+  const n = view.config.players
+  return [
+    ...Array.from({ length: n }, (_, k) => ({ seat: (view.dealer + 1 + k) % n, item: 'hand' as const })),
+    { seat: view.dealer, item: 'crib' as const },
+  ]
+}
+
+/** Which step of the count is on screen, or -1 outside the count. */
+export const countAt = (view: GameView) => {
+  const c = view.claim
+  return c ? countSteps(view).findIndex(s => s.seat === c.seat && s.item === c.item) : -1
+}
+
+/** What the button that leaves a counted hand says: what comes next. */
+export const afterCount = (view: GameView, me: number) => {
+  const next = countSteps(view)[countAt(view) + 1]
+  return next ? `Next: ${possessive(view, next.seat, me)} ${next.item}` : 'Next deal'
+}
+
 /** Seats around the table, starting with the player after `me` (play passes to the left). */
 export const othersFrom = (view: GameView, me: number) =>
   Array.from({ length: view.config.players - 1 }, (_, k) => (me + k + 1) % view.config.players)

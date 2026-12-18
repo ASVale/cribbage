@@ -59,6 +59,7 @@ export function Rules() {
           <li>Press Score. A wrong choice costs nothing.</li>
           <li>Repeat for each combination, then press Done.</li>
         </ol>
+        <p>Hands are counted in turn, starting after the dealer. The dealer counts their hand and then their crib, which is shown in an amber box marked Crib. The row at the top shows whose turn it is to count.</p>
         <p>One choice can count twice: 4, 5, 6 is a run and a fifteen, and scores both. Three or four of a kind can be taken in one go. A double run is counted as its two runs plus the pair.</p>
       </Block>
       <Block title="Missed points">

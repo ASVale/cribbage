@@ -43,6 +43,7 @@ Cribbage web app for phones. Full plan and decisions: `docs/PLAN.md`. Read it be
 - Anything seasonal asks `store/season.ts` (`today()`, `seasonOf`) or `ui/festive.ts` (`useFestive`, `isFestive`), never `new Date()`, so tests can pin the date with `setClock` or the `cribbage.clock` localStorage entry. The Christmas look only changes what this phone draws: it never changes saved settings and nothing about it is sent to other phones.
 - Small things that are not part of a backup have their own keys: `cribbage.board.v1` (Just the board), `cribbage.cup.v1` (the Cup), `cribbage.crown.v1` (who wears the paper crown).
 - Family progress and badges (`AppData.family`, `AppData.badges`) are kept apart from the saved games on purpose, so deleting games or reaching the storage limit never takes them away.
+- The count: a crib must never look like the hand before it. `CountPanel` gives it its own tray, colour and announcement, and `GameScreen` asks before a hand or crib with nothing scored is given up (`bare`, `ASK_MS`). The check is in the screen, not the rules, and must not depend on whether points exist.
 - Do not name two files the same apart from capitals (`bestHand.ts` beside `BestHand.tsx`): Windows treats them as one.
 
 ## Interfaces between modules

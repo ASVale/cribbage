@@ -141,6 +141,10 @@ export const FIXTURES: Record<string, Fixture> = {
   count2: at(2, 'lost', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.claimed.length >= 2, 9),
   count3: at(3, 'warn', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.claimed.length >= 1, 4),
   warn2: at(2, 'warn', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.warned, 9),
+  // The dealer's own count: the hand just counted (the button names the crib as next), then the crib itself.
+  handDone2: at(2, 'lost', s => s.phase === 'reveal' && s.claim?.item === 'hand' && s.claim.seat === 0 && s.dealer === 0, 9),
+  crib2: at(2, 'lost', s => s.phase === 'count' && s.claim?.item === 'crib' && s.claim.seat === 0, 9),
+  crib3: at(3, 'warn', s => s.phase === 'count' && s.claim?.item === 'crib' && s.claim.seat === 0, 4),
   muggins2: at(2, 'muggins', s => s.phase === 'muggins' && !!s.claim?.pending.includes(0), 3),
   reveal2: at(2, 'lost', s => s.phase === 'reveal' && s.claim!.available!.length > s.claim!.claimed.length, 13),
   over2: at(2, 'lost', s => s.phase === 'gameOver', 21),

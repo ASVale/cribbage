@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-18, the crib cannot be taken for the hand
+Feedback from a real game: a dealer moved on twice and never scored their crib. The crib count looked the same as the hand count before it (only a small title changed), and in "points lost" and muggins games one Done on an unscored crib gave it up.
+- The crib has a look of its own (`CountPanel`): an amber tray labelled Crib, an amber title, the cards arriving from the side, and "Now your crib" (or "Now Sam's crib") over them for a moment. Reduced motion keeps the tray and label and drops the movement.
+- A strip above every count shows the order (`countSteps` in `ui/game/model.ts`): each hand from the dealer's left, then the crib, with the current one filled in.
+- The button after a counted hand says what is next instead of Continue: "Next: your crib", "Next: Sam's hand", "Next deal" (`afterCount`).
+- Done with nothing scored (`GameScreen`): in "points lost" and muggins games it now asks once ("Nothing scored for your crib yet") and the button becomes "Score nothing". It asks whether or not there are points, so it gives nothing away, which those two modes depend on. In "warn me" games the game's own warning already asked; its text now names the hand or crib.
+- Either way the button that gives points up waits 1.2 s after it appears (`ASK_MS`), so two taps in a row cannot both count. Other buttons keep the 0.6 s wait.
+- No change to the rules or to what phones send each other: an old and a new phone can still play together.
+- Tests: `ui/game/model.test.ts`, four more in `ui/game/GameScreen.test.tsx`, `e2e/count.spec.ts` (390 and 320 px). Gallery pages `handDone2`, `crib2`, `crib3`.
+
 ## 2026-12-18, shuffles and cuts to win
 - Four ways to shuffle and four ways to cut, chosen under Profile beside the card backs and pegs (`ShufflePicker`, `CutPicker` in `screens/Looks.tsx`; `Settings.shuffleStyle`, `Settings.cutStyle`). The first of each is free; the rest are won with badges, the same way as the other looks (`SHUFFLE_CHOICES`, `CUT_CHOICES` in `store/badges.ts`):
   - Shuffles: Riffle (free), Overhand (first win), Wash (get skunked), Bridge (10 wins).

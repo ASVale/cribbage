@@ -1,7 +1,8 @@
 import { cardName, sumPoints } from '../../engine/score'
 import type { Card, GameView } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
-import { missedCombos, possessive } from './model'
+import { Avatar } from '../kit'
+import { countAt, countSteps, missedCombos, possessive } from './model'
 import { TallyList } from './parts'
 import { tallyPhrase, tallyRows } from './speech'
 
@@ -13,17 +14,26 @@ interface CountPanelProps {
   selected: Card[]
   onPick: (c: Card) => void
   message: string | null
+  /** Done was pressed with nothing scored: say so before it is thrown away. */
+  unscored?: boolean
 }
 
-/** Counting a hand or the crib: the five cards large, the claims as the traditional spoken tally. */
-export function CountPanel({ view, me, width, height, selected, onPick, message }: CountPanelProps) {
+/**
+ * Counting a hand or the crib: the five cards large, the claims as the traditional spoken tally.
+ * A crib must never be taken for the hand before it, so it sits in a tray of its own colour, is announced as it
+ * arrives, and the strip along the top shows where in the count the table is.
+ */
+export function CountPanel({ view, me, width, height, selected, onPick, message, unscored = false }: CountPanelProps) {
   const c = view.claim!
   const owner = c.seat
   const cards = (c.item === 'crib' ? view.crib : view.shownHands[owner]) ?? []
   const starter = view.starter
   const mine = owner === me
   const picking = (view.phase === 'count' && mine) || (view.phase === 'muggins' && c.pending.includes(me))
-  const cw = Math.round(Math.max(48, Math.min(height > 480 ? 112 : 96, (width - 40) / 5.3, (height * 0.42) / 1.4)))
+  const cw = Math.round(Math.max(48, Math.min(height > 480 ? 112 : 96, (width - 52) / 5.3, (height * 0.4) / 1.4)))
+  const steps = countSteps(view)
+  const at = countAt(view)
+  const crib = c.item === 'crib'
   const rows = tallyRows(c.claimed)
   const title = `${possessive(view, owner, me)} ${c.item}`
   const phrase = tallyPhrase(rows)
@@ -36,7 +46,8 @@ export function CountPanel({ view, me, width, height, selected, onPick, message 
 
   let hint: string
   if (view.phase === 'count') {
-    if (mine) hint = c.warned ? 'There is more to find. Keep looking, or finish.' : rows.length ? 'Keep going, or tap Done.' : 'Tap the cards of a combination, then Score.'
+    if (mine && unscored) hint = c.warned ? `There are points in ${title} and you have scored none. Tap the cards, then Score.` : `Nothing scored for ${title} yet. Tap the cards, then Score. Or tap Score nothing.`
+    else if (mine) hint = c.warned ? 'There is more to find. Keep looking, or finish.' : rows.length ? 'Keep going, or tap Done.' : 'Tap the cards of a combination, then Score.'
     else hint = `${view.seats[owner].name} is counting`
   } else if (view.phase === 'muggins') {
     hint = c.pending.includes(me)
@@ -52,7 +63,15 @@ export function CountPanel({ view, me, width, height, selected, onPick, message 
   }
 
   return (
-    <section className="count-panel" aria-label={title}>
+    <section className={`count-panel is-${c.item}`} aria-label={title} data-count={c.item}>
+      <ol className="count-steps" aria-label="Order of the count">
+        {steps.map((s, i) => (
+          <li key={i} className={`count-step is-${s.item}${i === at ? ' is-now' : i < at ? ' is-done' : ''}`} aria-current={i === at ? 'step' : undefined}>
+            {s.item === 'hand' && <Avatar profile={view.seats[s.seat]} size={18} />}
+            <span>{s.item === 'crib' ? 'Crib' : s.seat === me ? 'You' : view.seats[s.seat].name}</span>
+          </li>
+        ))}
+      </ol>
       <header className="count-head">
         <h2 className="count-title">
           <span className="peg-dot" style={{ background: `var(--peg-${owner})` }} aria-hidden />
@@ -60,6 +79,8 @@ export function CountPanel({ view, me, width, height, selected, onPick, message 
         </h2>
         <span className="count-total num" aria-label={`${total} points`}>{total}</span>
       </header>
+      <div className="count-tray" key={`${view.dealNo}:${owner}:${c.item}`}>
+      {crib && <span className="count-tray-cap" aria-hidden>Crib</span>}
       <div className="count-cards">
         {cards.map(x => (
           <PlayingCard key={x} card={x} width={cw} selected={selected.includes(x)} onTap={picking ? onPick : undefined} />
@@ -72,8 +93,10 @@ export function CountPanel({ view, me, width, height, selected, onPick, message 
           </span>
         )}
       </div>
+      {crib && <span className="count-flag" aria-hidden>Now {title}</span>}
+      </div>
       <p className={`count-phrase${phrase.length > 70 ? ' is-long' : ''}`} aria-live="polite">{phrase || (nineteen ? 'Nineteen!' : ' ')}</p>
-      <p className={`count-hint${c.warned && view.phase === 'count' ? ' is-warn' : ''}`}>{message ?? hint}</p>
+      <p className={`count-hint${(c.warned || unscored) && view.phase === 'count' ? ' is-warn' : ''}`}>{message ?? hint}</p>
       <div className="count-lists">
         {missed.length > 0 && (
           <div>
