@@ -1,4 +1,4 @@
-import { FAMILY_IDS, GUEST_ID } from '../ai/family'
+import { GUEST_ID, LADDER } from '../ai/family'
 import { seasonOf } from './season'
 import type { GameRecord } from '../engine/types'
 import { dailySummary } from './stats'
@@ -114,8 +114,8 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
   if (days.bestStreak >= 7) earn('daily-7', now)
   if (days.bestThrows >= 10) earn('daily-best-10', now)
 
-  const beaten = FAMILY_IDS.filter(id => family.beaten[id] !== undefined)
-  if (beaten.length === FAMILY_IDS.length) earn('family', Math.max(...beaten.map(id => family.beaten[id])))
+  const beaten = LADDER.filter(id => family.beaten[id] !== undefined)
+  if (beaten.length === LADDER.length) earn('family', Math.max(...beaten.map(id => family.beaten[id])))
   if (family.boss !== null) earn('beat-muggins', family.boss)
   if (family.beaten[GUEST_ID] !== undefined) earn('beat-santa', family.beaten[GUEST_ID])
   // All twelve days of one Christmas.
@@ -131,7 +131,7 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
       'wins-10': [wins, 10], 'wins-50': [wins, 50], 'games-100': [games, 100],
       'streak-3': [bestStreak, 3], 'streak-10': [bestStreak, 10], muggins: [mugs, 10],
       'daily-7': [days.bestStreak, 7], 'daily-best-10': [days.bestThrows, 10],
-      family: [beaten.length, FAMILY_IDS.length],
+      family: [beaten.length, LADDER.length],
     },
   }
 }

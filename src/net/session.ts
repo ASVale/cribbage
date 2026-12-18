@@ -1,8 +1,9 @@
 import { chooseAction } from '../ai/bot'
+import { headStart } from '../ai/family'
 import { createGame, createPosition, reduce, toRecord, viewFor, waitingFor } from '../engine/game'
 import type { Action, BotLevel, Card, GameConfig, GameMode, GameRecord, GameState, GameView, PlayerProfile, SeatInfo } from '../engine/types'
 import type { Settings } from '../store/types'
-import { normalizeCode, randomCode, randomId, randomSeed } from './codes'
+import { normalizeCode, randomCode, randomId, randomSeed, secureDice } from './codes'
 import { setInGame } from './invites'
 import { deviceLock, type SessionLock } from './lock'
 import { claimRecord, deviceKV, discardIf, isLive, readSaved, writeSaved, type KV } from './saved'
@@ -207,10 +208,10 @@ export function createLocalSession(o: {
   storage?: KV
   lock?: SessionLock
 }): GameSession {
-  const opts = { id: o.id ?? randomId(), now: Date.now() }
+  const opts = { id: o.id ?? randomId(), now: Date.now(), dice: secureDice }
   const state = o.position
     ? createPosition({ config: o.config, seats: o.seats, seed: randomSeed(), ...o.position, ...opts })
-    : createGame(o.config, o.seats, randomSeed(), opts)
+    : createGame(o.config, o.seats, randomSeed(), { ...opts, start: headStart(o.seats) })
   return runLocal({ mode: o.mode, state, mySeats: o.mySeats, onRecord: o.onRecord, botPause: o.botPause, storage: o.storage, lock: o.lock })
 }
 
@@ -253,7 +254,7 @@ function runLocal(o: {
   function update(seat: number, action: Action): string | null {
     if (closed) return 'Game closed'
     if (!started) return 'Starting'
-    const r = reduce(state, seat, action)
+    const r = reduce(state, seat, action, secureDice)
     if (!r.ok) return r.error
     state = r.state
     save()
@@ -285,7 +286,7 @@ function runLocal(o: {
     setReady() {},
     requestRematch() {
       if (closed || !started || state.phase !== 'gameOver') return
-      state = createGame(state.config, state.seats, randomSeed(), { id: randomId(), now: Date.now() })
+      state = createGame(state.config, state.seats, randomSeed(), { id: randomId(), now: Date.now(), start: headStart(state.seats), dice: secureDice })
       snap.set({ record: null, rematch: range(players).map(() => false) })
       save()
       publish()
@@ -449,7 +450,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   /** Applies an action for a seat, whoever sent it. */
   function applyFor(seat: number, action: Action): string | null {
     if (!state) return 'The game has not started'
-    const r = reduce(state, seat, action)
+    const r = reduce(state, seat, action, secureDice)
     if (!r.ok) return r.error
     lastActRev = lastActRev.map((x, i) => (i === seat ? Math.max(x, state!.rev) : x))
     setState(r.state)
@@ -473,7 +474,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   }
 
   function newGame(seats: SeatInfo[]) {
-    state = createGame(lobby.config, seats, randomSeed(), { id: randomId(), now: Date.now() })
+    state = createGame(lobby.config, seats, randomSeed(), { id: randomId(), now: Date.now(), dice: secureDice })
     endedAt = null
     lastActRev = range(players()).map(() => -1)
     rematch = range(players()).map(() => false)

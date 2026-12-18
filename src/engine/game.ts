@@ -3,7 +3,7 @@ import type {
   PegAction, ReduceResult, SeatInfo,
 } from './types'
 import { byRank, handCombos, JACK, matchSelection, pegCombos, rankOf, remaining, sumPoints, valueOf } from './score'
-import { shuffled } from './rng'
+import { shuffled, shuffledWith, type Dice } from './rng'
 
 const FULL_DECK: Card[] = Array.from({ length: 52 }, (_, i) => i)
 const STATE_EVENTS = 200
@@ -93,9 +93,19 @@ function peg(s: GameState, seat: number, points: number, reason: 'heels' | 'peg'
 const newClaim = (s: GameState, seat: number, item: ClaimState['item'], available: Combo[]): ClaimState =>
   ({ seat, item, claimed: [], warned: false, taken: range(s.config.players).map(() => []), pending: [], available })
 
-function blank(config: GameConfig, seats: SeatInfo[], seed: number, opts: { id?: string; now?: number }): GameState {
+/**
+ * Every shuffle in a game. In the app `dice` draws from the device's secure random source, fresh for every shuffle,
+ * so no deal can be worked out from another and every order of the cards can come up. Without `dice` (tests, tools,
+ * the gallery) the shuffle follows the game's seed, so the same seed replays the same game.
+ * Nothing else decides the cards: not the scores, not who is playing, not what was dealt before.
+ */
+function shuffle(cards: Card[], rng: number, dice?: Dice): [Card[], number] {
+  return dice ? [shuffledWith(cards, dice), rng] : shuffled(cards, rng)
+}
+
+function blank(config: GameConfig, seats: SeatInfo[], seed: number, opts: { id?: string; now?: number; dice?: Dice }): GameState {
   const p = config.players
-  const [deck, rng] = shuffled(FULL_DECK, seed | 0)
+  const [deck, rng] = shuffle(FULL_DECK, seed | 0, opts.dice)
   return {
     v: 1, id: opts.id ?? `g${(seed >>> 0).toString(36)}`, startedAt: opts.now ?? Date.now(),
     config: { ...config }, seats: seats.map(x => ({ ...x })), rev: 0, rng, phase: 'cutForDeal', dealer: 0, dealNo: 0,
@@ -105,10 +115,10 @@ function blank(config: GameConfig, seats: SeatInfo[], seed: number, opts: { id?:
   }
 }
 
-function startDeal(s: GameState, dealer: number, seat0?: Card[]) {
+function startDeal(s: GameState, dealer: number, dice?: Dice, seat0?: Card[]) {
   const p = s.config.players
   const size = p === 2 ? 6 : 5
-  const [deck, rng] = shuffled(FULL_DECK.filter(c => !seat0?.includes(c)), s.rng)
+  const [deck, rng] = shuffle(FULL_DECK.filter(c => !seat0?.includes(c)), s.rng, dice)
   s.rng = rng
   s.dealer = dealer
   s.dealNo++
@@ -132,13 +142,22 @@ function startDeal(s: GameState, dealer: number, seat0?: Card[]) {
   emit(s, { type: 'deal', dealer })
 }
 
-export function createGame(config: GameConfig, seats: SeatInfo[], seed: number, opts: { id?: string; now?: number } = {}): GameState {
-  return blank(config, seats, seed, opts)
+/**
+ * `start`: points each seat has before the first deal, for an opponent who is given a head start.
+ * Never enough to win or to skunk: at most a quarter of the game.
+ */
+export function createGame(config: GameConfig, seats: SeatInfo[], seed: number, opts: { id?: string; now?: number; start?: number[]; dice?: Dice } = {}): GameState {
+  const s = blank(config, seats, seed, opts)
+  if (opts.start) {
+    s.scores = s.scores.map((_, i) => clamp(Math.floor(opts.start![i] ?? 0), 0, Math.floor(config.target / 4)))
+    s.prevScores = [...s.scores]
+  }
+  return s
 }
 
 /** A game starting at the discard with seat 0 holding exactly `seat0Cards` (daily hand, practice). */
 export function createPosition(p: {
-  config: GameConfig; seats: SeatInfo[]; seed: number; dealer: number; scores: number[]; seat0Cards: Card[]; id?: string; now?: number
+  config: GameConfig; seats: SeatInfo[]; seed: number; dealer: number; scores: number[]; seat0Cards: Card[]; id?: string; now?: number; dice?: Dice
 }): GameState {
   const s = blank(p.config, p.seats, p.seed, p)
   const size = p.config.players === 2 ? 6 : 5
@@ -147,7 +166,7 @@ export function createPosition(p: {
   s.cutPending = []
   s.scores = p.scores.map(x => clamp(x, 0, p.config.target - 1))
   s.prevScores = [...s.scores]
-  startDeal(s, clamp(p.dealer, 0, p.config.players - 1), [...p.seat0Cards])
+  startDeal(s, clamp(p.dealer, 0, p.config.players - 1), p.dice, [...p.seat0Cards])
   return s
 }
 
@@ -231,9 +250,9 @@ function openCount(s: GameState, seat: number, item: 'hand' | 'crib') {
   s.claim = newClaim(s, seat, item, handCombos(item === 'hand' ? s.hands[seat] : s.crib, s.starter!, item === 'crib'))
 }
 
-function afterReveal(s: GameState) {
+function afterReveal(s: GameState, dice?: Dice) {
   const c = s.claim!
-  if (c.item === 'crib') startDeal(s, nextSeat(s, s.dealer))
+  if (c.item === 'crib') startDeal(s, nextSeat(s, s.dealer), dice)
   else if (c.seat === s.dealer) openCount(s, s.dealer, 'crib')
   else openCount(s, nextSeat(s, c.seat), 'hand')
 }
@@ -263,7 +282,7 @@ function ownerFinish(s: GameState): Combo[] | null {
   return left
 }
 
-function apply(s: GameState, seat: number, a: Action): string | null {
+function apply(s: GameState, seat: number, a: Action, dice?: Dice): string | null {
   const rec = current(s)
   switch (s.phase) {
     case 'cutForDeal': {
@@ -280,11 +299,11 @@ function apply(s: GameState, seat: number, a: Action): string | null {
       if (tied.length > 1) {
         for (const t of tied) s.cuts[t] = null
         s.cutPending = tied
-        ;[s.deck, s.rng] = shuffled(FULL_DECK, s.rng)
+        ;[s.deck, s.rng] = shuffle(FULL_DECK, s.rng, dice)
         emit(s, { type: 'recut', seats: tied })
       } else {
         emit(s, { type: 'dealerChosen', seat: tied[0] })
-        startDeal(s, tied[0])
+        startDeal(s, tied[0], dice)
       }
       return null
     }
@@ -402,7 +421,7 @@ function apply(s: GameState, seat: number, a: Action): string | null {
       if (a.type !== 'ack') return 'Expected ack'
       const c = s.claim!
       c.pending = c.pending.filter(x => x !== seat)
-      if (!c.pending.length) afterReveal(s)
+      if (!c.pending.length) afterReveal(s, dice)
       return null
     }
     default: return 'Game over'
@@ -460,14 +479,15 @@ function goneFromEvents(s: GameState): boolean[] {
 }
 
 /** Pure: returns a new state. Never throws; illegal or malformed actions give ok:false. */
-export function reduce(old: GameState, seat: number, action: Action): ReduceResult {
+/** `dice`: where shuffles come from. See `shuffle`. */
+export function reduce(old: GameState, seat: number, action: Action, dice?: Dice): ReduceResult {
   try {
     const state = upgradeState(old)
     if (!Number.isInteger(seat) || seat < 0 || seat >= state.config.players) return { ok: false, error: 'Bad seat' }
     if (!action || typeof action !== 'object' || typeof action.type !== 'string') return { ok: false, error: 'Bad action' }
     if (!waitingFor(state).includes(seat)) return { ok: false, error: 'Not your turn' }
     const s = clone(state)
-    const error = apply(s, seat, action)
+    const error = apply(s, seat, action, dice)
     if (error) return { ok: false, error }
     s.rev++
     return { ok: true, state: s }

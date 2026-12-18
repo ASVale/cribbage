@@ -1,3 +1,4 @@
+import { diceFrom, type Dice } from '../engine/rng'
 /** Room codes: 5 letters, no vowels (no accidental words) and no look-alikes (L, S, Y). */
 export const CODE_ALPHABET = 'BCDFGHJKMNPQRTVWXZ'
 export const CODE_LENGTH = 5
@@ -11,6 +12,9 @@ export function randomCode(): string {
 }
 
 export const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0]
+
+/** The dice every real game is shuffled with: the device's secure random source, with nothing favoured. */
+export const secureDice: Dice = diceFrom(into => crypto.getRandomValues(into))
 
 export const randomId = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(9)), b => b.toString(36).padStart(2, '0')).join('').slice(0, 16)

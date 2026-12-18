@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
-import { BOSS_ID, FAMILY_IDS, GUEST_ID } from '../../ai/family'
+import { GUEST_ID, LADDER, OPPONENTS } from '../../ai/family'
 import { today as clock } from '../../store/season'
 import { twelveView } from '../../store/twelve'
 import { useFestive } from '../festive'
 import { Snow } from '../kit/festive'
 import { trophyHolder } from '../../store/league'
-import { bossUnlocked, corruptText, dropCorrupt, recoverCorrupt } from '../../store/store'
+import { corruptText, dropCorrupt, nextRung, recoverCorrupt } from '../../store/store'
 import { deviceKV, readSaved } from '../../net/saved'
 import { Avatar, Icon, Sheet } from '../kit'
 import type { Emote } from '../../net/types'
@@ -100,11 +100,11 @@ export function Home() {
   const holdsTrophy = useMemo(() => !!trophyHolder(data.records, profile.id)?.me, [data.records, profile.id])
   // The face on the family card is whoever is next: the first one not beaten yet, then the newcomer.
   const { beaten, boss } = data.family
-  const nextUp = FAMILY_IDS.find(id => beaten[id] === undefined) ?? (bossUnlocked(data.family) ? BOSS_ID : 'helena')
-  const beatenCount = FAMILY_IDS.filter(id => beaten[id] !== undefined).length
+  const nextUp = nextRung(data.family) ?? LADDER[0]
+  const beatenCount = LADDER.filter(id => beaten[id] !== undefined).length
   const familyText = boss !== null ? 'All beaten, the Muggins too. Play anyone again.'
-    : beatenCount === FAMILY_IDS.length ? 'You beat all seven. Somebody new is waiting.'
-      : beatenCount ? `${beatenCount} of 7 beaten. Beat them all to see who turns up.` : 'Seven faces, seven ways of playing. Beat them all.'
+    : beatenCount === LADDER.length ? 'You beat all six. Somebody new is waiting.'
+      : beatenCount ? `${beatenCount} of ${LADDER.length} beaten. Next is ${OPPONENTS[nextUp].name}, and each is harder than the last.` : 'Six to beat, youngest first. Each is harder than the last.'
 
   const festive = useFestive()
   const twelve = useMemo(() => (festive ? twelveView(data.twelve, clock()) : null), [festive, data.twelve])

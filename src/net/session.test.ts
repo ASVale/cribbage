@@ -74,6 +74,30 @@ describe('local session', () => {
     expect(again.getSnapshot().mySeats).toEqual([0, 1])
   })
 
+  it('shuffles every real game from the secure random source, not from the seed', async () => {
+    const seats: SeatInfo[] = [
+      { id: 'a', name: 'A', avatar: '', kind: 'human' },
+      { id: 'b', name: 'B', avatar: '', kind: 'human' },
+    ]
+    // The dice ask the secure source for 64 numbers at a time; nothing else in the app asks for that.
+    const asked = vi.spyOn(globalThis.crypto, 'getRandomValues')
+    const fills = () => asked.mock.calls.filter(([into]) => into instanceof Uint32Array && into.length === 64).length
+    const s = createLocalSession({ mode: 'local', config: CONFIG2, seats, mySeats: [0, 1], onRecord: () => {}, storage: memoryKV() })
+    const p = autoplay([s])
+    // Two shuffles at least: the pack for the cut, then the first deal. 102 throws cannot come from one batch of 64.
+    await until(() => s.getSnapshot().views[0]?.phase === 'discard')
+    p.stop()
+    expect(fills()).toBeGreaterThanOrEqual(1)
+    const before = fills()
+    // A whole second game needs many more.
+    const q = autoplay([s])
+    await until(() => (s.getSnapshot().views[0]?.dealNo ?? 0) >= 3, 120_000)
+    q.stop()
+    expect(fills()).toBeGreaterThan(before)
+    asked.mockRestore()
+    s.leave()
+  })
+
   it('daily position starts at the discard with the given cards', async () => {
     const seats: SeatInfo[] = [
       { id: 'me', name: 'Me', avatar: '', kind: 'human' },

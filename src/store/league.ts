@@ -35,9 +35,21 @@ export function leagueMonths(records: GameRecord[]): string[] {
   return [...new Set(counted(records).map(r => monthKey(r.endedAt)))].sort().reverse()
 }
 
+/**
+ * The counted games of one month, oldest first. Games well outside the month are dropped by their time alone before
+ * anything is sorted or dated, so a long history costs next to nothing here.
+ */
+function countedIn(records: GameRecord[], month: string): GameRecord[] {
+  const [y, m] = month.split('-').map(Number)
+  // Two days' slack either side covers every time zone; monthKey then decides exactly.
+  const from = Date.UTC(y, m - 1, 1) - 2 * 86_400_000, to = Date.UTC(y, m, 1) + 2 * 86_400_000
+  const near = Number.isFinite(from) ? records.filter(r => r.endedAt >= from && r.endedAt <= to) : records
+  return counted(near).filter(r => monthKey(r.endedAt) === month)
+}
+
 /** True if two or more people shared a table in a counted game that month. */
 export function hasPeopleGames(records: GameRecord[], month: string): boolean {
-  return counted(records).some(r => monthKey(r.endedAt) === month && humans(r) >= 2)
+  return countedIn(records, month).some(r => humans(r) >= 2)
 }
 
 const rowKey = (s: SeatInfo) =>
@@ -45,8 +57,7 @@ const rowKey = (s: SeatInfo) =>
 
 export function leagueTable(records: GameRecord[], month: string, opts: { bots: boolean; myId: string }): LeagueRow[] {
   const rows = new Map<string, LeagueRow>()
-  for (const r of counted(records)) {
-    if (monthKey(r.endedAt) !== month) continue
+  for (const r of countedIn(records, month)) {
     if (!opts.bots && humans(r) < 2) continue
     const points = Math.max(...r.skunks) === 2 ? 4 : Math.max(...r.skunks) === 1 ? 3 : 2
     r.seats.forEach((s, i) => {

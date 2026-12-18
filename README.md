@@ -24,7 +24,9 @@ Playing with real cards? Choose "Just the board" on the Home screen. Drag the pe
 
 ## Play the family
 
-Choose "Play the family" on the Home screen to play Alex, Rachel, Jack, Adam, Simon, Helena or Richard, run by the computer. Each plays in their own way and has things to say. Beat all seven and somebody new turns up. Your progress is saved on the phone and in backups.
+Choose "Play the family" on the Home screen to play the family, run by the computer, one at a time and in order: Jack, Adam, Simon, Rachel, Helena, then Richard. Each is harder than the one before, and none is easy. Only the next one can be played, along with anyone already beaten. Beat all six and somebody new turns up: the hardest of all, who takes any points you miss and starts 20 points ahead. Your progress is saved on the phone and in backups.
+
+How hard each one is was measured, not guessed: see [docs/LADDER.md](docs/LADDER.md).
 
 ## Christmas
 
@@ -60,6 +62,8 @@ From 1 December to 5 January the app dresses up by itself, going by the phone's 
 # Upkeep
 
 Read `.ai/context.md` and `docs/PLAN.md` before changing anything.
+
+Two checks to run again after touching the cards or anything that could slow the app: the proof that the cards are random ([docs/FAIRNESS.md](docs/FAIRNESS.md), `scripts/fairness.ts`) and the speed lab ([docs/SPEED.md](docs/SPEED.md), `scripts/speed.ts`).
 
 ## Run it
 

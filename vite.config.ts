@@ -13,15 +13,22 @@ export default defineConfig({
     VitePWA({
       // The app decides when to reload into a new version (src/ui/screens/update.ts), never during a game.
       registerType: 'prompt',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.svg'],
+      // The home-screen icons are only read when the app is installed, which needs the network anyway.
+      includeManifestIcons: false,
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,json}'],
+        globPatterns: ['**/*.{js,css,html,svg,webp,woff2,json}'],
         // The photo reader is large, so it is fetched the first time somebody uses it, and kept for next time.
-        globIgnores: ['**/vision_*'],
+        // The same goes for letters English does not use (a friend's name in Cyrillic or Vietnamese).
+        globIgnores: ['**/vision_*', '**/nunito-cyrillic*', '**/nunito-vietnamese*'],
         runtimeCaching: [{
           urlPattern: /\/assets\/(vision_|face_landmarker|hair_segmenter)[^/]*$/,
           handler: 'CacheFirst',
           options: { cacheName: 'photo-reader', expiration: { maxEntries: 8 } },
+        }, {
+          urlPattern: /\/assets\/nunito-(cyrillic|vietnamese)[^/]*$/,
+          handler: 'CacheFirst',
+          options: { cacheName: 'more-letters', expiration: { maxEntries: 6 } },
         }],
       },
       manifest: {

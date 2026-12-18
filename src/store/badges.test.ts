@@ -70,7 +70,8 @@ describe('badges', () => {
     const p = evaluateBadges([plain(), plain()], {}, { beaten: { alex: 1, jack: 2 }, boss: null }).progress
     expect(p['wins-10']).toEqual([2, 10])
     expect(p['streak-3']).toEqual([2, 3])
-    expect(p.family).toEqual([2, 7])
+    // Alex is not on the ladder, so a win over him is not a step.
+    expect(p.family).toEqual([1, 6])
   })
 })
 

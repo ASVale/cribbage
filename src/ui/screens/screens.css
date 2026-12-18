@@ -135,7 +135,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 36px;
 .or-divider { display: flex; align-items: center; gap: var(--s3); width: 100%; color: var(--text-dim); font-size: 14px; }
 .or-divider::before, .or-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .avatar-preview { display: flex; justify-content: center; }
-.avatar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: var(--s2) 10px; }
+.avatar-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: var(--s2) 10px; }
 .avatar-choice {
   aspect-ratio: 1; min-height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; position: relative;
   display: grid; place-items: center; transition: transform 120ms var(--ease);
@@ -143,6 +143,11 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 36px;
 .avatar-choice .avatar { width: 100% !important; height: 100% !important; }
 .avatar-choice[aria-pressed='true'] { transform: scale(1.06); }
 .avatar-secret { display: grid; place-items: center; border-radius: 50%; border: 2px dashed var(--line); background: var(--bg-deep); color: var(--text-dim); font-size: 26px; font-weight: 900; line-height: 1; cursor: default; user-select: none; }
+.avatar-secret:focus-visible { outline: 2px solid var(--green-hi); outline-offset: 2px; }
+.secret-tip { position: absolute; left: 0; right: 0; z-index: 3; display: flex; justify-content: center; pointer-events: none; animation: tip-in .14s ease-out; }
+.secret-tip > span { max-width: 100%; padding: 8px 12px; border-radius: 10px; background: #fffdf8; color: #1d1b19; font-size: 14px; font-weight: 700; line-height: 1.25; text-align: center; box-shadow: 0 4px 14px rgb(0 0 0 / .45); }
+.secret-tip-arrow { position: absolute; z-index: 3; width: 10px; height: 10px; margin-left: -5px; background: #fffdf8; transform: rotate(45deg); pointer-events: none; animation: tip-in .14s ease-out; }
+@keyframes tip-in { from { opacity: 0; } }
 .avatar-choice[aria-pressed='true']::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid var(--green-hi); }
 .avatar-photo { display: grid; place-items: center; background: var(--raised); color: var(--text-dim); border-radius: 50%; }
 

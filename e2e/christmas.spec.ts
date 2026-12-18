@@ -38,7 +38,7 @@ test('in summer nothing is Christmassy, also on a phone the tests make themselve
   await expect(page.locator('.snow')).toHaveCount(0)
   await expect(page.getByText('Family cup')).toBeVisible()
   await page.getByText('Play the family').click()
-  await expect(page.getByRole('button', { name: 'Alex', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Jack', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /Father Christmas/ })).toHaveCount(0)
   await page.goto(baseURL! + '#/profile')
   await expect(page.getByText('Sound')).toBeVisible()

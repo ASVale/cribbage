@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createGame, createPosition, reduce, viewFor, waitingFor } from '../engine/game'
 import { mulberry32 } from '../engine/rng'
-import { parseCards } from '../engine/score'
+import { parseCards, pegCombos, sumPoints } from '../engine/score'
 import type { BotLevel, GameConfig, GameState, ScoringMode, SeatInfo } from '../engine/types'
-import { chooseAction } from './bot'
+import { chooseAction, pegOut, rankPoints } from './bot'
 
 const seat = (i: number, level: BotLevel): SeatInfo =>
   ({ id: `b${i}`, name: `Bot ${i}`, avatar: 'preset:a', kind: 'bot', botLevel: level })
@@ -108,4 +108,42 @@ describe('bot strength (400 games each, lost mode)', () => {
     console.log(`hard vs medium: ${(rates.hm * 100).toFixed(1)}%`)
     expect(rates.hm).toBeGreaterThan(0.5)
   }, 300000)
+})
+
+describe('thinking the pegging through', () => {
+  it('scores a card on ranks alone exactly as the engine does', () => {
+    const r = mulberry32(5)
+    for (let n = 0; n < 4000; n++) {
+      // A legal series: cards added until the next would pass 31.
+      const deck = Array.from({ length: 52 }, (_, i) => i).sort(() => r() - 0.5)
+      const series: number[] = []
+      let count = 0
+      for (const c of deck.slice(0, 8)) {
+        const v = Math.min(c % 13 + 1, 10)
+        if (count + v > 31) break
+        expect(rankPoints(series.map(x => x % 13), c % 13, count + v)).toBe(sumPoints(pegCombos([...series, c], null)))
+        series.push(c)
+        count += v
+      }
+    }
+  })
+
+  it('plays out known endings', () => {
+    const [A, FOUR, FIVE, SIX, TEN, K] = [0, 3, 4, 5, 9, 12]
+    // Nothing left: nothing more to score.
+    expect(pegOut(0, [], [], [], true, 0)).toBe(0)
+    // My last card on an empty table: one for last.
+    expect(pegOut(0, [], [K], [], true, 0)).toBe(1)
+    // Their five on my ten makes fifteen for 2 and last card for 1.
+    expect(pegOut(10, [TEN], [], [FIVE], false, 1)).toBe(-3)
+    // I hold a five and a ten to their one ten, and lead. Ten first lets them pair it for 2, then I take last: one behind.
+    // Five first is better: they make fifteen for 2, I pair their ten for 2 and take last: one ahead.
+    expect(pegOut(0, [], [FIVE, TEN], [TEN], true, 0)).toBe(1)
+    // At 21 they hold a ten and I hold an ace: they make 31 for 2, then my ace is the last card for 1.
+    expect(pegOut(21, [K, K, A], [A], [TEN], false, 1)).toBe(-1)
+    // A run: 4-5 on the table, my six makes a run of three and fifteen for 5, and last card for 1.
+    expect(pegOut(9, [FOUR, FIVE], [SIX], [], true, -1)).toBe(6)
+    // Stuck at 25 with a king while they still hold an ace: they play it, take the go, and my king is last. 0 - 1 + 1.
+    expect(pegOut(25, [K, K, FIVE], [K], [A], true, -1)).toBe(0)
+  })
 })

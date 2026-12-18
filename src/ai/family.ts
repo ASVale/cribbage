@@ -6,6 +6,8 @@ import type { BotLevel, GameRecord, SeatInfo } from '../engine/types'
  */
 export const FAMILY_IDS = ['alex', 'rachel', 'jack', 'adam', 'simon', 'helena', 'richard'] as const
 export type FamilyId = (typeof FAMILY_IDS)[number]
+/** The order they are played in: youngest first, each harder than the one before. Alex is not on it. */
+export const LADDER = ['jack', 'adam', 'simon', 'rachel', 'helena', 'richard'] as const satisfies readonly FamilyId[]
 export const BOSS_ID = 'themuggins'
 /** A guest who only visits at Christmas. Beating him is kept with the family progress, but he is not one of the seven. */
 export const GUEST_ID = 'santa'
@@ -20,6 +22,12 @@ export interface Style {
   pegging?: 'careful'
   /** Chance of spotting each point an opponent missed in the count, in muggins. Defaults to the level's. */
   mug?: number
+  /** How far from the best throw they stray: 0 never, 1 often settles for a throw about a point worse. */
+  loose?: number
+  /** Chance of pegging by rule of thumb instead of thinking the reply through. */
+  hasty?: number
+  /** Thinks the pegging through to the last card, by picturing what the other player may hold. Two-player games. */
+  deep?: boolean
 }
 
 export interface Opponent {
@@ -30,15 +38,24 @@ export interface Opponent {
   style: Style
 }
 
+/**
+ * The ladder's difficulty is one dial. Everyone on it thinks the pegging through and knows the best throw; what differs
+ * is how often they slip: `hasty` pegging by rule of thumb, `loose` settling for a throw that is nearly as good.
+ * Measured with scripts/ladder.ts, which must show them in order. The numbers are in docs/LADDER.md.
+ */
+const rung = (slip: number, mug: number): Style => ({ level: 'hard', deep: true, hasty: slip || undefined, loose: slip * 2 || undefined, mug })
+
 export const OPPONENTS: Record<OpponentId, Opponent> = {
+  // Not on the ladder. Kept so games already played or saved against him still show and finish.
   alex: { id: 'alex', name: 'Alex', says: 'Chases the big hand.', style: { level: 'hard', throws: 'bold' } },
-  rachel: { id: 'rachel', name: 'Rachel', says: 'Always has a plan.', style: { level: 'hard' } },
-  jack: { id: 'jack', name: 'Jack', says: 'Pegs first, thinks later.', style: { level: 'easy' } },
-  adam: { id: 'adam', name: 'Adam', says: 'Gives nothing away.', style: { level: 'medium', throws: 'crib', pegging: 'careful' } },
-  simon: { id: 'simon', name: 'Simon', says: 'Plays it by the book.', style: { level: 'medium' } },
-  helena: { id: 'helena', name: 'Helena', says: 'Steady hands, sharp eyes.', style: { level: 'medium', throws: 'safe', mug: 0.9 } },
-  richard: { id: 'richard', name: 'Richard', says: 'Keeps count of everything.', style: { level: 'hard', pegging: 'careful', mug: 1 } },
-  themuggins: { id: 'themuggins', name: 'The Muggins', says: 'Misses nothing. Takes what you miss.', style: { level: 'hard', pegging: 'careful', mug: 1 } },
+  jack: { id: 'jack', name: 'Jack', says: 'Pegs first, thinks later.', style: rung(0.365, 0.5) },
+  adam: { id: 'adam', name: 'Adam', says: 'Gives nothing away.', style: rung(0.31, 0.6) },
+  simon: { id: 'simon', name: 'Simon', says: 'Plays it by the book.', style: rung(0.25, 0.7) },
+  rachel: { id: 'rachel', name: 'Rachel', says: 'Always has a plan.', style: rung(0.185, 0.8) },
+  helena: { id: 'helena', name: 'Helena', says: 'Steady hands, sharp eyes.', style: rung(0.105, 0.9) },
+  richard: { id: 'richard', name: 'Richard', says: 'Keeps count of everything.', style: rung(0, 1) },
+  // Never slips, takes every point the player misses, and starts HEAD_START points ahead.
+  themuggins: { id: 'themuggins', name: 'The Muggins', says: 'Misses nothing. Takes what you miss.', style: rung(0, 1) },
   santa: { id: 'santa', name: 'Father Christmas', says: 'Knows who has been miscounting.', style: { level: 'hard', throws: 'safe', mug: 0.8 } },
 }
 
@@ -51,6 +68,14 @@ export function opponentOf(s: SeatInfo | undefined): Opponent | null {
   if (!s || s.kind !== 'bot') return null
   const id = avatarId(s)
   return id === BOSS_ID || id === GUEST_ID || isFamilyId(id) ? OPPONENTS[id] : null
+}
+
+/** Points the last opponent has before the first deal: a thief's head start, shown on the board and told to the player. */
+export const HEAD_START = 20
+
+/** Points each seat starts a new game with: the last opponent's head start in a game for two, nothing for anyone else. */
+export function headStart(seats: SeatInfo[]): number[] {
+  return seats.map(s => (seats.length === 2 && opponentOf(s)?.id === BOSS_ID ? HEAD_START : 0))
 }
 
 export function opponentSeat(id: OpponentId): SeatInfo {

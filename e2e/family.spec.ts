@@ -36,9 +36,12 @@ test('play the family: a real game against one of them, and what a win saves', a
   const p = await newPhone(browser, 'Solo', baseURL!)
   p.smart = true
   const { page } = p
+  // Everyone but the first was beaten before the family became a ladder. A win over Alex, who is no longer on it, changes nothing.
   await seed(page, { family: { beaten: { alex: 1, rachel: 1, adam: 1, simon: 1, helena: 1, richard: 1 }, boss: null } })
   await page.getByText('Play the family').click()
-  await expect(page.getByText('6 of 7 beaten')).toBeVisible()
+  await expect(page.getByText('5 of 6 beaten')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Alex/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Richard, beaten', exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: /^Locked/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'The Muggins', exact: true })).toHaveCount(0)
   // The one still to beat is already chosen.
@@ -90,12 +93,72 @@ test('play the family: a real game against one of them, and what a win saves', a
   await page.getByRole('button', { name: 'Home', exact: true }).click()
   await page.reload()
   await page.getByText('Play the family').click()
-  await expect(page.getByText(won ? '7 of 7 beaten' : '6 of 7 beaten')).toBeVisible()
+  await expect(page.getByText(won ? '6 of 6 beaten' : '5 of 6 beaten')).toBeVisible()
   await expect(page.getByRole('button', { name: 'The Muggins', exact: true })).toHaveCount(won ? 1 : 0)
   expect(p.errors).toEqual([])
 })
 
-test('the last opponent: unlocked by beating all seven, plays muggins, and his picture is the prize', async ({ browser, baseURL }) => {
+test('the ladder: youngest first, only the next one can be played, and a win opens the one after', async ({ browser, baseURL }) => {
+  const p = await newPhone(browser, 'Solo', baseURL!)
+  p.smart = true
+  const { page } = p
+  await page.getByText('Six to beat, youngest first. Each is harder than the last.').click()
+  await expect(page.getByText('0 of 6 beaten')).toBeVisible()
+  // In order, with Alex not among them, and only Jack to play.
+  const names = await page.locator('.family-grid > *').evaluateAll(els => els.map(e => e.getAttribute('aria-label')))
+  expect(names).toEqual([
+    'Jack', 'Adam, locked. Beat Jack first.', 'Simon, locked. Beat Adam first.', 'Rachel, locked. Beat Simon first.',
+    'Helena, locked. Beat Rachel first.', 'Richard, locked. Beat Helena first.', 'Locked. Beat everyone else to find out who this is.',
+  ])
+  await expect(page.locator('.family-grid button')).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Jack', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('Level 1 of 7')).toBeVisible()
+  // A game for two: the number of players is not asked.
+  await expect(page.getByText('3 players')).toHaveCount(0)
+  await page.getByRole('img', { name: /^Adam, locked/ }).click({ force: true })
+  await expect(page.getByRole('button', { name: 'Jack', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.screenshot({ path: test.info().outputPath('ladder-start.png'), fullPage: true })
+
+  // Part of the way up: those beaten can be played again, the next one is chosen, the rest wait.
+  await seed(page, { family: { beaten: { jack: 1, adam: 2, simon: 3 }, boss: null } })
+  await page.goto(baseURL! + '#/new/family')
+  await expect(page.getByText('3 of 6 beaten')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Rachel', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('Level 4 of 7')).toBeVisible()
+  await expect(page.locator('.family-grid button')).toHaveCount(4)
+  await page.getByRole('button', { name: 'Adam, beaten', exact: true }).click()
+  await expect(page.getByText('Level 2 of 7')).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('ladder-middle.png'), fullPage: true })
+  await page.goto(baseURL! + '#/')
+  await expect(page.getByText('3 of 6 beaten. Next is Rachel, and each is harder than the last.')).toBeVisible()
+
+  // A real game against the first of them. A win is a step up, and says who is next.
+  await seed(page, { family: { beaten: {}, boss: null } })
+  await page.goto(baseURL! + '#/new/family')
+  await page.locator('label', { hasText: /^61 points$/ }).click()
+  await page.getByRole('button', { name: 'Start game' }).click()
+  await page.locator('[data-moment="versus"]').click()
+  // Nobody on the ladder starts ahead.
+  await expect(page.locator('.seat-score').first()).toHaveText('0')
+  await expect(page.locator('.me-score')).toHaveText('0')
+  await playOut(p)
+  const scores = await scoresOf(p)
+  const won = scores[0] === 61
+  console.log('ladder, against Jack:', scores, won ? 'won' : 'lost')
+  await expect(page.locator('.last-words')).toBeVisible({ timeout: 15_000 })
+  const news = page.locator('[data-news="step-up"]')
+  await expect(news).toHaveCount(won ? 1 : 0)
+  if (won) await expect(news).toContainText('Next: Adam')
+  await page.screenshot({ path: test.info().outputPath('ladder-over.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Home', exact: true }).click()
+  await page.getByText('Play the family').click()
+  await expect(page.getByText(won ? '1 of 6 beaten' : '0 of 6 beaten')).toBeVisible()
+  await expect(page.getByRole('button', { name: won ? 'Adam' : 'Jack', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.family-grid button')).toHaveCount(won ? 2 : 1)
+  expect(p.errors).toEqual([])
+})
+
+test('the last opponent: unlocked by beating them all, plays muggins with a head start, and his picture is the prize', async ({ browser, baseURL }) => {
   const p = await newPhone(browser, 'Solo', baseURL!)
   const { page } = p
   const all = { alex: 1, rachel: 1, jack: 1, adam: 1, simon: 1, helena: 1, richard: 1 }
@@ -115,7 +178,8 @@ test('the last opponent: unlocked by beating all seven, plays muggins, and his p
   await page.goto(baseURL! + '#/new/family')
   await expect(page.getByText('You beat them all. Somebody new has turned up.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'The Muggins', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText(/takes any points you miss/)).toBeVisible()
+  await expect(page.getByText(/takes any points you miss, and starts 20 points ahead/)).toBeVisible()
+  await expect(page.getByText('Level 7 of 7')).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('boss.png'), fullPage: true })
   await page.getByRole('button', { name: 'Start game' }).click()
   const versus = page.locator('[data-moment="versus"]')
@@ -123,6 +187,10 @@ test('the last opponent: unlocked by beating all seven, plays muggins, and his p
   expect(HELLO_LINES.themuggins).toContain((await versus.locator('.vs-line').allInnerTexts())[0])
   await page.screenshot({ path: test.info().outputPath('boss-hello.png') })
   await versus.click()
+  // He is 20 ahead before a card is cut, and the board shows it.
+  await expect(page.locator('.seat-score').first()).toHaveText('20')
+  await expect(page.locator('.me-score')).toHaveText('0')
+  await page.screenshot({ path: test.info().outputPath('boss-start.png'), fullPage: true })
   // A few steps of a real game against him, in muggins.
   for (let i = 0; i < 400 && !p.seen.has('play'); i++) if (!(await step(p))) await page.waitForTimeout(40)
   expect(p.seen.has('play')).toBe(true)

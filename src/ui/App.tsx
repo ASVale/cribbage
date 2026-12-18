@@ -1,35 +1,52 @@
-import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
 import type { PlayerProfile } from '../engine/types'
 import { whenIdle } from './idle'
 import { Avatar, Icon, Sheet, type IconName } from './kit'
 import { getActive, netDeps, onActiveChange, setActive } from './screens/active'
-import { BoardSetup } from './scoreboard/BoardSetup'
-import { PlayBoard } from './scoreboard/PlayBoard'
-import { Badges } from './screens/Badges'
-import { Daily } from './screens/Daily'
-import { FamilyGame } from './screens/FamilyGame'
 import { codeFromUrl, dateKey, friendFromUrl, getData, joinSession, openInbox, useAppData } from './screens/deps'
-import { FriendPage, Friends } from './screens/Friends'
-import { GameRoute } from './screens/GameRoute'
-import { Install, Rules } from './screens/Help'
-import { League } from './screens/League'
-import { History } from './screens/History'
 import { Home } from './screens/Home'
-import { NewGame } from './screens/NewGame'
-import { LobbyRoute, Online } from './screens/Online'
 import { go } from './screens/parts'
-import { Profile } from './screens/Profile'
 import { guardStart, StartGuard } from './screens/StartGuard'
-import { Stats } from './screens/Stats'
 import { Toaster } from './screens/toast'
 import { applyUpdate, onUpdateChange, updateWaiting } from './screens/update'
 import { Welcome } from './screens/Welcome'
 import { isStored, syncBadges } from '../store/store'
 import './screens/screens.css'
 
-// Opened now and then, so they are fetched when first opened. The installed app has them ready offline.
-const Cup = lazy(() => import('./screens/Cup').then(m => ({ default: m.Cup })))
-const Twelve = lazy(() => import('./screens/Twelve').then(m => ({ default: m.Twelve })))
+/**
+ * Only the first screen is in the file the app starts from. Every other screen is its own small file, fetched when
+ * first opened. `ahead` screens are also fetched as soon as the phone is idle, so a tap never waits for one; the rest
+ * are opened now and then. The installed app has them all ready offline.
+ */
+const ahead: (() => Promise<unknown>)[] = []
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function screenOf<M, K extends keyof M>(load: () => Promise<M>, name: K & (M[K] extends ComponentType<any> ? K : never), early = true) {
+  if (early) ahead.push(load)
+  return lazy(() => load().then(m => ({ default: m[name] as ComponentType<any> }))) as unknown as M[K]
+}
+const game = () => import('./screens/GameRoute')
+const online = () => import('./screens/Online')
+const friends = () => import('./screens/Friends')
+const help = () => import('./screens/Help')
+const GameRoute = screenOf(game, 'GameRoute')
+const NewGame = screenOf(() => import('./screens/NewGame'), 'NewGame')
+const FamilyGame = screenOf(() => import('./screens/FamilyGame'), 'FamilyGame')
+const Daily = screenOf(() => import('./screens/Daily'), 'Daily')
+const Friends = screenOf(friends, 'Friends')
+const FriendPage = screenOf(friends, 'FriendPage')
+const Stats = screenOf(() => import('./screens/Stats'), 'Stats')
+const Profile = screenOf(() => import('./screens/Profile'), 'Profile')
+const Online = screenOf(online, 'Online')
+const LobbyRoute = screenOf(online, 'LobbyRoute')
+const History = screenOf(() => import('./screens/History'), 'History', false)
+const Badges = screenOf(() => import('./screens/Badges'), 'Badges', false)
+const League = screenOf(() => import('./screens/League'), 'League', false)
+const Rules = screenOf(help, 'Rules', false)
+const Install = screenOf(help, 'Install', false)
+const BoardSetup = screenOf(() => import('./scoreboard/BoardSetup'), 'BoardSetup', false)
+const PlayBoard = screenOf(() => import('./scoreboard/PlayBoard'), 'PlayBoard', false)
+const Cup = screenOf(() => import('./screens/Cup'), 'Cup', false)
+const Twelve = screenOf(() => import('./screens/Twelve'), 'Twelve', false)
 
 const readHash = () => location.hash.replace(/^#\/?/, '')
 function useHash() {
@@ -87,19 +104,29 @@ export function App() {
   // Listen for invitations while not in a game.
   const profile = data.profile
   const turn = data.settings.turn
+  // Only friends can invite, so with no friends there is nobody to listen for: no relays, and no online code loaded.
+  const hasFriends = data.friends.length > 0
   useEffect(() => {
-    if (!profile || session || inGame) return
+    if (!profile || !hasFriends || session || inGame) return
     const friend = (id: string) => getData().friends.find(f => f.id === id) ?? null
     // Connecting takes real work, so let the screen draw first.
     let close = () => {}
     const cancel = whenIdle(() => { close = openInbox(profile, turn, i => setInvite(i), { friend }) })
     return () => { cancel(); close() }
-  }, [profile, turn, session, inGame])
+  }, [profile, turn, hasFriends, session, inGame])
 
   useEffect(() => { window.scrollTo(0, 0) }, [route, param])
 
   // Games played before badges existed still earn them. Looking back over every game waits until the screen is drawn.
   useEffect(() => whenIdle(syncBadges), [])
+
+  // Fetch the usual screens ahead, one at a time, each when the phone is idle.
+  useEffect(() => {
+    let cancel = () => {}
+    const next = (i: number) => { cancel = whenIdle(() => { void ahead[i]().catch(() => {}).then(() => { if (i + 1 < ahead.length) next(i + 1) }) }) }
+    next(0)
+    return () => cancel()
+  }, [])
 
   if (!data.profile) {
     const next = hash && route !== 'welcome' ? `#/${hash}` : '#/'
@@ -127,8 +154,8 @@ export function App() {
     case 'stats': screen = <Stats />; break
     case 'badges': screen = <Badges />; break
     case 'league': screen = <League />; break
-    case 'twelve': screen = <Suspense fallback={null}><Twelve /></Suspense>; break
-    case 'cup': screen = <Suspense fallback={null}><Cup /></Suspense>; break
+    case 'twelve': screen = <Twelve />; break
+    case 'cup': screen = <Cup />; break
     case 'history': screen = <History id={param} />; break
     case 'profile': screen = <Profile />; break
     case 'rules': screen = <Rules />; break
@@ -165,7 +192,7 @@ export function App() {
           <button className="link-btn" onClick={applyUpdate}>Update now</button>
         </div>
       )}
-      {screen}
+      <Suspense fallback={null}>{screen}</Suspense>
       {!inGame && <TabBar current={tab} dailyDot={!data.daily[dateKey(new Date())]} />}
       <Sheet open={!!invite} onClose={() => answer(false)} title="Game invitation">
         {invite && (

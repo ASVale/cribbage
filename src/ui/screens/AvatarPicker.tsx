@@ -1,10 +1,46 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAppData } from '../../store/store'
 import { Avatar, BOSS_AVATARS, Icon, PICKABLE_AVATARS, PRESET_AVATARS } from '../kit'
 import { lookOf } from '../kit/look'
 import { AvatarMaker } from './AvatarMaker'
 
 const isOwn = (avatar: string) => avatar.startsWith('data:') || lookOf(avatar) !== null
+
+const LOCKED = 'Locked. Beat everyone in Play the family to unlock.'
+
+/**
+ * Somebody is hiding. Not a button: there is nothing to choose until they are beaten.
+ * Pointing at it, or tapping it on a phone, says how to unlock it. The words sit above the tile's row, across the grid,
+ * so they fit whichever column the tile lands in.
+ */
+function Secret() {
+  const tile = useRef<HTMLSpanElement>(null)
+  const [tip, setTip] = useState<{ bottom: number; x: number } | null>(null)
+  const show = () => {
+    const el = tile.current, grid = el?.parentElement
+    if (!el || !grid) return
+    const a = el.getBoundingClientRect(), g = grid.getBoundingClientRect()
+    setTip({ bottom: g.bottom - a.top + 10, x: a.left + a.width / 2 - g.left })
+  }
+  const hide = () => setTip(null)
+  // A tap has no way to leave, so the words go by themselves.
+  useEffect(() => {
+    if (!tip) return
+    const t = setTimeout(hide, 3500)
+    return () => clearTimeout(t)
+  }, [tip])
+  return <>
+    <span
+      ref={tile} className="avatar-choice avatar-secret" role="img" tabIndex={0} aria-label={`A secret picture. ${LOCKED}`}
+      onPointerEnter={e => { if (e.pointerType === 'mouse') show() }} onPointerLeave={e => { if (e.pointerType === 'mouse') hide() }}
+      onClick={show} onFocus={show} onBlur={hide}
+    >?</span>
+    {tip && <>
+      <span className="secret-tip" style={{ bottom: tip.bottom }} aria-hidden="true"><span>{LOCKED}</span></span>
+      <span className="secret-tip-arrow" style={{ bottom: tip.bottom - 5, left: tip.x }} aria-hidden="true" />
+    </>}
+  </>
+}
 
 export function AvatarPicker({ name, value, onChange }: { name: string; value: string; onChange: (avatar: string) => void }) {
   const [making, setMaking] = useState(false)
@@ -38,8 +74,7 @@ export function AvatarPicker({ name, value, onChange }: { name: string; value: s
             <Avatar profile={{ name, avatar: `preset:${p.id}` }} size={56} />
           </button>
         ))}
-        {/* Somebody is hiding. Not a button: there is nothing to choose until they are beaten. */}
-        {!won && <span className="avatar-choice avatar-secret" role="img" aria-label="A secret picture. Not yours yet.">?</span>}
+        {!won && <Secret />}
       </div>
       {making && <AvatarMaker value={value} onClose={() => setMaking(false)} onDone={a => { setOwn(a); onChange(a); setMaking(false) }} />}
     </fieldset>

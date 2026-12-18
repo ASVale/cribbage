@@ -6,7 +6,7 @@ import {
   MAX_FRIENDS, MAX_RECORDS, cleanName, compactRecord, emptyData, isCompacted, nameError, presetFor, readData, readPicks,
   readRecord, readSettings, serialize, validAvatar, validDate,
 } from './persist'
-import { BOSS_ID, FAMILY_IDS, GUEST_ID, beatenIn, type OpponentId } from '../ai/family'
+import { BOSS_ID, GUEST_ID, LADDER, beatenIn, type OpponentId } from '../ai/family'
 import { today } from './season'
 import { withTwelve } from './twelve'
 import { withBadges } from './badges'
@@ -324,8 +324,13 @@ function withBeaten(family: FamilyProgress, ids: OpponentId[], at: number): Fami
   return next
 }
 
-/** True once every member of the family has been beaten: the last opponent can be played. */
-export const bossUnlocked = (family: FamilyProgress) => FAMILY_IDS.every(id => family.beaten[id] !== undefined)
+/** True once everyone on the ladder has been beaten: the last opponent can be played. */
+export const bossUnlocked = (family: FamilyProgress) => LADDER.every(id => family.beaten[id] !== undefined)
+
+/** Who is next in Play the family: the first on the ladder not beaten yet, then the last opponent, then nobody. */
+export function nextRung(family: FamilyProgress): OpponentId | null {
+  return LADDER.find(id => family.beaten[id] === undefined) ?? (family.boss === null ? BOSS_ID : null)
+}
 
 /** Gives badges already earned by games played before badges existed. Does nothing when there is nothing new. */
 export function syncBadges() {

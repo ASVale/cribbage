@@ -12,11 +12,12 @@ export const LEVELS: Choice<BotLevel>[] = [
   { value: 'hard', label: 'Hard', hint: 'Best throws by the numbers, sharp pegging.' },
 ]
 
-export function ConfigFields({ config, onChange, disabled }: { config: GameConfig; onChange: (c: GameConfig) => void; disabled?: boolean }) {
+/** `twoOnly`: the number of players is settled already, so it is not asked. */
+export function ConfigFields({ config, onChange, disabled, twoOnly }: { config: GameConfig; onChange: (c: GameConfig) => void; disabled?: boolean; twoOnly?: boolean }) {
   return (
     <fieldset className="stack" disabled={disabled} style={{ border: 0, margin: 0, padding: 0, minWidth: 0, gap: 'var(--s4)' }}>
-      <Segmented label="Players" value={config.players} onChange={players => onChange({ ...config, players })}
-        options={[{ value: 2, label: '2 players' }, { value: 3, label: '3 players' }]} />
+      {!twoOnly && <Segmented label="Players" value={config.players} onChange={players => onChange({ ...config, players })}
+        options={[{ value: 2, label: '2 players' }, { value: 3, label: '3 players' }]} />}
       <Segmented label="Game length" value={config.target} onChange={target => onChange({ ...config, target })} hints
         options={[{ value: 121, label: '121 points', hint: 'The full game.' }, { value: 61, label: '61 points', hint: 'A short game, about half as long.' }]} />
       <Segmented label="Missed points" value={config.scoring} onChange={scoring => onChange({ ...config, scoring })} options={SCORING} hints />

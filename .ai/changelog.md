@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-18, leaner and quicker
+- Every screen except Welcome and Home loads on its own (`screenOf` in `ui/App.tsx`), the usual ones fetched ahead when idle. Start-up file 201 to 160 kB zipped; first screen on a first visit over slow 4G about 2.2 to 2.0 s in the lab. `main.tsx` reloads once if a screen's file is gone after an update.
+- `evalThrows` (`ai/discard.ts`) works fifteens, pairs and runs out once per starter rank: three times faster, same figures (tested on 4,000 random deals). Speeds up the Stats look-back, the computer players and the daily hand.
+- Trophy lookup skips other months' games first (`store/league.ts`): four times quicker, though it was under half a millisecond to begin with.
+- The invitation listener starts only when there is at least one friend, so no online code, keys or relay connections at start without friends.
+- The service worker no longer pre-downloads the home-screen icons or the Cyrillic and Vietnamese letter sets (1,401 to 1,061 kB kept for offline); the letter sets are kept the first time they are needed.
+- Reopening the app and taps in a game did not change measurably: they were already quick. Numbers, what was left alone and how to measure again: `docs/SPEED.md`, `scripts/speed.ts`. Lab only, not a real phone.
+
+## 2026-12-18, proof that the cards are random
+- Every shuffle in a real game now draws fresh from the device's secure random source (`secureDice` in `net/codes.ts`, `diceFrom` and `shuffledWith` in `engine/rng.ts`, passed to `createGame` and `reduce` by `net/session.ts`). Before, a game's whole run of cards followed from one 32-bit number, so only about 4.3 billion different games could happen and, in principle, a player who knew how could work out hidden cards from the ones they could see. Nothing was uneven in practice; this closes the gap in principle.
+- The dice throw away the few numbers that would favour some faces, so each face is exactly as likely as any other.
+- Without dice (tests, tools, the gallery) the engine still replays the same game from the same seed.
+- `scripts/fairness.ts` deals millions of cards through the engine and tests them; results and how to re-run are in `docs/FAIRNESS.md`. `engine/fair.test.ts` pins the exact parts: what the dice reject, that the cards depend on the dice and nothing else, and that real games use the secure source.
+
+## 2026-12-18, the family becomes a ladder
+- Play the family is now played in order, youngest first: Jack, Adam, Simon, Rachel, Helena, Richard, then the Muggins. Only the next one and those already beaten can be played. Alex is no longer one of them (`LADDER` in `ai/family.ts`, `nextRung` in `store/store.ts`, `screens/FamilyGame.tsx`). Games are for two; the number of players is not asked (`twoOnly` on `ConfigFields`).
+- Each is harder than the one before and none is easy. One dial sets it: how often they slip (`rung(slip, mug)` in `ai/family.ts`, `hasty` and `loose` in `ai/bot.ts`). Everyone on the ladder thinks the pegging through to the last card (`deepPlay`, `pegOut`, `rankPoints`). Measured with `scripts/ladder.ts`; numbers and how to re-run in `docs/LADDER.md`.
+- The Muggins never slips, takes missed points, and starts 20 points ahead (`HEAD_START`, `headStart`, `createGame(..., { start })`, applied in `net/session.ts` for a new local game and a rematch). The head start is on the board from the first cut and told to the player on the family screen.
+- Saved progress carries over untouched. A win over Alex is kept but no longer counts as a step, so "Head of the table" needs the six. Anyone who had already beaten later steps keeps their ticks; the first one not beaten is next.
+- A win that opens the next step says so on the result screen ("Next: Adam").
+- The locked "?" in the picture list now says how to unlock it when pointed at, tapped or reached by keyboard (`Secret` in `screens/AvatarPicker.tsx`).
+
 ## 2026-12-18, hats that fit
 - Santa hats and paper crowns are the size of one head and sit on it (`headwear` in `kit/festive.tsx`, with each drawn person's crown point and hat size in `HEADS`). Before, one big hat was laid over the whole picture.
 - At Christmas only people wear a hat: the seven drawn people, faces made in the app, and the Muggins. Animals, suits, photos and initials stay as they are (`personIn` in `kit/Avatar.tsx`). The hat won from Father Christmas and a cracker's paper crown are still worn by their owner whatever their picture.

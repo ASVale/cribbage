@@ -2,12 +2,12 @@ import { useFestive } from '../festive'
 import { Cracker } from './Cracker'
 import { useEffect, useMemo, useState } from 'react'
 import { rankThrows, throwLoss } from '../../ai/discard'
-import { BOSS_ID, OPPONENTS } from '../../ai/family'
+import { BOSS_ID, LADDER, OPPONENTS } from '../../ai/family'
 import { skunkLevel } from '../../engine/game'
 import type { DealRecord, GameView, PlayerProfile } from '../../engine/types'
 import type { SessionSnapshot } from '../../net/types'
 import { BADGES, unlockedBy } from '../../store/badges'
-import { bossUnlocked, useAppData } from '../../store/store'
+import { bossUnlocked, nextRung, useAppData } from '../../store/store'
 import { Board } from '../board/Board'
 import { Avatar } from '../kit'
 import { play } from '../feedback'
@@ -62,10 +62,13 @@ function LastWords({ lines }: { lines: SpokenLine[] }) {
 function News({ at }: { at: number }) {
   const { badges, family } = useAppData()
   const fresh = BADGES.filter(b => badges[b.id] === at)
-  const times = Object.values(family.beaten)
+  const times = LADDER.map(id => family.beaten[id] ?? 0)
   const bossOut = bossUnlocked(family) && family.boss === null && Math.max(...times) === at
   const bossWon = family.boss === at
-  if (!fresh.length && !bossOut && !bossWon) return null
+  // A step up the ladder: whoever was beaten for the first time in this game opens the next one.
+  const up = nextRung(family)
+  const stepUp = !bossOut && up !== null && up !== BOSS_ID && times.includes(at) ? up : null
+  if (!fresh.length && !bossOut && !bossWon && !stepUp) return null
   const boss = { name: OPPONENTS[BOSS_ID].name, avatar: `preset:${BOSS_ID}` }
   return (
     <section className="over-new" aria-label="New for you">
@@ -73,6 +76,12 @@ function News({ at }: { at: number }) {
         <div className="over-new-row" data-news="boss-out">
           <Avatar profile={boss} size={44} ring="var(--amber)" />
           <span><b>You beat the whole family</b>Somebody new has turned up. Find him in Play the family.</span>
+        </div>
+      )}
+      {stepUp && (
+        <div className="over-new-row" data-news="step-up">
+          <Avatar profile={{ name: OPPONENTS[stepUp].name, avatar: `preset:${stepUp}` }} size={44} />
+          <span><b>Next: {OPPONENTS[stepUp].name}</b>A step harder. Find them in Play the family.</span>
         </div>
       )}
       {bossWon && (

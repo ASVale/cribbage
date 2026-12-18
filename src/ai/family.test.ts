@@ -3,7 +3,7 @@ import { createGame, reduce, viewFor, waitingFor } from '../engine/game'
 import { mulberry32 } from '../engine/rng'
 import type { GameConfig, GameState, SeatInfo } from '../engine/types'
 import { chooseAction } from './bot'
-import { BOSS_ID, FAMILY_IDS, OPPONENTS, beatenIn, opponentOf, opponentSeat, type OpponentId, GUEST_ID } from './family'
+import { BOSS_ID, FAMILY_IDS, GUEST_ID, HEAD_START, LADDER, OPPONENTS, beatenIn, headStart, opponentOf, opponentSeat, type OpponentId } from './family'
 
 function playGame(config: GameConfig, seats: SeatInfo[], seed: number): GameState {
   let state = createGame(config, seats, seed, { now: 0 })
@@ -50,21 +50,68 @@ describe('the family as opponents', () => {
     expect(three.winner).not.toBeNull()
   })
 
-  it('keeps the gentle one gentle and the last one hard to beat', () => {
+  it('is a ladder: youngest first, slipping less at every step, and nobody on it is easy', () => {
+    expect([...LADDER]).toEqual(['jack', 'adam', 'simon', 'rachel', 'helena', 'richard'])
+    expect(LADDER).not.toContain('alex')
+    const styles = [...LADDER, BOSS_ID].map(id => OPPONENTS[id as OpponentId].style)
+    for (const st of styles) expect(st.deep).toBe(true)
+    // The one dial: each step slips less than the one before, down to never.
+    LADDER.forEach((_, i) => {
+      if (!i) return
+      expect(styles[i].hasty ?? 0).toBeLessThan(styles[i - 1].hasty ?? 0)
+      expect(styles[i].loose ?? 0).toBeLessThan(styles[i - 1].loose ?? 0)
+      expect(styles[i].mug!).toBeGreaterThanOrEqual(styles[i - 1].mug!)
+    })
+    for (const id of ['richard', BOSS_ID] as const) expect([OPPONENTS[id].style.hasty, OPPONENTS[id].style.loose, OPPONENTS[id].style.mug]).toEqual([undefined, undefined, 1])
+
+    // The order itself is measured over thousands of games by scripts/ladder.ts. Here: the first step is no pushover.
     const wins = (a: SeatInfo, b: SeatInfo, games: number) => {
       let n = 0
       for (let g = 0; g < games; g++) {
         // Take turns to sit first, so neither side gets the better of the cut.
         const seats = g % 2 ? [b, a] : [a, b]
-        if (seats[playGame({ players: 2, target: 121, scoring: 'muggins' }, seats, 7000 + g).winner!] === a) n++
+        if (seats[playGame({ players: 2, target: 121, scoring: 'warn' }, seats, 7000 + g).winner!] === a) n++
       }
       return n / games
     }
-    const king = wins(opponentSeat(BOSS_ID), plainBot('medium'), 120)
-    const jack = wins(opponentSeat('jack'), plainBot('medium'), 120)
-    console.log(`The Muggins vs medium: ${(king * 100).toFixed(1)}%, Jack vs medium: ${(jack * 100).toFixed(1)}%`)
-    expect(king).toBeGreaterThan(0.5)
-    expect(jack).toBeLessThan(0.4)
+    const jack = wins(opponentSeat('jack'), plainBot('easy'), 100)
+    console.log(`Jack vs the easy computer player: ${(jack * 100).toFixed(1)}%`)
+    expect(jack).toBeGreaterThan(0.62)
+  }, 60_000)
+
+  it('gives the last opponent a head start in a game for two, and nobody else', () => {
+    const me: SeatInfo = { id: 'me', name: 'Me', avatar: 'preset:themuggins', kind: 'human' }
+    expect(headStart([me, opponentSeat(BOSS_ID)])).toEqual([0, HEAD_START])
+    expect(headStart([opponentSeat(BOSS_ID), me])).toEqual([HEAD_START, 0])
+    // A person wearing his picture gets nothing, and neither does anyone on the ladder or the visitor.
+    for (const id of [...LADDER, GUEST_ID, 'alex'] as OpponentId[]) expect(headStart([me, opponentSeat(id)])).toEqual([0, 0])
+    expect(headStart([me, opponentSeat(BOSS_ID), opponentSeat('jack')])).toEqual([0, 0, 0])
+    expect(HEAD_START).toBeGreaterThanOrEqual(10)
+    expect(HEAD_START).toBeLessThanOrEqual(30)
+
+    const state = createGame({ players: 2, target: 121, scoring: 'muggins' }, [me, opponentSeat(BOSS_ID)], 3, { now: 0, start: headStart([me, opponentSeat(BOSS_ID)]) })
+    expect(state.scores).toEqual([0, HEAD_START])
+    expect(viewFor(state, 0).scores).toEqual([0, HEAD_START])
+    // Never enough to skunk before a card is played: at most a quarter of the game, whatever is asked for.
+    expect(createGame({ players: 2, target: 61, scoring: 'warn' }, [me, opponentSeat(BOSS_ID)], 3, { start: [500, -4] }).scores).toEqual([15, 0])
+    expect(createGame({ players: 2, target: 121, scoring: 'warn' }, [me, opponentSeat('jack')], 3).scores).toEqual([0, 0])
+  })
+
+  it('with a head start the game still ends at the target, with the lead counted', () => {
+    const seats = [plainBot('hard'), opponentSeat(BOSS_ID)]
+    let state = createGame({ players: 2, target: 121, scoring: 'muggins' }, seats, 11, { now: 0, start: headStart(seats) })
+    const random = mulberry32(99)
+    while (state.phase !== 'gameOver') {
+      const s = waitingFor(state)[0]
+      const res = reduce(state, s, chooseAction(viewFor(state, s), 'hard', random)!)
+      if (!res.ok) throw new Error(res.error)
+      state = res.state
+    }
+    expect(Math.max(...state.scores)).toBe(121)
+    // Everything the last opponent pegged, plus the lead, is his score (or more, if he went out mid-count).
+    const pegged = state.history.reduce((n, d) => n + d.pegged[1] + d.muggins[1] + (d.hands[1]?.taken ?? 0) + (d.heels && d.dealer === 1 ? 2 : 0) + (d.dealer === 1 ? d.crib?.taken ?? 0 : 0), 0)
+    if (state.winner === 0) expect(pegged + HEAD_START).toBe(state.scores[1])
+    else expect(pegged + HEAD_START).toBeGreaterThanOrEqual(121)
   })
 
   it('counts a win over them, not a loss, a person or a daily play-out', () => {

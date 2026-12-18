@@ -108,6 +108,13 @@ function chooseThrow(view: GameView, level: BotLevel, random: () => number, styl
   const players = view.config.players
   const isDealer = view.dealer === view.seat
   const ranked = styled(rankThrows(view.hand, isDealer, players), isDealer, style)
+  if (style?.loose) {
+    // Mostly the best throw, sometimes one nearly as good: the further behind a throw is, the less often it is chosen.
+    const weights = ranked.map(t => Math.exp((t.total - ranked[0].total) / style.loose!))
+    let r = random() * weights.reduce((a, b) => a + b, 0)
+    for (let i = 0; i < ranked.length; i++) if ((r -= weights[i]) < 0) return ranked[i].thrown
+    return ranked[0].thrown
+  }
   if (level === 'easy') {
     // From the better half, favouring the best: a near miss rather than a random throw.
     const half = ranked.slice(0, Math.ceil(ranked.length / 2))
@@ -157,21 +164,26 @@ function choosePlay(view: GameView, level: BotLevel, random: () => number, style
   const options = view.playable
   if (options.length === 1) return options[0]
   const series = seriesOf(view, view.series)
+  if (style?.hasty && random() < style.hasty) return ruleOfThumb(view, series, options)
+  if (style?.deep && view.config.players === 2) return deepPlay(view, options, random)
   if (style?.pegging === 'careful') return best(options, c => lookahead(view, series, c, CAREFUL))
   if (level === 'easy') {
     // Takes points in front of it, otherwise gets rid of high cards first. Never thinks about the reply.
     return best(options, c => pegPoints(series, c) + valueOf(c) * 0.01 + random() * 0.001)
   }
-  if (level === 'medium') {
-    return best(options, c => {
-      const count = view.count + valueOf(c)
-      let v = pegPoints(series, c)
-      if (count === 5 || count === 21) v -= 1.5
-      if (view.count === 0 && rankOf(c) === 4) v -= 1.5
-      return v + valueOf(c) * 0.02
-    })
-  }
+  if (level === 'medium') return ruleOfThumb(view, series, options)
   return best(options, c => lookahead(view, series, c))
+}
+
+/** Takes the points on offer and avoids the best-known traps: leaving 5 or 21, leading a five. */
+function ruleOfThumb(view: GameView, series: Card[], options: Card[]): Card {
+  return best(options, c => {
+    const count = view.count + valueOf(c)
+    let v = pegPoints(series, c)
+    if (count === 5 || count === 21) v -= 1.5
+    if (view.count === 0 && rankOf(c) === 4) v -= 1.5
+    return v + valueOf(c) * 0.02
+  })
 }
 
 function best(options: Card[], value: (c: Card) => number): Card {
@@ -246,4 +258,127 @@ function lookahead(view: GameView, series: Card[], card: Card, fear = 1): number
   // Keep low cards for the end of a series.
   if (count < 22) value += valueOf(card) * 0.03
   return value
+}
+
+// ---------------------------------------------------------------- thinking the pegging through
+
+/** Hands pictured for the other player at each decision. */
+const DEEP_SAMPLES = 36
+/** How much likelier a hand is to have been kept for each point in it. */
+const KEEP_BIAS = 0.22
+
+const rankValue = (r: number) => (r < 9 ? r + 1 : 10)
+
+/** Points for adding rank `r` to a series of ranks, at the count it makes. Same answer as pegCombos, on ranks alone. */
+export function rankPoints(series: number[], r: number, count: number): number {
+  let pts = count === 15 || count === 31 ? 2 : 0
+  const n = series.length
+  let same = 0
+  while (same < n && series[n - 1 - same] === r) same++
+  pts += same * (same + 1)
+  if (same) return pts
+  for (let len = Math.min(n + 1, 7); len >= 3; len--) {
+    let lo = r, hi = r, mask = 1 << r, ok = true
+    for (let i = n - len + 1; i < n; i++) {
+      const x = series[i]
+      if (mask & (1 << x)) { ok = false; break }
+      mask |= 1 << x
+      if (x < lo) lo = x
+      if (x > hi) hi = x
+    }
+    if (ok && hi - lo === len - 1) return pts + len
+  }
+  return pts
+}
+
+/**
+ * The rest of the pegging with both hands known and both sides playing their best: my points minus theirs.
+ * `last` is who played the last card of the series: 1 me, -1 them, 0 nobody yet.
+ */
+export function pegOut(count: number, series: number[], mine: number[], theirs: number[], myTurn: boolean, last: number): number {
+  const hand = myTurn ? mine : theirs
+  let any = false
+  let top = myTurn ? -Infinity : Infinity
+  for (let i = 0; i < hand.length; i++) {
+    const r = hand[i]
+    const to = count + rankValue(r)
+    if (to > 31) continue
+    any = true
+    if (hand.indexOf(r) !== i) continue
+    const rest = hand.slice()
+    rest.splice(i, 1)
+    const pts = rankPoints(series, r, to)
+    series.push(r)
+    const after = pegOut(to, series, myTurn ? rest : mine, myTurn ? theirs : rest, !myTurn, myTurn ? 1 : -1)
+    series.pop()
+    const v = myTurn ? pts + after : after - pts
+    if (myTurn ? v > top : v < top) top = v
+  }
+  if (any) return top
+  const other = myTurn ? theirs : mine
+  for (const r of other) if (count + rankValue(r) <= 31) return pegOut(count, series, mine, theirs, !myTurn, last)
+  // Nobody can go on: one for the last card unless it made 31, then the other player leads.
+  const go = count === 31 ? 0 : last
+  if (!mine.length && !theirs.length) return go
+  const lead = last === 1 ? !theirs.length : mine.length > 0
+  return go + pegOut(0, [], mine, theirs, lead, 0)
+}
+
+/** Points in four kept cards before the cut: what made them worth keeping. */
+function keptPoints(cards: Card[]): number {
+  const r = cards.map(rankOf)
+  let pts = 0
+  for (let m = 3; m < 1 << r.length; m++) {
+    const pick = r.filter((_, i) => m & (1 << i))
+    if (pick.length < 2) continue
+    if (pick.reduce((a, x) => a + rankValue(x), 0) === 15) pts += 2
+    if (pick.length === 2 && pick[0] === pick[1]) pts += 2
+    if (pick.length >= 3 && new Set(pick).size === pick.length && Math.max(...pick) - Math.min(...pick) === pick.length - 1) pts += pick.length === 3 ? 3 : 1
+  }
+  return pts
+}
+
+/**
+ * Pictures many hands the other player could hold, likelier ones more often, plays each one out to the last card
+ * with both sides at their best, and takes the card that does best across them all.
+ */
+function deepPlay(view: GameView, options: Card[], random: () => number): Card {
+  const me = view.seat, them = 1 - me
+  const need = view.handCounts[them]
+  const seen = new Set<Card>(view.hand)
+  for (const p of view.played) seen.add(p.card)
+  if (view.starter !== null) seen.add(view.starter)
+  const pool: Card[] = []
+  for (let c = 0; c < 52; c++) if (!seen.has(c)) pool.push(c)
+  const theirPlayed = view.played.filter(p => p.seat === them).map(p => p.card)
+  const inSeries = view.played.filter(p => p.series === view.series)
+  const series = inSeries.map(p => rankOf(p.card))
+  const mine = view.hand.map(rankOf)
+  const totals = options.map(() => 0)
+  const samples = need === 0 ? 1 : DEEP_SAMPLES
+  for (let s = 0; s < samples; s++) {
+    for (let i = 0; i < need; i++) {
+      const j = i + Math.floor(random() * (pool.length - i))
+      const t = pool[i]; pool[i] = pool[j]; pool[j] = t
+    }
+    const drawn = pool.slice(0, need)
+    const weight = Math.exp(KEEP_BIAS * keptPoints([...theirPlayed, ...drawn]))
+    const theirs = drawn.map(rankOf)
+    options.forEach((c, o) => {
+      const r = rankOf(c)
+      const to = view.count + rankValue(r)
+      const rest = mine.slice()
+      rest.splice(mine.indexOf(r), 1)
+      const pts = rankPoints(series, r, to)
+      series.push(r)
+      totals[o] += weight * (pts + pegOut(to, series, rest, theirs, false, 1))
+      series.pop()
+    })
+  }
+  let out = options[0], top = -Infinity
+  options.forEach((c, o) => {
+    const v = totals[o] + valueOf(c) * 1e-6
+    if (v > top) { top = v; out = c }
+  })
+  return out
 }

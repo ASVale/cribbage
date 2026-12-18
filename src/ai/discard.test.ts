@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { handCombos, parseCards, rankOf, sumPoints } from '../engine/score'
 import type { Card, DealRecord } from '../engine/types'
-import { rankThrows, scoreHand, throwLoss } from './discard'
+import { mulberry32 } from '../engine/rng'
+import { evalThrows, rankThrows, scoreHand, throwLoss } from './discard'
 import { CRIB2 } from './cribTables'
 
 function rng(seed: number) {
@@ -57,6 +58,29 @@ describe('rankThrows', () => {
     expect(t.handAvg).toBeCloseTo(sum / 46, 10)
     expect([t.handMin, t.handMax]).toEqual([min, max])
     expect(rankThrows(parseCards('5S 5H JC QD KH'), false, 3)).toHaveLength(5)
+  })
+
+  it('gives the same hand figures as scoring every starter one at a time (4,000 random deals)', () => {
+    const r = mulberry32(20261218)
+    for (let n = 0; n < 4000; n++) {
+      const size = n % 2 ? 6 : 5
+      const dealt: Card[] = []
+      while (dealt.length < size) {
+        const c = Math.floor(r() * 52)
+        if (!dealt.includes(c)) dealt.push(c)
+      }
+      for (const t of evalThrows(dealt, true, () => 0)) {
+        let sum = 0, min = 99, max = 0, count = 0
+        for (let s = 0; s < 52; s++) {
+          if (dealt.includes(s)) continue
+          const p = scoreHand(t.kept, s, false)
+          sum += p; count++
+          min = Math.min(min, p); max = Math.max(max, p)
+        }
+        expect([t.handAvg, t.handMin, t.handMax]).toEqual([sum / count, min, max])
+        expect([...t.kept, ...t.thrown].sort((x, y) => x - y)).toEqual([...dealt].sort((x, y) => x - y))
+      }
+    }
   })
 
   it('pone dealt 5-5-J-Q-K-x never throws the fives to the dealer', () => {
