@@ -1,16 +1,18 @@
 import { GUEST_ID } from '../../ai/family'
 import { inSeason, useFestive } from '../festive'
-import { useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useRef, useState, type FormEvent } from 'react'
 import type { Settings } from '../../store/types'
 import { BoardStyles } from '../board/BoardStyles'
 import { Avatar, Icon, Sheet } from '../kit'
 import { AvatarPicker } from './AvatarPicker'
 import { BadgesLink } from './Badges'
-import { CardBackPicker, PegPicker } from './Looks'
+import { CardBackPicker, CutPicker, PegPicker, ShufflePicker } from './Looks'
 import { dateKey, nameError, exportBackup, importBackup, saveProfile, updateSettings, useAppData } from './deps'
 import { Page, Section, Segmented, Toggle, TopBar } from './parts'
 import { copy, toast } from './toast'
 import { NAME_MAX } from './Welcome'
+
+const DeckTry = lazy(() => import('./DeckTry').then(m => ({ default: m.DeckTry })))
 
 export function Profile() {
   const data = useAppData()
@@ -49,6 +51,8 @@ export function Profile() {
           <Toggle icon="sound" label="Sound" checked={st.sound} onChange={sound => updateSettings({ sound })} />
           <Toggle icon="vibrate" label="Vibration" hint="Where the phone supports it" checked={st.haptics} onChange={haptics => updateSettings({ haptics })} />
           <Toggle icon="cards" label="Four-colour cards" hint="Clubs green, diamonds blue" checked={st.fourColour} onChange={fourColour => updateSettings({ fourColour })} />
+          <Toggle icon="profile" label="Family face cards" hint="The family as the jacks, queens and kings" checked={st.familyDeck} onChange={familyDeck => updateSettings({ familyDeck })} />
+          <Toggle icon="cards" label="Shake to shuffle" hint="Shake the phone, or tap the deck, before a cut and before you deal" checked={st.shuffle} onChange={shuffle => updateSettings({ shuffle })} />
           {inSeason() && <Toggle icon="palette" label="Christmas" hint="Snow, hats, crackers and Christmas games, until 5 January" checked={st.festive} onChange={festive => updateSettings({ festive })} />}
           {data.family.beaten[GUEST_ID] !== undefined && <Toggle icon="profile" label="Wear your Santa hat" hint="Won from Father Christmas. Shows on this phone." checked={st.hat} onChange={hat => updateSettings({ hat })} />}
         </div>
@@ -58,7 +62,10 @@ export function Profile() {
           <BoardStyles value={st.board} onChange={board => updateSettings({ board })} />
           <CardBackPicker value={st.cardBack} badges={data.badges} onChange={cardBack => updateSettings({ cardBack })} />
           <PegPicker value={st.peg} badges={data.badges} onChange={peg => updateSettings({ peg })} />
-          <p className="dim small">Locked looks are won by earning badges. Your pegs show on this phone.</p>
+          <ShufflePicker value={st.shuffleStyle} badges={data.badges} onChange={shuffleStyle => updateSettings({ shuffleStyle })} />
+          <CutPicker value={st.cutStyle} badges={data.badges} onChange={cutStyle => updateSettings({ cutStyle })} />
+          <Suspense fallback={null}><DeckTry /></Suspense>
+          <p className="dim small">Locked looks are won by earning badges. Your pegs, shuffle and cut show on this phone.</p>
           {festive && <p className="dim small">While Christmas is on, games use the Christmas board, cards and pegs. Your own choices come back on 6 January, or when you switch Christmas off.</p>}
         </div>
       </Section>

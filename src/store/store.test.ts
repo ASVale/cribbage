@@ -38,7 +38,7 @@ describe('profile and settings', () => {
     const d = getData()
     expect(d.profile).toBeNull()
     expect(d.settings).toEqual({
-      sound: true, haptics: true, speed: 'normal', fourColour: false, board: 'walnut', cardBack: 'green', peg: 'classic', turn: null, festive: true, hat: false,
+      sound: true, haptics: true, speed: 'normal', fourColour: false, familyDeck: true, shuffle: true, shuffleStyle: 'riffle', cutStyle: 'straight', board: 'walnut', cardBack: 'green', peg: 'classic', turn: null, festive: true, hat: false,
       lastConfig: { players: 2, target: 121, scoring: 'warn' },
     })
   })

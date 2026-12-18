@@ -158,7 +158,7 @@ const sparkles = <g fill="#ffe08a" className="fx-sparkle">
 </g>
 
 /** Closed hand about 11 wide, centred on 0,0. */
-const fist = <>
+export const fist = <>
   <rect x="-5.6" y="-4.6" width="11.2" height="10" rx="4" fill={SKIN} stroke={SKIN_LINE} strokeWidth=".9" />
   {line('M-2 -1.8 H4.6 M-2 .8 H4.6 M-2 3.2 H4', SKIN_LINE, .9)}
 </>

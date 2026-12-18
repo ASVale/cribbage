@@ -18,6 +18,7 @@ import { MomentLayer, momentsIn, versusMoment, type Moment } from './Moments'
 import { clearFlights, flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
 import { Bubble, IconButton, SeatChip, type BubbleData } from './parts'
 import { EmoteSheet, MenuSheet } from './Sheets'
+import { ShufflePanel } from './ShufflePanel'
 import { BAD_CLAIM, describeEvent, tallyPhrase, tallyRows } from './speech'
 import { Table } from './Table'
 import { useWakeLock } from '../wakeLock'
@@ -66,12 +67,12 @@ export function GameScreen(props: GameScreenProps) {
   }, [now])
   useEffect(() => hush, [])
   return <>
-    <Game {...props} onMoments={add} cardUp={now?.kind === 'hand' || now?.kind === 'perfect'} />
+    <Game {...props} onMoments={add} cardUp={now?.kind === 'hand' || now?.kind === 'perfect'} covered={now !== null} />
     <MomentLayer moment={now} onDone={next} />
   </>
 }
 
-function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenProps & { onMoments: (m: Moment[]) => void; cardUp: boolean }) {
+function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: GameScreenProps & { onMoments: (m: Moment[]) => void; cardUp: boolean; covered: boolean }) {
   const snap = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
   const { settings } = useAppData()
   const k = motionScale(settings.speed)
@@ -84,7 +85,14 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
   useEffect(() => { if (seat !== shown) setShown(seat) }, [seat, shown])
   const view: GameView | null = snap.views[seat] ?? latest
   const multi = snap.mySeats.length > 1
-  const cover = !!view && multi && isPrivate(view) && seat !== privateSeat && view.phase !== 'gameOver'
+  // The deck is shuffled before the cut for deal and before every deal after the first. It is the ritual only:
+  // it changes what this phone shows and nothing about the game, so every phone does its own.
+  const [shuf, setShuf] = useState<{ key: string; dealer: number | null } | null>(null)
+  const wantShuffle = settings.shuffle && k > 0 && typeof document.body.animate === 'function'
+  /** A deal has arrived and its cards have still to fly out, once the shuffle is over. */
+  const dealWaiting = useRef(false)
+  // The deck is shuffled in the open, before the phone is passed on.
+  const cover = !!view && multi && isPrivate(view) && seat !== privateSeat && view.phase !== 'gameOver' && !shuf
   const me = view?.seat ?? seat
   // A player's thrown cards must not still be flying, face up, when the phone is passed on.
   useLayoutEffect(() => { if (cover) clearFlights() }, [cover])
@@ -169,6 +177,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
         onMoments([versus])
         setSay(versus.lines.map(l => `${l.profile.name}: ${l.text}`).join(' '))
       }
+      if (wantShuffle) setShuf({ key: `${latest.id}:0`, dealer: null })
     }
     if (!seen) { lastN.current = { id: latest.id, n: maxN }; return }
     const from = seen.id === latest.id ? seen.n : -1
@@ -206,12 +215,13 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
         later('cut', 2600, () => setCutShow(null))
         break
       }
-      case 'deal': {
-        play('card')
-        const deck = deckEl.current?.getBoundingClientRect()
-        if (deck) handEl.current?.querySelectorAll('[data-hand-card]').forEach((el, j) => flipFrom(el, deck, k, { delay: 70 * j, duration: 420, rotate: -8 }))
+      case 'deal':
+        // The first deal follows the cut for deal, when the deck has just been shuffled.
+        if (wantShuffle && latest.dealNo > 1) {
+          dealWaiting.current = true
+          setShuf({ key: `${latest.id}:${latest.dealNo}`, dealer: latest.dealer })
+        } else dealOut()
         break
-      }
       case 'discarded': {
         play('card')
         const to = cribEl.current?.getBoundingClientRect()
@@ -271,6 +281,21 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
         break
     }
   }
+
+  /** The cards fly from the deck to the hand. */
+  function dealOut() {
+    play('card')
+    const deck = deckEl.current?.getBoundingClientRect()
+    if (deck) handEl.current?.querySelectorAll('[data-hand-card]').forEach((el, j) => flipFrom(el, deck, k, { delay: 70 * j, duration: 420, rotate: -8 }))
+  }
+  // Once the shuffle is over the table is back, and the deal that was waiting goes out.
+  useLayoutEffect(() => {
+    if (shuf || !dealWaiting.current) return
+    dealWaiting.current = false
+    dealOut()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shuf])
+  const shuffled = useCallback(() => setShuf(null), [])
 
   // Your turn: a soft chime and tap, once per change.
   useEffect(() => {
@@ -428,9 +453,12 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
   else prompt = pegPrompt(view)
 
   const status = waitText(view, me)
+  // Before the cut for deal anyone at this phone shuffles; after that, whoever deals.
+  const shufMine = !!shuf && (shuf.dealer === null || snap.mySeats.includes(shuf.dealer))
   const bar = renderBar()
 
   function renderBar() {
+    if (shuf) return <span className={`bar-status${shufMine ? ' is-you' : ''}`}>{shufMine ? 'Your shuffle' : ''}</span>
     if (showCut) return <span className="bar-status">{phase === 'cutForDeal' ? (waiting ? 'Your cut' : status) : ''}</span>
     if (phase === 'discard' && waiting) {
       const label = view!.dealer === me ? 'Throw to your crib' : `Throw to ${view!.seats[view!.dealer].name}'s crib`
@@ -461,7 +489,10 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
   }
 
   const lostSeats = view.seats.map((_, s) => snap.links[s] === 'lost')
-  const midContent = showCut
+  const midContent = shuf
+    ? <ShufflePanel key={shuf.key} mine={shufMine} name={shuf.dealer === null ? null : view.seats[shuf.dealer].name}
+      width={mid.w} height={mid.h} k={k} wait={covered || mid.w === 0} onDone={shuffled} />
+    : showCut
     ? <CutPanel view={view} me={me} width={mid.w} height={mid.h} cuts={cutShow?.cuts ?? view.cuts} dealer={cutShow?.dealer ?? null}
       canCut={phase === 'cutForDeal' && waiting} onCut={tapCut}
       note={msg?.text ?? null} onDone={() => setCutShow(null)} />

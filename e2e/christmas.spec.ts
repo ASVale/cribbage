@@ -168,6 +168,8 @@ test('Father Christmas visits the family, says hello, and beating him gives a ha
   expect(HELLO_LINES.santa).toContain(hello[0])
   await shot(page, 'hello')
   await versus.click()
+  // The deck is shuffled before anyone cuts for the deal.
+  await page.getByRole('button', { name: 'Shuffle the deck' }).click()
   await expect(page.getByRole('button', { name: 'Cut the deck' })).toBeVisible()
   await shot(page, 'table')
 

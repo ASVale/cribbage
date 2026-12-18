@@ -74,6 +74,9 @@ which replays the same game on purpose.
 - **Where you cut** is your choice. It cannot help you: the order of the pack is unknown and even (the turned-up card
   test above cuts only at the top, bottom or middle and still comes out even).
 - **The Muggins's 20 points** are a head start on the board, shown before you begin. His cards are dealt like anyone's.
+- **The shuffle you watch** (and shake the phone for) is the ritual, not the randomness. How long or how hard you
+  shake changes nothing. The order of the pack is drawn from the secure source at the moment of the deal, as in
+  section 2, whether the shuffle is shown or switched off.
 
 ## Limits
 

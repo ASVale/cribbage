@@ -4,6 +4,7 @@ import { cardName, RANKS, rankOf, suitOf } from '../../engine/score'
 import type { Card } from '../../engine/types'
 import type { Settings } from '../../store/types'
 import { useAppData } from '../../store/store'
+import { FamilyBust, FamilyCourt } from './court'
 import { Pip, suitColour } from './suits'
 import './cards.css'
 
@@ -98,7 +99,7 @@ function RankText({ rank, x, y, size, fill, anchor = 'middle' }: { rank: number;
   )
 }
 
-function Face({ card, width, fourColour }: { card: Card; width: number; fourColour: boolean }) {
+function Face({ card, width, fourColour, family }: { card: Card; width: number; fourColour: boolean; family: boolean }) {
   const rank = rankOf(card), suit = suitOf(card)
   const fill = suitColour(suit, fourColour)
   const court = rank >= 10
@@ -110,7 +111,9 @@ function Face({ card, width, fourColour }: { card: Card; width: number; fourColo
         <RankText rank={rank} x={rank === 9 ? 6 : 8} y={42} size={44} fill={fill} anchor="start" />
         <Pip suit={suit} x={8} y={50} s={26} fill={fill} />
         {court
-          ? <g><g transform="translate(70 86) scale(1.2)"><Crown rank={rank} /></g><Pip suit={suit} x={51} y={101} s={38} fill={fill} /></g>
+          ? family
+            ? <FamilyBust rank={rank} suit={suit} fill={fill} />
+            : <g><g transform="translate(70 86) scale(1.2)"><Crown rank={rank} /></g><Pip suit={suit} x={51} y={101} s={38} fill={fill} /></g>
           : <Pip suit={suit} x={42} y={78} s={52} fill={fill} />}
       </>
     )
@@ -127,7 +130,7 @@ function Face({ card, width, fourColour }: { card: Card; width: number; fourColo
       {index}
       <g transform="rotate(180 50 70)">{index}</g>
       {court
-        ? <CourtArt rank={rank} suit={suit} fill={fill} />
+        ? family ? <FamilyCourt rank={rank} suit={suit} fill={fill} /> : <CourtArt rank={rank} suit={suit} fill={fill} />
         : rank === 0
           ? <Pip suit={suit} x={27} y={47} s={46} fill={fill} />
           : PIPS[rank].map(([x, y], i) => <Pip key={i} suit={suit} x={x - 9.5} y={y - 9.5} s={19} flip={y > 71} fill={fill} />)}
@@ -152,7 +155,7 @@ export const PlayingCard = memo(function PlayingCard(p: PlayingCardProps) {
     ? <span className="pc-back-art" aria-hidden />
     : (
       <svg viewBox="0 0 100 140" width="100%" height="100%" aria-hidden focusable="false">
-        <Face card={card} width={width} fourColour={settings.fourColour} />
+        <Face card={card} width={width} fourColour={settings.fourColour} family={settings.familyDeck} />
       </svg>
     )
   const inner = <>{body}{badge && <span className="pc-badge">{badge}</span>}</>

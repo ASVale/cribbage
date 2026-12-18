@@ -172,6 +172,11 @@ test('the last opponent: unlocked by beating them all, plays muggins with a head
   await page.getByRole('button', { name: /^Skunk, locked/ }).click()
   await expect(page.getByText('To unlock: Win by a skunk.')).toBeVisible()
   expect((await saved(page)).settings.cardBack).toBe('green')
+  // The same goes for the ways to shuffle and cut.
+  await page.getByRole('button', { name: /^Swing, locked/ }).click()
+  await expect(page.getByText('To unlock: Beat every member of the family.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Wash, locked/ })).toBeVisible()
+  expect((await saved(page)).settings).toMatchObject({ shuffleStyle: 'riffle', cutStyle: 'straight' })
 
   // All seven beaten: he turns up, already chosen, with his own rules.
   await seed(page, { family: { beaten: all, boss: null } })
@@ -203,7 +208,20 @@ test('the last opponent: unlocked by beating them all, plays muggins with a head
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByRole('button', { name: 'Mask', exact: true }).click()
   await page.getByRole('button', { name: 'Crown', exact: true }).click()
+  // The swing cut is won too, and can be tried there and then.
+  await page.getByRole('button', { name: 'Swing', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Swing', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Shuffle the deck' }).click()
+  const row = page.getByRole('button', { name: /^Cut the deck/ })
+  const box = (await row.boundingBox())!
+  await page.mouse.move(box.x + box.width * .3, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * .6, box.y + box.height / 2, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.locator('.cut-table.is-cutting')).toHaveCount(1)
+  await expect(page.locator('.cut-table.is-cutting')).toHaveCount(0)
   const data = await saved(page)
+  expect(data.settings.cutStyle).toBe('swing')
   expect(data.profile.avatar).toBe('preset:themuggins')
   expect(data.settings.cardBack).toBe('mask')
   expect(data.settings.peg).toBe('crown')

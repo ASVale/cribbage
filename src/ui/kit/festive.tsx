@@ -24,7 +24,7 @@ const crown: ReactNode = <g transform="rotate(-6)">
  * Where the crown of each drawn person's head is on the 64 by 64 picture, and how big their hat is: [x, y, size].
  * Big hair takes a bigger hat, set a little lower so the hair shows beneath it.
  */
-const HEADS: Record<string, [number, number, number]> = {
+export const HEADS: Record<string, [number, number, number]> = {
   alex: [32, 13.2, 1.04],
   rachel: [32, 12.8, 1.04],
   jack: [32, 12.2, 1.12],

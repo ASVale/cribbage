@@ -172,6 +172,20 @@ export const PEG_CHOICES: Unlock<Settings['peg']>[] = [
   { id: 'tree', label: 'Tree', needs: 'twelve-days' },
 ]
 
+export const SHUFFLE_CHOICES: Unlock<Settings['shuffleStyle']>[] = [
+  { id: 'riffle', label: 'Riffle' },
+  { id: 'overhand', label: 'Overhand', needs: 'first-win' },
+  { id: 'wash', label: 'Wash', needs: 'skunked' },
+  { id: 'bridge', label: 'Bridge', needs: 'wins-10' },
+]
+
+export const CUT_CHOICES: Unlock<Settings['cutStyle']>[] = [
+  { id: 'straight', label: 'Straight' },
+  { id: 'three', label: 'Three piles', needs: 'three' },
+  { id: 'running', label: 'Running', needs: 'daily-7' },
+  { id: 'swing', label: 'Swing', needs: 'family' },
+]
+
 export const isUnlocked = (u: { needs?: string }, badges: Record<string, number>) => !u.needs || badges[u.needs] !== undefined
 export const badgeTitle = (id: string) => BADGES.find(b => b.id === id)?.title ?? id
 
@@ -180,7 +194,10 @@ export function unlockedBy(id: string): string | null {
   const got = [
     ...CARD_BACK_CHOICES.filter(u => u.needs === id).map(u => `the ${u.label.toLowerCase()} card back`),
     ...PEG_CHOICES.filter(u => u.needs === id).map(u => `the ${u.label.toLowerCase()} peg`),
+    ...SHUFFLE_CHOICES.filter(u => u.needs === id).map(u => `the ${u.label.toLowerCase()} shuffle`),
+    ...CUT_CHOICES.filter(u => u.needs === id).map(u => `the ${u.label.toLowerCase()} cut`),
   ]
   if (id === 'beat-santa') got.push('a Santa hat for your picture')
-  return got.length ? got.join(' and ') : null
+  if (got.length < 3) return got.length ? got.join(' and ') : null
+  return `${got.slice(0, -1).join(', ')} and ${got[got.length - 1]}`
 }

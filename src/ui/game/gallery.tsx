@@ -11,12 +11,16 @@ import { Board } from '../board/Board'
 import { PlayingCard } from '../cards/PlayingCard'
 import { FIXTURES, fixtureSession, SEATS } from './fixtures'
 import { GameScreen } from './GameScreen'
+import { ShufflePanel } from './ShufflePanel'
 
 const params = new URLSearchParams(location.search)
 const f = params.get('f') ?? 'index'
 if (params.get('fast')) updateSettings({ speed: 'fast' })
 if (params.get('board')) updateSettings({ board: params.get('board') as Settings['board'] })
 if (params.get('four')) updateSettings({ fourColour: params.get('four') === '1' })
+if (params.get('family')) updateSettings({ familyDeck: params.get('family') === '1' })
+if (params.get('shuffle')) updateSettings({ shuffleStyle: params.get('shuffle') as Settings['shuffleStyle'] })
+if (params.get('cut')) updateSettings({ cutStyle: params.get('cut') as Settings['cutStyle'] })
 
 function Cards() {
   const { settings } = useAppData()
@@ -24,6 +28,12 @@ function Cards() {
   return (
     <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 16, overflow: 'auto', height: '100%' }}>
       <label className="row"><input type="checkbox" checked={settings.fourColour} onChange={e => updateSettings({ fourColour: e.target.checked })} /> Four colours</label>
+      <label className="row"><input type="checkbox" checked={settings.familyDeck} onChange={e => updateSettings({ familyDeck: e.target.checked })} /> Family deck</label>
+      {params.get('court') && [Number(params.get('court')), 104, 72, 50].map(w => (
+        <div key={w} data-court={w} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {[10, 11, 12].flatMap(r => [1, 3, 0, 2].map(s => s * 13 + r)).map(c => <PlayingCard key={c} card={c} width={w} />)}
+        </div>
+      ))}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {[0, 4, 8, 9, 10, 11, 12, 13 + 6, 26 + 10, 39 + 11, 39 + 12].map(c => <PlayingCard key={c} card={c} width={104} />)}
       </div>
@@ -104,7 +114,23 @@ function Game() {
   return <GameScreen session={session} onExit={() => setGone(true)} onAddFriend={p => console.log('add friend', p)} />
 }
 
+function Shuffle() {
+  const [n, setN] = useState(0)
+  const [mine, setMine] = useState(params.get('auto') !== '1')
+  return (
+    <div className="gs" style={{ height: '100%' }}>
+      <label className="row" style={{ padding: 8 }}><input type="checkbox" checked={mine} onChange={e => setMine(e.target.checked)} /> Mine</label>
+      <div className="gs-mid" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+        <ShufflePanel key={`${n}${mine}`} mine={mine} name="Rachel" width={Number(params.get('w') ?? 360)} height={420}
+          k={params.get('fast') ? .5 : Number(params.get('k') ?? 1)} wait={false} onDone={() => setN(x => x + 1)} />
+      </div>
+      <p data-done={n} style={{ padding: 8 }}>Shuffles finished: {n}</p>
+    </div>
+  )
+}
+
 function Root() {
+  if (f === 'shuffle') return <Shuffle />
   if (f === 'cards') return <Cards />
   if (f === 'boards') return <Boards />
   if (f === 'index' || (!FIXTURES[f] && !f.startsWith('live'))) return <Index />

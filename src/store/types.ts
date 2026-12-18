@@ -6,6 +6,13 @@ export interface Settings {
   /** Multiplies animation length. 'fast' = 0.5. */
   speed: 'normal' | 'fast'
   fourColour: boolean
+  /** Jacks, queens and kings drawn as the family. */
+  familyDeck: boolean
+  /** Shuffle the deck by shaking the phone (or tapping it) before a cut for deal and before each deal of your own. */
+  shuffle: boolean
+  /** How the deck is shuffled and cut on screen. For show only: neither has any say in the cards. */
+  shuffleStyle: 'riffle' | 'overhand' | 'wash' | 'bridge'
+  cutStyle: 'straight' | 'three' | 'running' | 'swing'
   board: 'walnut' | 'maple' | 'cherry' | 'slate' | 'ocean' | 'beans' | 'jumper'
   cardBack: 'green' | 'red' | 'blue' | 'beans' | 'skunk' | 'gold' | 'mask' | 'wrap'
   /** Shape of this phone owner's own pegs. */

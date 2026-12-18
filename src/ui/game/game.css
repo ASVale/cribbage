@@ -120,9 +120,25 @@
 /* Held and dragged, never scrolled: the page must not move under the finger. */
 .cut-spread { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
 .cut-spread .cut-leaf { transition: transform 110ms var(--ease); pointer-events: none; }
+/* The cut is made in depth: the table under the spread tips back and the packets are lifted off it. */
+.cut-spread { perspective: 700px; perspective-origin: 50% 0%; }
+.cut-table { position: absolute; inset: 0; display: block; transform-style: preserve-3d; transform-origin: 50% 70%; }
+.cut-table.is-cutting .cut-leaf { transition: none; will-change: transform; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .22); }
 .cut-how { margin: 6px 0 0; text-align: center; font-size: 13px; font-weight: 700; color: var(--amber); }
 @media (prefers-reduced-motion: reduce) { .cut-spread .cut-leaf { transition: none; } }
 .deck-gone { display: block; }
+
+/* A deck seen at an angle, for the shuffle and the cut. Every card is moved by transform alone. */
+.d3-scene { position: absolute; inset: 0; display: block; perspective: 640px; perspective-origin: 50% 10%; pointer-events: none; }
+.d3-table { position: absolute; left: 50%; top: 64%; width: 0; height: 0; display: block; transform-style: preserve-3d; }
+.d3-leaf { position: absolute; display: block; transform-style: preserve-3d; will-change: transform; }
+.d3-leaf .pc { position: absolute; transition: none; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .22); }
+.d3-land .pc { transform: rotate(90deg); }
+.d3-ground { position: absolute; display: block; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / .34), transparent); }
+.shuf-panel { justify-content: center; }
+.shuf-deck { position: relative; display: block; flex: none; border: 0; padding: 0; margin: 8px 0 0; background: none; color: inherit; touch-action: manipulation; }
+button.shuf-deck { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.shuf-deck:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; border-radius: 12px; }
 
 /* My hand */
 .gs-hand { flex: none; height: clamp(104px, 19.5dvh, 176px); display: flex; align-items: flex-end; justify-content: center; padding: 0 8px 8px; }

@@ -3,7 +3,7 @@ import { whenIdle } from './idle'
 
 /** Short synthesised sounds and vibration. No audio files: every sound is built from oscillators and noise. */
 
-export type Sound = 'card' | 'peg' | 'score' | 'bad' | 'win' | 'lose' | 'tap' | 'turn' | 'big' | 'perfect' | 'skunk' | 'pop'
+export type Sound = 'card' | 'peg' | 'score' | 'bad' | 'win' | 'lose' | 'tap' | 'turn' | 'big' | 'perfect' | 'skunk' | 'pop' | 'riffle' | 'pack' | 'swish'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -114,7 +114,7 @@ function hiss(a: AudioContext, at: number, dur: number, freq: number, vol: numbe
   src.stop(at + dur + 0.02)
 }
 
-const SOUNDS: Record<Sound, (a: AudioContext, t: number) => void> = {
+const SOUNDS: Record<Sound, (a: AudioContext, t: number, k: number) => void> = {
   // A card sliding onto felt: a short filtered noise swish with a soft thump.
   card: (a, t) => { hiss(a, t, 0.09, 2600, 0.35, 0.8); tone(a, 140, t + 0.02, 0.06, { vol: 0.12 }) },
   // A wooden peg dropping into a hole.
@@ -135,13 +135,20 @@ const SOUNDS: Record<Sound, (a: AudioContext, t: number) => void> = {
   // A cheeky little tuba walk.
   skunk: (a, t) => [131, 98, 131, 98, 117, 87, 131].forEach((f, i) => tone(a, f, t + i * 0.22, 0.17, { type: 'sawtooth', vol: 0.09, to: f * 0.94 })),
   turn: (a, t) => { tone(a, 587, t, 0.12, { vol: 0.14 }); tone(a, 880, t + 0.09, 0.16, { vol: 0.12 }) },
+  // Two halves of a deck riffled together: a run of quick card ticks that speeds up towards the end.
+  riffle: (a, t, k) => { for (let i = 0; i < 18; i++) hiss(a, t + (i * 0.016 - i * i * 0.00018) * k, 0.02, 2600 + (i % 3) * 700, 0.2, 2.4) },
+  // Cards pushed about on the felt: a few soft, overlapping brushes.
+  swish: (a, t, k) => { for (let i = 0; i < 3; i++) hiss(a, t + i * 0.1 * k, 0.22, 1500 + i * 450, 0.13, 0.7) },
+  // A packet of cards set down, or a deck squared up: a soft knock.
+  pack: (a, t) => { tone(a, 150, t, 0.07, { vol: 0.16, to: 90 }); hiss(a, t, 0.05, 1700, 0.22, 0.9) },
 }
 
-export function play(sound: Sound): void {
+/** `k` stretches or squeezes a sound made of several parts, to keep it in step with an animation. */
+export function play(sound: Sound, k = 1): void {
   if (settings()?.sound === false) return
   const a = audio()
   if (!a || a.state !== 'running') return
-  SOUNDS[sound](a, a.currentTime + 0.005)
+  SOUNDS[sound](a, a.currentTime + 0.005, k)
 }
 
 export function buzz(kind: 'light' | 'heavy'): void {

@@ -12,7 +12,11 @@ export const DEFAULT_SETTINGS: Settings = {
   haptics: true,
   speed: 'normal',
   fourColour: false,
+  familyDeck: true,
+  shuffle: true,
   board: 'walnut',
+  shuffleStyle: 'riffle',
+  cutStyle: 'straight',
   cardBack: 'green',
   peg: 'classic',
   festive: true,
@@ -121,6 +125,8 @@ export function readConfig(v: unknown): GameConfig {
 }
 
 export const CARD_BACKS = ['green', 'red', 'blue', 'beans', 'skunk', 'gold', 'mask', 'wrap'] as const satisfies readonly Settings['cardBack'][]
+export const SHUFFLE_STYLES = ['riffle', 'overhand', 'wash', 'bridge'] as const satisfies readonly Settings['shuffleStyle'][]
+export const CUT_STYLES = ['straight', 'three', 'running', 'swing'] as const satisfies readonly Settings['cutStyle'][]
 export const PEG_STYLES = ['classic', 'bean', 'heart', 'star', 'crown', 'cane', 'pudding', 'tree'] as const satisfies readonly Settings['peg'][]
 
 export function readSettings(v: unknown): Settings {
@@ -140,6 +146,10 @@ export function readSettings(v: unknown): Settings {
     haptics: o.haptics === undefined ? d.haptics : bool(o.haptics, 'haptics'),
     speed: o.speed === undefined ? d.speed : oneOf(o.speed, ['normal', 'fast'] as const, 'speed'),
     fourColour: o.fourColour === undefined ? d.fourColour : bool(o.fourColour, 'fourColour'),
+    familyDeck: o.familyDeck === undefined ? d.familyDeck : bool(o.familyDeck, 'familyDeck'),
+    shuffle: o.shuffle === undefined ? d.shuffle : bool(o.shuffle, 'shuffle'),
+    shuffleStyle: o.shuffleStyle === undefined ? d.shuffleStyle : oneOf(o.shuffleStyle, SHUFFLE_STYLES, 'shuffleStyle'),
+    cutStyle: o.cutStyle === undefined ? d.cutStyle : oneOf(o.cutStyle, CUT_STYLES, 'cutStyle'),
     board: o.board === undefined ? d.board : oneOf(o.board, ['walnut', 'maple', 'cherry', 'slate', 'ocean', 'beans', 'jumper'] as const, 'board'),
     cardBack: o.cardBack === undefined ? d.cardBack : oneOf(o.cardBack, CARD_BACKS, 'cardBack'),
     peg: o.peg === undefined ? d.peg : oneOf(o.peg, PEG_STYLES, 'peg'),

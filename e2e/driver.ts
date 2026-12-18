@@ -48,12 +48,22 @@ export async function step(p: Phone): Promise<boolean> {
     const phase = await page.locator('.gs').first().getAttribute('data-phase', quick).catch(() => null)
     if (!phase) return false
     p.seen.add(phase)
+    // The deck is shuffled by a tap (a test cannot shake the phone). It carries on by itself once started.
+    const shuffle = page.getByRole('button', { name: 'Shuffle the deck' })
+    if (await shuffle.isVisible()) {
+      await tap(shuffle)
+      p.seen.add('shuffle')
+      // One tap is one riffle; the table comes back when it is over.
+      await shuffle.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {})
+      return true
+    }
+    if (await page.getByRole('region', { name: 'Shuffle' }).isVisible()) p.seen.add('theirShuffle')
     const deal = page.getByRole('button', { name: 'Deal', exact: true })
     if (await deal.isVisible()) { await tap(deal); return true }
     const cut = page.getByRole('button', { name: 'Cut the deck' })
     if (await cut.isVisible()) {
       // Hold the deck, slide along it, and let go.
-      const box = (await cut.boundingBox())!
+      const box = (await cut.boundingBox(quick))!
       const y = box.y + box.height / 2, from = box.x + box.width * (0.1 + Math.random() * 0.3), to = box.x + box.width * (0.5 + Math.random() * 0.4)
       await page.mouse.move(from, y)
       await page.mouse.down()

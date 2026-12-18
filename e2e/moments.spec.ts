@@ -127,6 +127,8 @@ for (const local of [true, false])
     expect(await said(page)).toEqual(local ? [richard] : [])
     await v.click()
     await expect(v).toHaveCount(0)
+    // The deck is shuffled before anyone cuts for the deal.
+    await page.getByRole('button', { name: 'Shuffle the deck' }).click()
     await expect(page.getByRole('button', { name: 'Cut the deck' })).toBeVisible()
     expect(p.errors).toEqual([])
   })

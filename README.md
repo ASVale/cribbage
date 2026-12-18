@@ -28,6 +28,29 @@ Choose "Play the family" on the Home screen to play the family, run by the compu
 
 How hard each one is was measured, not guessed: see [docs/LADDER.md](docs/LADDER.md).
 
+## The family deck, the shuffle and the cut
+
+The jacks, queens and kings are the family: Jack on the red jacks, Adam on the black jacks, Rachel on the red queens, Helena on the black queens, Simon on the red kings and Richard on the black kings. "Family face cards" under Profile switches back to plain crowns.
+
+Before the cut for deal, and before every deal after the first, the deck is shuffled on screen. When it is your shuffle, shake the phone or tap the deck; other players' shuffles play by themselves. An iPhone has to ask before it lets the app feel the shake, so there the first tap on the deck brings up the question; say yes and shake away. It asks again each time the app has been closed. "Shake to shuffle" under Profile turns the step off. The shuffle is for show: the cards come from the phone's secure dice when they are dealt ([docs/FAIRNESS.md](docs/FAIRNESS.md)).
+
+To cut, hold the deck, slide along it and let go. The cards above your finger are lifted off, set down beside the rest, and the rest goes on top.
+
+There are four shuffles and four cuts. Riffle and the straight cut are there from the start; the others are won with badges and chosen under Profile, where "Try them" lets you play with the ones you have:
+
+| | How to win it |
+|---|---|
+| Overhand shuffle | Win a game |
+| Wash shuffle | Get skunked |
+| Bridge shuffle | Win 10 games |
+| Three piles cut | Win a three-player game |
+| Running cut | Play the daily hand 7 days in a row |
+| Swing cut | Beat every member of the family |
+
+Each phone shows its own owner's styles, for other players' shuffles too. To add one, see `src/ui/game/deckMoves.ts`.
+
+To change who is on which card, edit `courtPerson` in `src/ui/cards/court.tsx`. The faces come from `src/ui/kit/people.tsx`, so a change to someone's picture changes their cards too. How hard a shake has to be is set at the top of `src/ui/game/shake.ts`, with tests beside it.
+
 ## Christmas
 
 From 1 December to 5 January the app dresses up by itself, going by the phone's own date: a Santa hat on every person's picture, a Christmas board, wrapped cards, festive pegs and a little snow. One switch under Profile, "Christmas", turns all of it off.

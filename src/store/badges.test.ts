@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FAMILY_IDS, opponentSeat, type OpponentId } from '../ai/family'
 import type { GameRecord } from '../engine/types'
-import { BADGES, CARD_BACK_CHOICES, PEG_CHOICES, evaluateBadges, isUnlocked } from './badges'
+import { BADGES, CARD_BACK_CHOICES, CUT_CHOICES, PEG_CHOICES, SHUFFLE_CHOICES, evaluateBadges, isUnlocked, unlockedBy } from './badges'
+import { CUT_STYLES, DEFAULT_SETTINGS, readSettings, SHUFFLE_STYLES } from './persist'
 import { NOW, deal, game, hp, human } from './fixtures'
 import { addRecord, bossUnlocked, deleteRecord, exportBackup, getData, importBackup, reloadStore, syncBadges } from './store'
 
@@ -25,10 +26,38 @@ beforeEach(() => {
   reloadStore()
 })
 
+describe('shuffles and cuts', () => {
+  it('every style can be picked, the first of each is free and the rest are won', () => {
+    expect(SHUFFLE_CHOICES.map(c => c.id).sort()).toEqual([...SHUFFLE_STYLES].sort())
+    expect(CUT_CHOICES.map(c => c.id).sort()).toEqual([...CUT_STYLES].sort())
+    for (const list of [SHUFFLE_CHOICES, CUT_CHOICES]) {
+      expect(list[0].needs).toBeUndefined()
+      for (const c of list.slice(1)) expect(isUnlocked(c, {}), c.id).toBe(false)
+    }
+    expect(DEFAULT_SETTINGS.shuffleStyle).toBe(SHUFFLE_CHOICES[0].id)
+    expect(DEFAULT_SETTINGS.cutStyle).toBe(CUT_CHOICES[0].id)
+  })
+  it('a badge says what it opens', () => {
+    expect(unlockedBy('skunked')).toBe('the wash shuffle')
+    expect(unlockedBy('three')).toBe('the three piles cut')
+    expect(unlockedBy('first-win')).toBe('the beans card back, the bean peg and the overhand shuffle')
+    expect(unlockedBy('family')).toBe('the crown peg and the swing cut')
+    expect(unlockedBy('hand-29')).toBeNull()
+  })
+  it('settings saved before there were styles get the plain ones, and a style that does not exist is refused', () => {
+    const old = { ...DEFAULT_SETTINGS } as Record<string, unknown>
+    delete old.shuffleStyle
+    delete old.cutStyle
+    expect(readSettings(old)).toEqual(DEFAULT_SETTINGS)
+    expect(readSettings({ ...DEFAULT_SETTINGS, shuffleStyle: 'wash', cutStyle: 'swing' })).toMatchObject({ shuffleStyle: 'wash', cutStyle: 'swing' })
+    expect(() => readSettings({ ...DEFAULT_SETTINGS, cutStyle: 'slap' })).toThrow()
+  })
+})
+
 describe('badges', () => {
   it('have unique ids, and every look that is won names a real badge', () => {
     expect(new Set(BADGES.map(b => b.id)).size).toBe(BADGES.length)
-    for (const u of [...CARD_BACK_CHOICES, ...PEG_CHOICES]) if (u.needs) expect(BADGES.some(b => b.id === u.needs), u.id).toBe(true)
+    for (const u of [...CARD_BACK_CHOICES, ...PEG_CHOICES, ...SHUFFLE_CHOICES, ...CUT_CHOICES]) if (u.needs) expect(BADGES.some(b => b.id === u.needs), u.id).toBe(true)
     expect(isUnlocked(CARD_BACK_CHOICES[0], {})).toBe(true)
     expect(isUnlocked({ needs: 'first-win' }, {})).toBe(false)
     expect(isUnlocked({ needs: 'first-win' }, { 'first-win': 1 })).toBe(true)

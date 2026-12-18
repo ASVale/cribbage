@@ -1,4 +1,4 @@
-import { forwardRef, type CSSProperties } from 'react'
+import { forwardRef, useCallback, useRef, type CSSProperties } from 'react'
 import { cardName } from '../../engine/score'
 import type { GameView } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
@@ -34,12 +34,17 @@ export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, re
   const pileW = Math.max(tw, p.width - (tw + 22) * 2 - 8)
   const step = pile.length > 1 ? Math.min(tw * 0.55, (pileW - tw) / (pile.length - 1)) : 0
   const cribN = view.cribCount
+  // Where the deck goes back to after a cut.
+  const deckPlace = useRef<HTMLElement | null>(null)
+  const { setDeck } = p
+  const placeDeck = useCallback((el: HTMLElement | null) => { deckPlace.current = el; setDeck(el) }, [setDeck])
+  const deckHome = useCallback(() => deckPlace.current?.getBoundingClientRect(), [])
 
   return (
     <div className="table" ref={ref}>
       <div className="table-deck">
         {p.canCut
-          ? <span className="deck-gone" ref={p.setDeck} style={{ width: tw, height: tw * 1.4 }} />
+          ? <span className="deck-gone" ref={placeDeck} style={{ width: tw, height: tw * 1.4 }} />
           : (
             <div className="deck" ref={p.setDeck} aria-label={view.starter !== null ? `Deck. Starter: ${cardName(view.starter)}` : 'Deck'} role="group">
               {view.deckCount > 0 && <>
@@ -74,7 +79,7 @@ export const Table = forwardRef<HTMLDivElement, TableProps>(function Table(p, re
             </span>
           )}
         </div>}
-        {p.canCut && <CutSpread n={view.deckCount} tw={tw} onCut={p.onCut} wide />}
+        {p.canCut && <CutSpread n={view.deckCount} tw={tw} onCut={p.onCut} wide home={deckHome} />}
         {!p.canCut && <div className="pile" style={{ width: pile.length ? tw + step * (pile.length - 1) : tw, height: tw * 1.4 }}>
           {pile.map((c, i) => {
             const who = view.played.find(x => x.card === c)?.seat ?? 0

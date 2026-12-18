@@ -28,7 +28,7 @@ export function Rules() {
         <p>Be first to move your pegs round the board to 121, or 61 in a short game. Points come from the cards you play and the hand you keep.</p>
       </Block>
       <Block title="1. Deal and throw">
-        <p>With 2 players you get six cards and throw two face down to the crib. With 3 players you get five and throw one. The crib belongs to the dealer and is counted last.</p>
+        <p>The dealer shuffles: shake the phone, or tap the deck. With 2 players you get six cards and throw two face down to the crib. With 3 players you get five and throw one. The crib belongs to the dealer and is counted last.</p>
       </Block>
       <Block title="2. The cut">
         <p>The player after the dealer cuts the deck and the top card is turned up. It counts with every hand. If it is a jack, the dealer pegs 2 for his heels.</p>
