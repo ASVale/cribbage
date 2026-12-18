@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-18
+- Play the family (`screens/FamilyGame.tsx`, route `#/new/family`, `ai/family.ts`): the seven drawn people as computer opponents. Each has a level and a style (`Style`: how they throw, how carefully they peg, how much they catch in muggins), read by `ai/bot.ts` from the seat's picture, so a family game is an ordinary `bot` game. They greet you, react to big hands and have last words (`HELLO_LINES`, `LOST_LINES` in `game/voices.ts`).
+- The Muggins: a hidden eighth opponent who appears once all seven are beaten, a masked imp who takes the points you miss. He always plays 2 players to 121 with muggins. Beating him unlocks his picture in the avatar picker (`BOSS_AVATARS`), the mask card back and a badge.
+- Progress is saved on the phone: `AppData.family` (`beaten` by opponent with the time, `boss`), written in `addRecord` (`store/store.ts`), kept when games are deleted, included in backups, merged on restore. Only wins by the phone's owner count; a win over the boss counts only once all seven are beaten.
+- Badges (`store/badges.ts`, screen `#/badges`): 24, worked out from saved games, daily hands and family progress, so older games earn them the first time the app opens (`syncBadges`). Once earned a badge stays (`AppData.badges`), even if the games are deleted. One is secret until earned.
+- Your own card backs and pegs (`screens/Looks.tsx`): four new card backs and four peg shapes, most unlocked by badges (`CARD_BACK_CHOICES`, `PEG_CHOICES`). Peg shapes show only on the owner's phone, on their own track; nothing new is sent to other phones.
+- Family trophy (`store/league.ts`, screen `#/league`): a table for each month from the games on this phone. Win 2 points, skunk 3, double skunk 4. Three games in the month are needed to hold the trophy. Guests are joined by name. A switch adds games against the computer. The trophy shows beside the holder on Home and Friends.
+- Hand of the game (`game/BestHand.tsx`, `handOfGame.ts`, `shareHand.ts`): the biggest hand or crib of a game on the result screen and in History, with a replay of the count and a Share button that makes a square picture. The picture goes to the phone's share sheet, or is saved as `cribbage-hand.png` where there is none. It is drawn on the phone and holds the cards, the score and the player's name.
+- Baked beans now fall only when Alex is at the table, by face (`preset:alex`) or by name (`alexPlays` in `game/Moments.tsx`): for a win, a 29 and a win in Just the board. Everyone else gets confetti. The Easter egg on Home still drops beans.
+- The result screen lists new badges and family news (`News` in `game/GameOver.tsx`).
+- Browser tests: `e2e/family.spec.ts` plays a full game against a family member and checks the boss unlock, the looks, badges, trophy and the shared picture. The test player can now play with some thought (`Phone.smart` in `e2e/driver.ts`).
+
 ## 2026-12-17
 - Just the board (`src/ui/scoreboard/`, route `#/board`): the pegging board on its own, for a game with real cards. 2 or 3 players, 121 or 61 holes, six boards, eight peg colours, names. Drag a peg (either one, along its own track) or tap a name and type points or the right total; the back peg then jumps past the front one. Undo, skunks, win. Rules in `model.ts`, kept on the phone under `cribbage.board.v1`, separate from the stats and not in backups.
 - Three new boards for every mode: cherry, ocean, baked beans. Boards are now picked by picture (`board/BoardStyles.tsx`). An older version of the app cannot read a backup made with one of the new boards.

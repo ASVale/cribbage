@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
-import { corruptText, dropCorrupt, recoverCorrupt } from '../../store/store'
+import { BOSS_ID, FAMILY_IDS } from '../../ai/family'
+import { trophyHolder } from '../../store/league'
+import { bossUnlocked, corruptText, dropCorrupt, recoverCorrupt } from '../../store/store'
 import { deviceKV, readSaved } from '../../net/saved'
 import { Avatar, Icon, Sheet } from '../kit'
 import type { Emote } from '../../net/types'
@@ -14,6 +16,7 @@ import { RecordRow } from './records'
 import { continueGame } from './StartGuard'
 import { riskOfSaved } from './startRisk'
 import { toast } from './toast'
+import { Trophy } from './Trophy'
 
 function greeting(h = new Date().getHours()) {
   return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
@@ -67,7 +70,7 @@ function Unreadable() {
 }
 
 const EGG: Emote[] = ['hello', 'lucky', 'thinking', 'hurry', 'ouch', 'laugh', 'gg']
-const BEANS = { kind: 'win' } as const
+const BEANS = { kind: 'win', beans: true } as const
 
 export function Home() {
   const data = useAppData()
@@ -81,6 +84,14 @@ export function Home() {
   const recent = useMemo(() => [...data.records].sort((a, b) => b.endedAt - a.endedAt).slice(0, 4), [data.records])
 
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const holdsTrophy = useMemo(() => !!trophyHolder(data.records, profile.id)?.me, [data.records, profile.id])
+  // The face on the family card is whoever is next: the first one not beaten yet, then the newcomer.
+  const { beaten, boss } = data.family
+  const nextUp = FAMILY_IDS.find(id => beaten[id] === undefined) ?? (bossUnlocked(data.family) ? BOSS_ID : 'helena')
+  const beatenCount = FAMILY_IDS.filter(id => beaten[id] !== undefined).length
+  const familyText = boss !== null ? 'All beaten, the Muggins too. Play anyone again.'
+    : beatenCount === FAMILY_IDS.length ? 'You beat all seven. Somebody new is waiting.'
+      : beatenCount ? `${beatenCount} of 7 beaten. Beat them all to see who turns up.` : 'Seven faces, seven ways of playing. Beat them all.'
 
   // Keep tapping your own name.
   const [egg, setEgg] = useState(0)
@@ -119,7 +130,7 @@ export function Home() {
         <a href="#/profile" aria-label="Your profile"><Avatar profile={profile} size={56} ring="var(--green)" mood={EGG[egg - 1]} /></a>
         <div className="grow">
           <p className="dim small">{greeting()}</p>
-          <h1 onClick={tapName}>{profile.name}</h1>
+          <h1 onClick={tapName}>{profile.name}{holdsTrophy && <> <Trophy size={22} label="You hold the family trophy" /></>}</h1>
           <div className="hello-stats">
             {stats.games
               ? <><span>Win rate <b>{pct(stats.winRate)}</b></span><span><b>{stats.games}</b> games</span></>
@@ -187,6 +198,7 @@ export function Home() {
           <ModeCard art={<ArtOnline />} title="Play online" text="Friends on their own phones, by code or link." href="#/online" />
           <ModeCard art={<ArtLocal />} title="Same phone" text="Pass this phone around the table." href="#/new/local" />
           <ModeCard art={<ArtBot />} title="Play the computer" text="Three levels, from gentle to sharp." href="#/new/bot" accent />
+          <ModeCard art={<Avatar profile={{ name: '', avatar: `preset:${nextUp}` }} size={52} />} title="Play the family" text={familyText} href="#/new/family" />
           <ModeCard art={<ArtBoard />} title="Just the board" text="Playing with real cards? Peg the score here." href="#/board" />
         </div>
       </Section>

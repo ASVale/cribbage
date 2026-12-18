@@ -6,7 +6,9 @@ import {
   MAX_FRIENDS, MAX_RECORDS, cleanName, compactRecord, emptyData, isCompacted, nameError, presetFor, readData, readPicks,
   readRecord, readSettings, serialize, validAvatar, validDate,
 } from './persist'
-import type { AppData, DailyResult, Settings } from './types'
+import { BOSS_ID, FAMILY_IDS, beatenIn, type OpponentId } from '../ai/family'
+import { withBadges } from './badges'
+import type { AppData, DailyResult, FamilyProgress, Settings } from './types'
 
 /**
  * All saved data lives in memory and under one localStorage key. getData() returns the same object until
@@ -301,7 +303,28 @@ export function addRecord(r: GameRecord) {
   let at = kept.length
   while (at > 0 && kept[at - 1].endedAt > rec.endedAt) at--
   const records = [...kept.slice(0, at), rec, ...kept.slice(at)]
-  commit(compactOld({ ...d, records }, FULL_RECORDS))
+  commit(withBadges(compactOld({ ...d, records, family: withBeaten(d.family, beatenIn(rec), rec.endedAt) }, FULL_RECORDS), rec.endedAt))
+}
+
+/** Marks opponents as beaten. The first time stands; the last opponent only counts once the family has all been beaten. */
+function withBeaten(family: FamilyProgress, ids: OpponentId[], at: number): FamilyProgress {
+  let next = family
+  for (const id of ids) {
+    if (id === BOSS_ID) {
+      if (next.boss === null && bossUnlocked(next)) next = { ...next, boss: at }
+    } else if (next.beaten[id] === undefined) next = { ...next, beaten: { ...next.beaten, [id]: at } }
+  }
+  return next
+}
+
+/** True once every member of the family has been beaten: the last opponent can be played. */
+export const bossUnlocked = (family: FamilyProgress) => FAMILY_IDS.every(id => family.beaten[id] !== undefined)
+
+/** Gives badges already earned by games played before badges existed. Does nothing when there is nothing new. */
+export function syncBadges() {
+  const d = getData()
+  const next = withBadges(d)
+  if (next !== d) commit(next)
 }
 
 export function deleteRecord(id: string) {
@@ -333,7 +356,7 @@ export function saveDaily(r: DailyResult) {
   } else if (old.playedOut === null && r.playedOut) {
     next = { ...old, playedOut: r.playedOut }
   } else return
-  commit({ ...d, daily: { ...d.daily, [r.date]: next } })
+  commit(withBadges({ ...d, daily: { ...d.daily, [r.date]: next } }))
 }
 
 // ---- Backup
@@ -351,7 +374,7 @@ export function importBackup(text: string): { ok: true } | { ok: false; error: s
       return { ok: false, error: 'This is not a cribbage backup file.' }
     }
     if ((file as { version?: unknown }).version !== 1) return { ok: false, error: 'This backup is from a different version.' }
-    next = compactOld(readData((file as { data?: unknown }).data), FULL_RECORDS)
+    next = withBadges(compactOld(readData((file as { data?: unknown }).data), FULL_RECORDS))
   } catch {
     return { ok: false, error: 'This backup file is damaged or not valid. Nothing was changed.' }
   }
@@ -413,7 +436,17 @@ export function recoverCorrupt(): { ok: true; added: number } | { ok: false } {
   const friends = [...d.friends, ...newFriends].slice(0, MAX_FRIENDS)
   const daily = { ...old.daily, ...d.daily }
   const added = (records.length - d.records.length) + (friends.length - d.friends.length) + (Object.keys(daily).length - Object.keys(d.daily).length)
-  commit(compactOld({ ...d, profile, records, friends, daily }, FULL_RECORDS))
+  // Progress and badges only ever add up: what either copy has is kept, at its earliest time.
+  const first = (a: Record<string, number>, b: Record<string, number>) => {
+    const out = { ...a }
+    for (const k of Object.keys(b)) out[k] = out[k] === undefined ? b[k] : Math.min(out[k], b[k])
+    return out
+  }
+  const family: FamilyProgress = {
+    beaten: first(d.family.beaten, old.family.beaten),
+    boss: d.family.boss === null ? old.family.boss : old.family.boss === null ? d.family.boss : Math.min(d.family.boss, old.family.boss),
+  }
+  commit(withBadges(compactOld({ ...d, profile, records, friends, daily, family, badges: first(d.badges, old.badges) }, FULL_RECORDS)))
   if (storageOk) dropCorrupt()
   return { ok: true, added }
 }

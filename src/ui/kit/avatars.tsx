@@ -3,7 +3,7 @@ import { madeArt } from './made'
 import { PEOPLE, person } from './people'
 
 /** Original preset avatars, drawn for this app on a 64 x 64 grid. */
-interface Preset { id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true }
+interface Preset { id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true; boss?: true }
 
 const INK = '#1d1b19'
 const CREAM = '#fffdf8'
@@ -174,6 +174,23 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
+    // The last opponent: a masked imp in a burglar's hat and striped jumper, who takes the points you miss. Hidden from the picker until beaten.
+    id: 'themuggins', label: 'The Muggins', bg: '#27344f', boss: true,
+    art: <>
+      <path d="M7 66 Q9 51 24 48 L40 48 Q55 51 57 66 Z" fill={INK} />
+      <path d="M15 53.4 Q32 49.6 49 53.4 M10.4 60.6 Q32 56 53.6 60.6" stroke={CREAM} strokeWidth="3.2" fill="none" />
+      <path d="M18.4 28.6 L5.6 22.4 L16.6 38 Z M45.6 28.6 L58.4 22.4 L47.4 38 Z" fill="#86b85a" stroke="#4f7d33" strokeWidth="1.4" strokeLinejoin="round" />
+      <ellipse cx="32" cy="32" rx="15" ry="14.6" fill="#9ccc6b" stroke="#4f7d33" strokeWidth="1.6" />
+      <path d="M16.4 23 Q16.6 6.6 32 6.6 Q47.4 6.6 47.6 23 Q32 19 16.4 23 Z" fill="#3b4459" stroke="#232a3a" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M15.2 25.4 Q32 19.6 48.8 25.4 L48.4 20.6 Q32 15.4 15.6 20.6 Z" fill="#56617c" stroke="#232a3a" strokeWidth="1" strokeLinejoin="round" />
+      <path d="M17 28.6 Q32 25 47 28.6 L46.4 34 Q39.4 38.6 32 34.2 Q24.6 38.6 17.6 34 Z" fill={INK} />
+      <path d="M21.4 31.8 Q25.6 28.4 29.6 31.8 Q25.6 33.6 21.4 31.8 Z M34.4 31.8 Q38.6 28.4 42.6 31.8 Q38.6 33.6 34.4 31.8 Z" fill="#fff" />
+      <circle cx="27" cy="31.5" r="1.25" fill={INK} /><circle cx="40" cy="31.5" r="1.25" fill={INK} />
+      <path d="M24.6 40.4 Q33 45.4 41 38.2" stroke="#2f4f1c" strokeWidth="2" fill="none" strokeLinecap="round" />
+      <path d="M34 41.5 L36.8 40.5 L37.5 43.2 L35 44 Z" fill="#f0b23e" />
+    </>,
+  },
+  {
     id: 'bot-easy', label: 'Computer, easy', bg: '#3f6b4a', bot: true,
     art: botArt('#dfe8d8', '#8fe07a', <path d="M25 41 Q32 46 39 41" stroke={INK} strokeWidth="2.4" fill="none" strokeLinecap="round" />),
   },
@@ -187,10 +204,12 @@ const PRESETS: Preset[] = [
   },
 ]
 
-/** All presets. Entries with `bot` are for computer players and are left out of the picker. */
-export const PRESET_AVATARS: { id: string; label: string; bot?: boolean; person?: boolean }[] =
-  PRESETS.map(p => ({ id: p.id, label: p.label, ...(p.bot ? { bot: true } : {}), ...(p.person ? { person: true } : {}) }))
-export const PICKABLE_AVATARS = PRESET_AVATARS.filter(p => !p.bot)
+/** All presets. Entries with `bot` are for computer players and are left out of the picker; `boss` has to be won first. */
+export const PRESET_AVATARS: { id: string; label: string; bot?: boolean; person?: boolean; boss?: boolean }[] =
+  PRESETS.map(p => ({ id: p.id, label: p.label, ...(p.bot ? { bot: true } : {}), ...(p.person ? { person: true } : {}), ...(p.boss ? { boss: true } : {}) }))
+export const PICKABLE_AVATARS = PRESET_AVATARS.filter(p => !p.bot && !p.boss)
+/** Pictures that are won, not picked: shown in the picker only once they have been earned. */
+export const BOSS_AVATARS = PRESET_AVATARS.filter(p => p.boss)
 /** What a new player may start with. Faces are left out, so nobody starts as somebody else. */
 export const STARTER_AVATARS = PICKABLE_AVATARS.filter(p => !p.person)
 

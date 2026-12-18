@@ -25,6 +25,11 @@ Cribbage web app for phones. Full plan and decisions: `docs/PLAN.md`. Read it be
 
 - Keep it smooth: animate only `transform` and `opacity` (never filters, shadows, sizes or backgrounds); keep drawings memoised and pass them the same objects and handlers; load heavy libraries when first needed; put start-up work in `whenIdle`. An element moved by a big transform needs a clipping parent (`overflow: clip`), or the screen can scroll sideways.
 - A new board style goes in four places: `Settings['board']` (`store/types.ts`), `readSettings` (`store/persist.ts`), `THEMES` (`ui/board/Board.tsx`) and `BOARD_STYLES` (`ui/scoreboard/model.ts`), with its label in `ui/board/BoardStyles.tsx`.
+- A new card back or peg shape goes in: `Settings['cardBack']` or `Settings['peg']` (`store/types.ts`), `CARD_BACKS` or `PEG_STYLES` (`store/persist.ts`), `CARD_BACK_CHOICES` or `PEG_CHOICES` with the badge that unlocks it (`store/badges.ts`), and its drawing (`.pc-back-*` in `ui/cards/cards.css`, or `PEG_PATHS` in `ui/board/Board.tsx`).
+- A new badge is one entry in `BADGES` plus its rule in `evaluateBadges` (`store/badges.ts`). Badges are sticky: never remove an id that phones may have saved, and unknown ids are dropped on load.
+- A new family opponent is an entry in `OPPONENTS` (`ai/family.ts`), a drawn preset with the same id (`ui/kit`) and lines in every table in `ui/game/voices.ts`. A computer seat is a family opponent when its picture is `preset:<id>`; that is how the bot finds its style. The lines are public: first names only, kind, nothing private.
+- Family progress and badges (`AppData.family`, `AppData.badges`) are kept apart from the saved games on purpose, so deleting games or reaching the storage limit never takes them away.
+- Do not name two files the same apart from capitals (`bestHand.ts` beside `BestHand.tsx`): Windows treats them as one.
 
 ## Interfaces between modules
 See `.ai/interfaces.md`.

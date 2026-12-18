@@ -1,6 +1,7 @@
 import { memo, type CSSProperties } from 'react'
 import { cardName, RANKS, rankOf, suitOf } from '../../engine/score'
 import type { Card } from '../../engine/types'
+import type { Settings } from '../../store/types'
 import { useAppData } from '../../store/store'
 import { Pip, suitColour } from './suits'
 import './cards.css'
@@ -19,7 +20,7 @@ interface PlayingCardProps {
   className?: string
   style?: CSSProperties
   /** Force a back colour (otherwise from settings). */
-  back?: 'green' | 'red' | 'blue'
+  back?: Settings['cardBack']
 }
 
 /** Pip centres on the 100 x 140 card, for ace to ten. Pips below the middle are drawn upside down. */

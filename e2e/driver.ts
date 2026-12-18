@@ -1,9 +1,14 @@
 import type { Browser, Page } from '@playwright/test'
 import { handCombos, matchSelection, pegCombos, comboKey } from '../src/engine/score'
 import type { Combo } from '../src/engine/types'
+import { rankThrows } from '../src/ai/discard'
 
 /** A phone-sized player in its own browser profile, driven only through what is on screen. */
-export interface Phone { page: Page; name: string; errors: string[]; taps: number; seen: Set<string>; missed: string }
+export interface Phone {
+  page: Page; name: string; errors: string[]; taps: number; seen: Set<string>; missed: string
+  /** Throws and pegs with some thought, for a test that would like to win. Otherwise the first cards go. */
+  smart?: boolean
+}
 
 export async function newPhone(browser: Browser, name: string, url: string, avatar?: string): Promise<Phone> {
   const context = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true })
@@ -58,14 +63,23 @@ export async function step(p: Phone): Promise<boolean> {
       if (!(await main.isVisible())) return false
       const held = await cardsOf(page, '.gs-hand button[data-card]')
       const need = held.length === 6 ? 2 : 1
-      for (const c of held.slice(0, need)) await tap(page.locator(`.gs-hand button[data-card="${c}"]`))
+      const out = p.smart ? rankThrows(held, false, need === 2 ? 2 : 3)[0].thrown : held.slice(0, need)
+      for (const c of out) await tap(page.locator(`.gs-hand button[data-card="${c}"]`))
       await tap(main)
       return true
     }
     if (phase === 'play') {
       const held = await cardsOf(page, '.gs-hand button[data-card]')
       if (!held.length) return false
-      await tap(page.locator(`.gs-hand button[data-card="${held[0]}"]`))
+      let card = held[0]
+      if (p.smart) {
+        // Take the points on offer; otherwise keep the low cards for later.
+        const pile = await cardsOf(page, '.pile [data-card]')
+        const worth = (c: number) => pegCombos([...pile, c], null).reduce((n, x) => n + x.points, 0) * 100 + Math.min(c % 13 + 1, 10)
+        const can = await cardsOf(page, '.gs-hand button[data-card]:not([disabled]):not(.pc-dim)')
+        card = (can.length ? can : held).reduce((a, b) => (worth(b) > worth(a) ? b : a))
+      }
+      await tap(page.locator(`.gs-hand button[data-card="${card}"]`))
       return true
     }
     const done = page.locator('.bar-done')

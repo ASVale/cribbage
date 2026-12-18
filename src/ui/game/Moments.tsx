@@ -14,8 +14,12 @@ export interface SpokenLine extends Line { profile: PlayerProfile; aloud: boolea
 export type Moment =
   | { kind: 'versus'; lines: SpokenLine[] }
   | { kind: 'hand'; seat: number; profile: PlayerProfile; points: number; whose: string; quip: SpokenLine | null }
-  | { kind: 'perfect'; seat: number; profile: PlayerProfile; whose: string; quip: SpokenLine | null }
-  | { kind: 'win' }
+  | { kind: 'perfect'; seat: number; profile: PlayerProfile; whose: string; quip: SpokenLine | null; beans?: boolean }
+  | { kind: 'win'; beans?: boolean }
+
+/** Baked beans are Alex's: they fall only when Alex is at the table, by face or by name. Everyone else gets confetti. */
+export const alexPlays = (seats: { name: string; avatar?: string }[]) =>
+  seats.some(s => s.avatar === 'preset:alex' || s.name.trim().toLowerCase() === 'alex')
 
 export const BIG_HAND = 20
 export const PERFECT_HAND = 29
@@ -27,17 +31,27 @@ export const PERFECT_HAND = 29
 export const spoken = (l: Line, seats: SeatInfo[], mySeats: number[]): SpokenLine =>
   ({ ...l, profile: seats[l.seat], aloud: mySeats.length > 1 || !mySeats.includes(l.seat) })
 
-/** The banter before the first cut, if two of the drawn people are playing each other. */
+/**
+ * The words before the first cut: two of the drawn people trading lines, or a computer opponent greeting the player.
+ * A lone speaker faces the phone's owner, who stands there without a line.
+ */
 export function versusMoment(view: GameView, mySeats: number[]): Moment | null {
-  const lines = openingLines(view.seats, view.id)
-  return lines && { kind: 'versus', lines: lines.map(l => spoken(l, view.seats, mySeats)) }
+  const said = openingLines(view.seats, view.id)
+  if (!said) return null
+  const lines = said.map(l => spoken(l, view.seats, mySeats))
+  if (lines.length === 1) {
+    const from = lines[0].seat
+    const facing = mySeats.find(s => s !== from) ?? view.seats.findIndex((_, s) => s !== from)
+    lines.push({ seat: facing, id: lines[0].id, text: '', profile: view.seats[facing], aloud: false })
+  }
+  return { kind: 'versus', lines }
 }
 
 /** Reads lines out one after another, each after its delay. Stops when the scene goes away. */
 export function useSpoken(lines: SpokenLine[], delays: number[]) {
   const said = useRef(lines)
   useEffect(() => {
-    const timers = said.current.map((l, i) => (l.aloud ? window.setTimeout(() => speak(l.text, VOICE_STYLE[l.id]), delays[i]) : 0))
+    const timers = said.current.map((l, i) => (l.aloud && l.text ? window.setTimeout(() => speak(l.text, VOICE_STYLE[l.id]), delays[i]) : 0))
     return () => timers.forEach(t => clearTimeout(t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -46,16 +60,17 @@ export function useSpoken(lines: SpokenLine[], delays: number[]) {
 /** What is worth celebrating in these events, in order. */
 export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[]): Moment[] {
   const out: Moment[] = []
+  const beans = alexPlays(view.seats)
   for (const e of events) {
     if (e.type === 'points' && (e.reason === 'hand' || e.reason === 'crib') && e.points >= BIG_HAND) {
       const whose = `${possessive(view, e.seat, mySeats.length === 1 ? mySeats[0] : -1)} ${e.reason}`
       const line = bigHandLine(view.seats, e.seat)
       const quip = line && spoken(line, view.seats, mySeats)
       const base = { seat: e.seat, profile: view.seats[e.seat], whose: whose[0].toUpperCase() + whose.slice(1), quip }
-      out.push(e.points === PERFECT_HAND ? { kind: 'perfect', ...base } : { kind: 'hand', points: e.points, ...base })
+      out.push(e.points === PERFECT_HAND ? { kind: 'perfect', ...base, beans } : { kind: 'hand', points: e.points, ...base })
     }
     // Nothing rains on the player who just lost.
-    if (e.type === 'gameOver' && mySeats.includes(e.winner)) out.push({ kind: 'win' })
+    if (e.type === 'gameOver' && mySeats.includes(e.winner)) out.push({ kind: 'win', beans })
   }
   return out
 }
@@ -70,9 +85,11 @@ const spread = (i: number, salt: number) => {
   return x - Math.floor(x)
 }
 
-function Rain({ count }: { count: number }) {
+const CONFETTI = ['#e5534b', '#4f9cf0', '#f0b23e', '#5fb85a', '#fff8e6']
+
+function Rain({ count, beans }: { count: number; beans?: boolean }) {
   return (
-    <div className="rain">
+    <div className="rain" data-rain={beans ? 'beans' : 'confetti'}>
       {Array.from({ length: count }, (_, i) => {
         const size = 20 + spread(i, 1) * 18
         const style = {
@@ -80,7 +97,12 @@ function Rain({ count }: { count: number }) {
           animationDelay: `${spread(i, 3) * 2.2}s`, animationDuration: `${1.9 + spread(i, 4) * 1.2}s`,
           '--turn': `${(spread(i, 5) - .5) * 900}deg`, '--drift': `${(spread(i, 6) - .5) * 90}px`,
         } as CSSProperties
-        return <svg key={i} className="rain-bean" viewBox="-4 -4 8 8" style={style}>{bean}</svg>
+        const colour = CONFETTI[i % CONFETTI.length]
+        return (
+          <svg key={i} className="rain-bean" viewBox="-4 -4 8 8" style={style}>
+            {beans ? bean : i % 3 ? <rect x="-3" y="-1.5" width="6" height="3" rx=".7" fill={colour} /> : <circle r="2" fill={colour} />}
+          </svg>
+        )
       })}
     </div>
   )
@@ -120,7 +142,7 @@ function Versus({ lines }: { lines: SpokenLine[] }) {
           <Avatar profile={l.profile} size={132} ring={`var(--peg-${l.seat})`} mood="lucky" />
           <div className="vs-words">
             <b className="vs-name">{l.profile.name}</b>
-            <span className="vs-line">{l.text}</span>
+            {l.text && <span className="vs-line">{l.text}</span>}
           </div>
         </div>
       ))}
@@ -143,7 +165,7 @@ export function MomentLayer({ moment, onDone }: { moment: Moment | null; onDone:
   if (!moment) return null
 
   let body: ReactNode
-  if (moment.kind === 'win') body = <Rain count={46} />
+  if (moment.kind === 'win') body = <Rain count={46} beans={moment.beans} />
   else if (moment.kind === 'versus') body = <Versus lines={moment.lines} />
   else if (moment.kind === 'hand') body = (
     <div className="moment-card">
@@ -156,7 +178,7 @@ export function MomentLayer({ moment, onDone }: { moment: Moment | null; onDone:
     </div>
   )
   else body = <>
-    <Rain count={60} />
+    <Rain count={60} beans={moment.beans} />
     <div className="moment-card is-perfect">
       <span className="rays" />
       <Burst count={30} />

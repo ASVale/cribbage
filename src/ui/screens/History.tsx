@@ -1,4 +1,5 @@
 import type { DealRecord, GameRecord } from '../../engine/types'
+import { BestHand } from '../game/BestHand'
 import { Avatar, Icon } from '../kit'
 import { addFriend, useAppData } from './deps'
 import { MiniCard, MiniCards } from './MiniCard'
@@ -28,7 +29,7 @@ export function History({ id }: { id: string }) {
         <div className="grow">
           <h2>{w ? 'You won' : `${r.seats[r.winner].name} won`}{r.skunks.some(Boolean) ? ` · ${SKUNK[Math.max(...r.skunks)]}` : ''}</h2>
           <p className="dim small">{MODE_LABEL[r.mode]} · {r.config.players} players · {r.config.target} · {new Date(r.endedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>
-          <p className="dim small">{w ? `By ${margin(r)} points` : `${-margin(r)} points short`} · {r.history.length} deals</p>
+          <p className="dim small">{w ? `By ${margin(r)} points` : `${-margin(r)} points short`} · {r.history.length} {r.history.length === 1 ? 'deal' : 'deals'}</p>
         </div>
       </div>
 
@@ -50,6 +51,8 @@ export function History({ id }: { id: string }) {
           </div>
         ))}
       </div>
+
+      <BestHand history={r.history} seats={r.seats} me={r.mySeat} />
 
       <Section title="Deal by deal">
         <ol className="list" style={{ margin: 0, padding: 0, listStyle: 'none' }}>

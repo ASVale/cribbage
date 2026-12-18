@@ -3,19 +3,12 @@ import type { Settings } from '../../store/types'
 import { BoardStyles } from '../board/BoardStyles'
 import { Avatar, Icon, Sheet } from '../kit'
 import { AvatarPicker } from './AvatarPicker'
+import { BadgesLink } from './Badges'
+import { CardBackPicker, PegPicker } from './Looks'
 import { dateKey, nameError, exportBackup, importBackup, saveProfile, updateSettings, useAppData } from './deps'
 import { Page, Section, Segmented, Toggle, TopBar } from './parts'
 import { copy, toast } from './toast'
 import { NAME_MAX } from './Welcome'
-
-const BACK_SWATCH: Record<Settings['cardBack'], string> = { green: '#2f5d43', red: '#8f2f2a', blue: '#2d5a8f' }
-
-function Swatches<T extends string>({ label, value, colours, onChange }: { label: string; value: T; colours: Record<T, string>; onChange: (v: T) => void }) {
-  return (
-    <Segmented label={label} value={value} onChange={onChange}
-      options={(Object.keys(colours) as T[]).map(k => ({ value: k, label: k[0].toUpperCase() + k.slice(1) }))} />
-  )
-}
 
 export function Profile() {
   const data = useAppData()
@@ -46,6 +39,8 @@ export function Profile() {
         <button className="btn" onClick={() => setEditing(true)}><Icon name="edit" size={18} />Edit</button>
       </div>
 
+      <div className="list"><BadgesLink /></div>
+
       <Section title="Play">
         <div className="list">
           <Toggle icon="sound" label="Sound" checked={st.sound} onChange={sound => updateSettings({ sound })} />
@@ -56,10 +51,9 @@ export function Profile() {
           <Segmented label="Animation speed" value={st.speed} onChange={speed => updateSettings({ speed })}
             options={[{ value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Fast' }]} />
           <BoardStyles value={st.board} onChange={board => updateSettings({ board })} />
-          <Swatches label="Card back" value={st.cardBack} colours={BACK_SWATCH} onChange={cardBack => updateSettings({ cardBack })} />
-          <div className="row" aria-hidden style={{ justifyContent: 'center', gap: 'var(--s4)' }}>
-            <span style={{ width: 22, height: 32, borderRadius: 4, border: '2px solid var(--card)', background: `repeating-linear-gradient(45deg, ${BACK_SWATCH[st.cardBack]} 0 3px, rgb(255 255 255 / .15) 3px 5px)` }} />
-          </div>
+          <CardBackPicker value={st.cardBack} badges={data.badges} onChange={cardBack => updateSettings({ cardBack })} />
+          <PegPicker value={st.peg} badges={data.badges} onChange={peg => updateSettings({ peg })} />
+          <p className="dim small">Locked looks are won by earning badges. Your pegs show on this phone.</p>
         </div>
       </Section>
 

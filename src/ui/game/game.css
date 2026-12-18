@@ -275,3 +275,10 @@
   .count-phrase { font-size: 16px; }
   .cut-title { font-size: 19px; }
 }
+
+/* New things on the result screen */
+.over-new { display: flex; flex-direction: column; gap: var(--s2); }
+.over-new-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border-radius: var(--r-lg); background: #3a2f17; color: #f7e3b0; text-decoration: none; }
+.over-new-row b { display: block; color: #fff; }
+.over-new-row .medal, .over-new-row .avatar { flex: none; }
+.over-new-row span { font-size: 14px; line-height: 1.3; }

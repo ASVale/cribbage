@@ -118,6 +118,12 @@ export const FIXTURES: Record<string, Fixture> = {
   },
   skunk: counting([3, 16, 4, 17], 31, [110, 74]),
   skunk2: counting([3, 16, 4, 17], 31, [110, 48]),
+  // The same skunk with nobody called Alex at the table: confetti falls, not baked beans.
+  skunkOthers: () => {
+    const f = counting([3, 16, 4, 17], 31, [110, 74])()
+    f.state.seats = f.state.seats.map((x, i) => ({ ...x, name: ['Rachel', 'Richard'][i], avatar: ['preset:rachel', 'preset:richard'][i] }))
+    return f
+  },
   cut2: () => ({ state: newGame(2), mySeats: [0] }),
   cut3: at(3, 'lost', s => s.cuts[1] !== null && s.phase === 'cutForDeal'),
   discard2: at(2, 'lost', s => s.phase === 'discard' && s.dealNo >= 2 && s.scores[0] > 20),

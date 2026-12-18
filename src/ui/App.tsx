@@ -5,11 +5,14 @@ import { Avatar, Icon, Sheet, type IconName } from './kit'
 import { getActive, netDeps, onActiveChange, setActive } from './screens/active'
 import { BoardSetup } from './scoreboard/BoardSetup'
 import { PlayBoard } from './scoreboard/PlayBoard'
+import { Badges } from './screens/Badges'
 import { Daily } from './screens/Daily'
+import { FamilyGame } from './screens/FamilyGame'
 import { codeFromUrl, dateKey, friendFromUrl, getData, joinSession, openInbox, useAppData } from './screens/deps'
 import { FriendPage, Friends } from './screens/Friends'
 import { GameRoute } from './screens/GameRoute'
 import { Install, Rules } from './screens/Help'
+import { League } from './screens/League'
 import { History } from './screens/History'
 import { Home } from './screens/Home'
 import { NewGame } from './screens/NewGame'
@@ -21,7 +24,7 @@ import { Stats } from './screens/Stats'
 import { Toaster } from './screens/toast'
 import { applyUpdate, onUpdateChange, updateWaiting } from './screens/update'
 import { Welcome } from './screens/Welcome'
-import { isStored } from '../store/store'
+import { isStored, syncBadges } from '../store/store'
 import './screens/screens.css'
 
 const readHash = () => location.hash.replace(/^#\/?/, '')
@@ -45,7 +48,7 @@ const TABS: { path: string; label: string; icon: IconName }[] = [
   { path: 'stats', label: 'Stats', icon: 'stats' },
   { path: 'profile', label: 'Profile', icon: 'profile' },
 ]
-const TAB_OF: Record<string, string> = { new: '', board: '', online: '', join: '', history: 'stats', friend: 'friends', add: 'friends', rules: 'profile', install: 'profile' }
+const TAB_OF: Record<string, string> = { badges: 'stats', league: 'friends', new: '', board: '', online: '', join: '', history: 'stats', friend: 'friends', add: 'friends', rules: 'profile', install: 'profile' }
 
 function TabBar({ current, dailyDot }: { current: string; dailyDot: boolean }) {
   return (
@@ -91,6 +94,9 @@ export function App() {
 
   useEffect(() => { window.scrollTo(0, 0) }, [route, param])
 
+  // Games played before badges existed still earn them. Looking back over every game waits until the screen is drawn.
+  useEffect(() => whenIdle(syncBadges), [])
+
   if (!data.profile) {
     const next = hash && route !== 'welcome' ? `#/${hash}` : '#/'
     return (
@@ -104,7 +110,7 @@ export function App() {
   let screen
   switch (route) {
     case '': case 'welcome': screen = <Home />; break
-    case 'new': screen = <NewGame key={param} kind={param === 'bot' ? 'bot' : 'local'} />; break
+    case 'new': screen = param === 'family' ? <FamilyGame /> : <NewGame key={param} kind={param === 'bot' ? 'bot' : 'local'} />; break
     case 'online': screen = <Online />; break
     case 'join': screen = <Online key={param} joinCode={param} />; break
     case 'lobby': screen = <LobbyRoute />; break
@@ -115,6 +121,8 @@ export function App() {
     case 'add': screen = <Friends key={param} adding={friendFromUrl(location.href)} />; break
     case 'friend': screen = <FriendPage id={param} />; break
     case 'stats': screen = <Stats />; break
+    case 'badges': screen = <Badges />; break
+    case 'league': screen = <League />; break
     case 'history': screen = <History id={param} />; break
     case 'profile': screen = <Profile />; break
     case 'rules': screen = <Rules />; break

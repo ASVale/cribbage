@@ -4,7 +4,7 @@ import { viewFor } from '../../engine/game'
 import { EMOTES } from '../../net/validate'
 import { moodArt, PEOPLE } from '../kit/people'
 import { newGame } from './fixtures'
-import { momentsIn } from './Moments'
+import { alexPlays, momentsIn } from './Moments'
 
 const view = viewFor(newGame(2), 0)
 const points = (n: number, reason: 'hand' | 'crib' | 'peg' | 'muggins', seat = 0): GameEvent =>
@@ -25,6 +25,15 @@ describe('momentsIn', () => {
     expect(momentsIn([over(1)], view, [0])).toEqual([])
     expect(momentsIn([points(24, 'hand'), over(0)], view, [0]).map(m => m.kind)).toEqual(['hand', 'win'])
     expect(momentsIn([over(1)], view, [0, 1]).map(m => m.kind)).toEqual(['win'])
+  })
+  it('drops baked beans only when Alex is at the table, by face or by name', () => {
+    expect(momentsIn([over(0)], view, [0])).toEqual([{ kind: 'win', beans: false }])
+    const withFace = { ...view, seats: [view.seats[0], { ...view.seats[1], avatar: 'preset:alex' }] }
+    expect(momentsIn([over(0)], withFace, [0])).toEqual([{ kind: 'win', beans: true }])
+    expect(momentsIn([points(29, 'hand')], withFace, [0])).toMatchObject([{ kind: 'perfect', beans: true }])
+    expect(momentsIn([points(29, 'hand')], view, [0])).toMatchObject([{ kind: 'perfect', beans: false }])
+    expect(alexPlays([{ name: 'Bob' }, { name: ' alex ' }])).toBe(true)
+    expect(alexPlays([{ name: 'Alexander', avatar: 'preset:fox' }])).toBe(false)
   })
 })
 

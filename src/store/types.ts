@@ -7,7 +7,9 @@ export interface Settings {
   speed: 'normal' | 'fast'
   fourColour: boolean
   board: 'walnut' | 'maple' | 'cherry' | 'slate' | 'ocean' | 'beans'
-  cardBack: 'green' | 'red' | 'blue'
+  cardBack: 'green' | 'red' | 'blue' | 'beans' | 'skunk' | 'gold' | 'mask'
+  /** Shape of this phone owner's own pegs. */
+  peg: 'classic' | 'bean' | 'heart' | 'star' | 'crown'
   /** Optional relay for networks that block direct connections. */
   turn: { url: string; username: string; credential: string } | null
   lastConfig: GameConfig
@@ -32,6 +34,14 @@ export interface DailyResult {
   playedOn?: string
 }
 
+/** Play the family: who has been beaten. Kept for good, also when the games themselves are deleted. */
+export interface FamilyProgress {
+  /** Family member id, to when they were first beaten. */
+  beaten: Record<string, number>
+  /** When the last, hidden opponent was first beaten. Null until then. From then on their picture can be picked. */
+  boss: number | null
+}
+
 export interface AppData {
   v: 1
   profile: PlayerProfile | null
@@ -39,6 +49,9 @@ export interface AppData {
   friends: Friend[]
   records: GameRecord[]
   daily: Record<string, DailyResult>
+  family: FamilyProgress
+  /** Badge id, to when it was earned. A badge once earned is never taken away. */
+  badges: Record<string, number>
   /** The profile was made after a Google sign in on this phone. Local only: never sent to other players. */
   google?: true
 }

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { skunkLevel } from '../../engine/game'
 import { useAppData } from '../../store/store'
 import { prefersReduced, type Move } from '../board/Board'
 import { BoardStyles } from '../board/BoardStyles'
 import { buzz, hush, play, speak } from '../feedback'
-import { MomentLayer } from '../game/Moments'
+import { alexPlays, MomentLayer } from '../game/Moments'
 import { voiceOf, VOICE_STYLE, WIN_LINES } from '../game/voices'
 import { Avatar, Icon, Sheet } from '../kit'
 import { go } from '../screens/parts'
@@ -15,8 +15,6 @@ import { Pad } from './Pad'
 import { Stage } from './Stage'
 import '../game/game.css'
 import './scoreboard.css'
-
-const RAIN = { kind: 'win' } as const
 
 /** The pegging board on its own, filling the screen, for a game with real cards. */
 export function PlayBoard() {
@@ -37,6 +35,7 @@ function Playing({ first }: { first: BoardGame }) {
   const points = scores(game)
   const winner = winnerOf(game)
   const names = game.players.map(nameOr)
+  const fall = useMemo(() => ({ kind: 'win' as const, beans: alexPlays(names.map(name => ({ name }))) }), [names.join('\n')])
   const faces = names.map(n => faceFor(n, profile, friends))
   const speed = prefersReduced() ? 0 : settings.speed === 'fast' ? 0.5 : 1
   useWakeLock(winner === null)
@@ -120,7 +119,7 @@ function Playing({ first }: { first: BoardGame }) {
         </section>
       )}
 
-      <MomentLayer moment={rain ? RAIN : null} onDone={rainDone} />
+      <MomentLayer moment={rain ? fall : null} onDone={rainDone} />
       <div className="visually-hidden" aria-live="polite">{say}</div>
       <Pad open={pad !== null} name={pad === null ? '' : names[pad]} score={pad === null ? 0 : points[pad]} target={game.target} onClose={() => setPad(null)}
         onAdd={n => { setPad(null); change(addPoints(game, pad!, n)) }} onSet={n => { setPad(null); change(setTotal(game, pad!, n)) }} />

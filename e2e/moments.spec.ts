@@ -67,8 +67,9 @@ test('a 29 takes over the screen, and a tap closes it', async ({ page }) => {
   expect(p.errors).toEqual([])
 })
 
-for (const [f, n] of [['skunk', 1], ['skunk2', 2]] as const)
-  test(`winning by ${n === 1 ? 'a skunk' : 'a double skunk'}: beans and ${n} on the board`, async ({ page }) => {
+// Alex is at the table in the first two, so baked beans fall. With other players it is confetti.
+for (const [f, n, falls] of [['skunk', 1, 'beans'], ['skunk2', 2, 'beans'], ['skunkOthers', 1, 'confetti']] as const)
+  test(`winning by ${n === 1 ? 'a skunk' : 'a double skunk'}: ${falls} and ${n} on the board`, async ({ page }) => {
     const p = await open(page, f)
     await countHand(p)
     await expect(page.locator('.gs-over')).toBeVisible()
@@ -80,6 +81,7 @@ for (const [f, n] of [['skunk', 1], ['skunk2', 2]] as const)
     await page.waitForTimeout(2400)
     await shot(page, 'walk')
     await expect(page.locator('[data-moment="win"]')).toBeAttached()
+    await expect(page.locator('[data-moment="win"] .rain')).toHaveAttribute('data-rain', falls)
     await page.waitForTimeout(1300)
     await shot(page, 'rain')
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)

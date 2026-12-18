@@ -132,12 +132,27 @@ export function prefersReduced() {
   return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+const star = Array.from({ length: 10 }, (_, i) => {
+  const a = (Math.PI / 5) * i - Math.PI / 2, d = i % 2 ? .56 : 1.3
+  return `${i ? 'L' : 'M'}${(Math.cos(a) * d).toFixed(3)} ${(Math.sin(a) * d).toFixed(3)}`
+}).join(' ') + ' Z'
+
+/** Peg shapes that are won, drawn around 0,0 for a peg of radius 1. The classic peg is a plain round one. */
+export const PEG_PATHS: Record<Exclude<Settings['peg'], 'classic'>, string> = {
+  bean: 'M-1.25 .12 C-1.36 -1.08 1.36 -1.08 1.25 .12 C1.17 .96 .48 .92 0 .66 C-.48 .92 -1.17 .96 -1.25 .12 Z',
+  heart: 'M0 1.15 C-1.62 -.05 -1.12 -1.24 0 -.44 C1.12 -1.24 1.62 -.05 0 1.15 Z',
+  star,
+  crown: 'M-1.15 .85 L-1.22 -.66 L-.52 -.06 L0 -1.02 L.52 -.06 L1.22 -.66 L1.15 .85 Z',
+}
+
 /**
  * Pegs: two per player, at their resting holes. Each is its own element the size of the board with the peg drawn at its
  * corner, moved by a percentage of that size. The graphics chip can then slide a peg without redrawing anything.
  */
-export function PegLayer({ layout, pegs, colours, target, moves, speed, held }: {
+export function PegLayer({ layout, pegs, colours, target, moves, speed, held, shapes }: {
   layout: BoardLayout; pegs: PegPos[]; colours: string[]; target: number; moves?: Move[]; speed?: number
+  /** Shape of each seat's pegs. Round when left out. */
+  shapes?: Settings['peg'][]
   /** A peg being dragged: drawn larger, at this point instead of in its hole. */
   held?: { seat: number; peg: 0 | 1; at: Pt } | null
 }) {
@@ -183,6 +198,7 @@ export function PegLayer({ layout, pegs, colours, target, moves, speed, held }: 
       {order.map(([seat, peg]) => {
         const key = `${seat}-${peg}`
         const fill = `${id}p${key}`
+        const shape = shapes?.[seat] ?? 'classic'
         return (
           <svg
             key={key} className="peg" viewBox={`0 0 ${w} ${h}`} focusable="false"
@@ -196,8 +212,12 @@ export function PegLayer({ layout, pegs, colours, target, moves, speed, held }: 
               <stop offset="1" stopColor="#000" stopOpacity=".55" />
             </radialGradient>
             <ellipse cx={r * 0.35} cy={r * 0.55} rx={r * 1.1} ry={r * 0.95} fill="#000" opacity=".45" />
-            <circle r={r} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .55)" strokeWidth={r * 0.16} />
-            <ellipse cx={-r * 0.32} cy={-r * 0.38} rx={r * 0.32} ry={r * 0.22} fill="#fff" opacity=".7" />
+            {shape === 'classic'
+              ? <>
+                <circle r={r} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .55)" strokeWidth={r * 0.16} />
+                <ellipse cx={-r * 0.32} cy={-r * 0.38} rx={r * 0.32} ry={r * 0.22} fill="#fff" opacity=".7" />
+              </>
+              : <path d={PEG_PATHS[shape]} transform={`scale(${(r * 1.2).toFixed(2)})`} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .6)" strokeWidth=".15" strokeLinejoin="round" />}
           </svg>
         )
       })}
@@ -207,12 +227,15 @@ export function PegLayer({ layout, pegs, colours, target, moves, speed, held }: 
 
 /** Realistic cribbage board with leapfrogging pegs. Tap it to open a large view. */
 export const Board = memo(function Board({ scores, prevScores, seats, target, theme }: BoardProps) {
-  const { settings } = useAppData()
+  const { settings, profile } = useAppData()
   const tracks = tracksFor(seats)
   const tall = useTall()
   const layout = boardLayout(target, tracks, tall)
   const players = seats.length
   const colours = useMemo(() => Array.from({ length: players }, (_, i) => `var(--peg-${i})`), [players])
+  // The owner of this phone plays with the pegs they chose; everybody else's stay round.
+  const mine = seats.findIndex(s => s.kind === 'human' && s.id === profile?.id)
+  const shapes = useMemo(() => Array.from({ length: players }, (_, i): Settings['peg'] => (i === mine ? settings.peg : 'classic')), [players, mine, settings.peg])
   const [pegs, setPegs] = useState<PegPos[]>(() => initialPegs(scores, prevScores))
   const [moves, setMoves] = useState<Move[]>([])
   const [zoom, setZoom] = useState(false)
@@ -258,15 +281,16 @@ export const Board = memo(function Board({ scores, prevScores, seats, target, th
       <button type="button" className="board" onClick={() => setZoom(true)} aria-label={`Board. ${names}. Tap to enlarge.`}
         style={{ aspectRatio: `${layout.w} / ${layout.h}` }}>
         <BoardArt layout={layout} theme={theme} colours={colours} />
-        <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} moves={moves} speed={speed} />
+        <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} moves={moves} speed={speed} shapes={shapes} />
       </button>
-      {zoom && <BoardZoom layout={layout} theme={theme} colours={colours} pegs={pegs} target={target} seats={seats} scores={scores} onClose={() => setZoom(false)} />}
+      {zoom && <BoardZoom layout={layout} theme={theme} colours={colours} shapes={shapes} pegs={pegs} target={target} seats={seats} scores={scores} onClose={() => setZoom(false)} />}
     </>
   )
 })
 
 /** Full-screen board, turned lengthways, with pinch, drag and double-tap zoom. */
-function BoardZoom({ layout, theme, colours, pegs, target, seats, scores, onClose }: {
+function BoardZoom({ layout, theme, colours, shapes, pegs, target, seats, scores, onClose }: {
+  shapes: Settings['peg'][]
   layout: BoardLayout; theme: Settings['board']; colours: string[]; pegs: PegPos[]; target: number
   seats: SeatInfo[]; scores: number[]; onClose: () => void
 }) {
@@ -347,7 +371,7 @@ function BoardZoom({ layout, theme, colours, pegs, target, seats, scores, onClos
           <div className="board-zoom-foot" style={{ width: bh, height: bw }}>
             <div className="board-zoom-board" style={{ width: bw, height: bh, left: (bh - bw) / 2, top: (bw - bh) / 2, transform: 'rotate(90deg)' }}>
               <BoardArt layout={layout} theme={theme} colours={colours} />
-              <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} />
+              <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} shapes={shapes} />
             </div>
           </div>
         </div>

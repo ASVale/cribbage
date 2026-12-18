@@ -1,0 +1,50 @@
+/* Hand of the game: the biggest hand of a finished game, replayed. Transforms and opacity only. */
+.best-hand { position: relative; display: flex; flex-direction: column; gap: var(--s3); overflow: clip; }
+.bh-head { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+.bh-who { flex: 1; min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
+.bh-total { font-size: 44px; font-weight: 900; line-height: 1; color: var(--amber); }
+.bh-total.is-pop { animation: bh-pop 420ms var(--ease) both; }
+
+.bh-cards {
+  display: flex; justify-content: center; align-items: flex-start; gap: 4px;
+  padding: 14px 0 0; border-radius: var(--r-md); background: var(--felt-deep);
+  padding-bottom: var(--s2);
+}
+.bh-slot { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none; }
+.bh-starter { margin-left: 10px; }
+.bh-starter-label { font-size: 12px; color: var(--text-dim); }
+.bh-lift { display: block; transition: transform 220ms var(--ease), opacity 220ms; }
+.bh-slot.is-hidden { opacity: 0; }
+.bh-slot.is-in { animation: bh-drop 340ms var(--ease) both; }
+.bh-slot.is-lift .bh-lift { transform: translateY(-10px); }
+.bh-slot.is-dim .bh-lift { opacity: .4; }
+.bh-flip { animation: bh-flip 340ms var(--ease) both; }
+
+.bh-words { min-height: 1.4em; text-align: center; font-size: 20px; font-weight: 900; }
+.bh-say { display: inline-block; animation: bh-say 260ms var(--ease) both; }
+
+.bh-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.bh-line {
+  display: flex; align-items: center; gap: var(--s2); padding: 4px 8px; border-radius: var(--r-md);
+  background: rgb(0 0 0 / .2); transition: opacity 200ms;
+}
+.bh-line.is-later { opacity: .3; }
+.bh-line.is-now { box-shadow: inset 3px 0 0 var(--amber); }
+.bh-line-cards { display: inline-flex; gap: 2px; flex: none; }
+.bh-line-label { flex: 1; min-width: 0; font-size: 14px; }
+.bh-line-total { font-size: 16px; font-weight: 900; min-width: 2ch; text-align: right; }
+
+.bh-actions { display: flex; gap: var(--s2); }
+.bh-actions .btn { flex: 1; min-height: 48px; padding: 0 12px; }
+
+.bh-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@keyframes bh-drop { from { opacity: 0; transform: translateY(-28px); } }
+@keyframes bh-flip { from { transform: perspective(500px) rotateY(90deg); } }
+@keyframes bh-say { from { opacity: 0; transform: translateY(6px); } }
+@keyframes bh-pop { 0% { transform: scale(1); } 50% { transform: scale(1.35); } 100% { transform: scale(1); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .bh-slot.is-in, .bh-flip, .bh-say, .bh-total.is-pop { animation: none; }
+  .bh-lift, .bh-line { transition: none; }
+}

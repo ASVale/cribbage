@@ -1,6 +1,7 @@
 import type { Action, BotLevel, Card, Combo, GameEvent, GameView } from '../engine/types'
 import { comboKey, handCombos, pegCombos, rankOf, remaining, sumPoints, valueOf } from '../engine/score'
 import { rankThrows, scoreHand, type ThrowEval } from './discard'
+import { opponentOf, type Style } from './family'
 
 /** Chance of noticing each missed combination in muggins, by level. */
 const MUG_FIND: Record<BotLevel, number> = { easy: 0.3, medium: 0.7, hard: 1 }
@@ -15,20 +16,23 @@ const pegPoints = (series: Card[], card: Card) => sumPoints(pegCombos([...series
 /**
  * The bot's next action for the seat in `view`, or null if the game is not waiting for it.
  * Uses only what the view shows. Every action returned is legal in the current phase.
+ * A seat playing as one of the drawn opponents (see family.ts) keeps its level and adds its own style.
  */
 export function chooseAction(view: GameView, level: BotLevel, random: () => number = Math.random): Action | null {
   const me = view.seat
   if (!view.waitingFor.includes(me)) return null
   const claim = view.claim
+  const style = opponentOf(view.seats[me])?.style
+  const mugFind = style?.mug ?? MUG_FIND[level]
   switch (view.phase) {
     case 'cutForDeal': return { type: 'cutForDeal', index: Math.floor(random() * 52) }
-    case 'discard': return { type: 'discard', cards: chooseThrow(view, level, random) }
+    case 'discard': return { type: 'discard', cards: chooseThrow(view, level, random, style) }
     case 'cutStarter': return { type: 'cutStarter', index: Math.floor(random() * Math.max(1, view.deckCount)) }
     case 'heels': return { type: 'claim', cards: [view.starter!] }
     case 'play': {
       const mug = view.canMugPeg && !justFailed(view) ? missedPeg(view) : []
-      if (mug.length && random() < MUG_FIND[level]) return { type: 'claim', cards: mug[0].cards }
-      return { type: 'play', card: choosePlay(view, level, random) }
+      if (mug.length && random() < mugFind) return { type: 'claim', cards: mug[0].cards }
+      return { type: 'play', card: choosePlay(view, level, random, style) }
     }
     case 'pegClaim': {
       const left = remaining(pegCombos(seriesOf(view, view.series), pegEnd(view)), claim!.claimed)
@@ -37,7 +41,7 @@ export function chooseAction(view: GameView, level: BotLevel, random: () => numb
     case 'count': return ownerStep(view, level, remaining(countAvailable(view), claim!.claimed))
     case 'muggins': {
       const left = remaining(countAvailable(view), [...claim!.claimed, ...claim!.taken.flat()])
-      if (left.length && !justFailed(view) && random() < MUG_FIND[level]) return { type: 'claim', cards: left[0].cards }
+      if (left.length && !justFailed(view) && random() < mugFind) return { type: 'claim', cards: left[0].cards }
       return { type: 'finish' }
     }
     case 'reveal': return { type: 'ack' }
@@ -131,10 +135,24 @@ function missedPeg(view: GameView): Combo[] {
 
 // ---------------------------------------------------------------- discard
 
-function chooseThrow(view: GameView, level: BotLevel, random: () => number): Card[] {
+/** How much each style leans away from the plain average, in points. */
+const LEAN = 0.35
+
+/** The ranking as this style sees it, best first. */
+function styled(ranked: ThrowEval[], isDealer: boolean, style: Style | undefined): ThrowEval[] {
+  const kind = style?.throws
+  if (!kind) return ranked
+  const value = (t: ThrowEval) => t.total + LEAN * (
+    kind === 'bold' ? t.handMax - t.handAvg
+      : kind === 'safe' ? t.handMin - t.handAvg
+        : isDealer ? t.cribAvg : -t.cribAvg)
+  return [...ranked].sort((a, b) => value(b) - value(a))
+}
+
+function chooseThrow(view: GameView, level: BotLevel, random: () => number, style?: Style): Card[] {
   const players = view.config.players
   const isDealer = view.dealer === view.seat
-  const ranked = rankThrows(view.hand, isDealer, players)
+  const ranked = styled(rankThrows(view.hand, isDealer, players), isDealer, style)
   if (level === 'easy') {
     // From the better half, favouring the best: a near miss rather than a random throw.
     const half = ranked.slice(0, Math.ceil(ranked.length / 2))
@@ -177,10 +195,14 @@ function endgameThrow(view: GameView, ranked: ThrowEval[], isDealer: boolean): T
 
 // ---------------------------------------------------------------- pegging
 
-function choosePlay(view: GameView, level: BotLevel, random: () => number): Card {
+/** A careful player counts the reply for this much more than it is worth. */
+const CAREFUL = 1.4
+
+function choosePlay(view: GameView, level: BotLevel, random: () => number, style?: Style): Card {
   const options = view.playable
   if (options.length === 1) return options[0]
   const series = seriesOf(view, view.series)
+  if (style?.pegging === 'careful') return best(options, c => lookahead(view, series, c, CAREFUL))
   if (level === 'easy') {
     // Takes points in front of it, otherwise gets rid of high cards first. Never thinks about the reply.
     return best(options, c => pegPoints(series, c) + valueOf(c) * 0.01 + random() * 0.001)
@@ -207,7 +229,7 @@ function best(options: Card[], value: (c: Card) => number): Card {
 }
 
 /** Expected net points of playing `card`: my points, the next player's best reply, and my answer to it. */
-function lookahead(view: GameView, series: Card[], card: Card): number {
+function lookahead(view: GameView, series: Card[], card: Card, fear = 1): number {
   const p = view.config.players
   const count = view.count + valueOf(card)
   const myRest = view.hand.filter(c => c !== card)
@@ -260,7 +282,7 @@ function lookahead(view: GameView, series: Card[], card: Card): number {
     expected += none * r.prob * r.net
     none *= 1 - r.prob
   }
-  value -= expected
+  value -= expected * fear
   // Nobody can answer: a go for me if I cannot continue, or more chances if I can.
   if (count !== 31) {
     const canContinue = myRest.some(m => count + valueOf(m) <= 31)

@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Avatar, Icon, PICKABLE_AVATARS } from '../kit'
+import { useAppData } from '../../store/store'
+import { Avatar, BOSS_AVATARS, Icon, PICKABLE_AVATARS } from '../kit'
 import { lookOf } from '../kit/look'
 import { AvatarMaker } from './AvatarMaker'
 
@@ -10,6 +11,9 @@ export function AvatarPicker({ name, value, onChange }: { name: string; value: s
   // Trying a ready-made picture does not lose the one you made.
   const [own, setOwn] = useState(isOwn(value) ? value : '')
   const mine = isOwn(value) ? value : own
+  // The last opponent's picture is a prize: it appears here once they have been beaten on this phone.
+  const won = useAppData().family.boss !== null
+  const choices = won ? [...BOSS_AVATARS, ...PICKABLE_AVATARS] : PICKABLE_AVATARS
 
   return (
     <fieldset className="seg-field">
@@ -23,7 +27,7 @@ export function AvatarPicker({ name, value, onChange }: { name: string; value: s
             <Avatar profile={{ name, avatar: mine }} size={56} />
           </button>
         )}
-        {PICKABLE_AVATARS.map(p => (
+        {choices.map(p => (
           <button
             key={p.id} type="button" className="avatar-choice" aria-label={p.label}
             aria-pressed={value === `preset:${p.id}`} onClick={() => onChange(`preset:${p.id}`)}

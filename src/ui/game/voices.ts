@@ -1,11 +1,13 @@
+import { BOSS_ID, FAMILY_IDS, isFamilyId, opponentOf, type FamilyId, type OpponentId } from '../../ai/family'
 import type { SeatInfo } from '../../engine/types'
 
 /**
  * What the drawn people say to each other. Plain text, so anyone can edit it.
  * This file is public along with the rest of the code: keep it kind, first names only, nothing private.
  */
-export const VOICE_IDS = ['alex', 'rachel', 'jack', 'adam', 'simon', 'helena', 'richard'] as const
-export type VoiceId = (typeof VOICE_IDS)[number]
+export const VOICE_IDS = FAMILY_IDS
+/** Everyone who can speak: the drawn people, and the one who turns up once they have all been beaten. */
+export type VoiceId = OpponentId
 
 /** How the phone's own voice reads each person: 1 is normal. */
 export const VOICE_STYLE: Record<VoiceId, { pitch: number; rate: number }> = {
@@ -16,6 +18,7 @@ export const VOICE_STYLE: Record<VoiceId, { pitch: number; rate: number }> = {
   simon: { pitch: 0.85, rate: 1.02 },
   helena: { pitch: 1.2, rate: 0.95 },
   richard: { pitch: 0.65, rate: 0.95 },
+  themuggins: { pitch: 1.4, rate: 1.1 },
 }
 
 type Exchange = [opener: string, reply: string]
@@ -120,6 +123,31 @@ export const WIN_LINES: Record<VoiceId, [string, string]> = {
   simon: ['Graduated with honours.', 'Frame that one.'],
   helena: ['Well, that was lovely.', 'Never in doubt, dear.'],
   richard: ["Experience, that's all it is.", "And that's why I keep count."],
+  themuggins: ['Finders keepers.', 'Every point counts. Mostly mine.'],
+}
+
+/** Said by a computer opponent before the first cut, when nobody at the table has an exchange with them. */
+export const HELLO_LINES: Record<VoiceId, [string, string]> = {
+  alex: ["Hat's on. Let's play.", "I'm feeling full of beans."],
+  rachel: ["I've already planned how I win.", 'Ready? I am.'],
+  jack: ["Quick game? I've got places to be.", "Deal. I'm feeling lucky."],
+  adam: ["Let's get this over with.", "Good luck. You'll need some."],
+  simon: ['By the book, then.', "I've studied for this."],
+  helena: ['Shall we, dear?', 'Play nicely, now.'],
+  richard: ["I'll keep count. You keep up.", 'Pay attention. You might learn something.'],
+  themuggins: ['Miss a point. Go on. I dare you.', 'You beat the family. I only want your points.'],
+}
+
+/** Said by a computer opponent who lost without being skunked. */
+export const LOST_LINES: Record<VoiceId, string> = {
+  alex: 'The hat needs a wash. Again?',
+  rachel: "That wasn't in the plan.",
+  jack: "I wasn't even trying.",
+  adam: 'Well played. I suppose.',
+  simon: "That's not in the book.",
+  helena: 'Well done, dear.',
+  richard: "Beginner's luck.",
+  themuggins: 'You counted every one. No fun at all.',
 }
 
 /** Said by a skunked player. */
@@ -131,6 +159,7 @@ export const SKUNKED_LINES: Record<VoiceId, string> = {
   simon: 'They can take the certificate back.',
   helena: 'Somebody open a window.',
   richard: 'I was testing you.',
+  themuggins: 'Robbed! Me! The cheek of it.',
 }
 
 /** Said by an opponent when someone else counts 20 or more. */
@@ -142,14 +171,18 @@ export const BIG_HAND_LINES: Record<VoiceId, string> = {
   simon: 'Count that again.',
   helena: "Well, aren't you clever.",
   richard: 'In my day we called that luck.',
+  themuggins: 'All that, and none left for me?',
 }
 
 export interface Line { seat: number; id: VoiceId; text: string }
 
+/** Whose lines a seat speaks: a person wearing one of the faces, or the computer playing as one. */
 export function voiceOf(s: SeatInfo | undefined): VoiceId | null {
-  if (!s || s.kind !== 'human' || !s.avatar.startsWith('preset:')) return null
+  if (!s) return null
+  if (s.kind === 'bot') return opponentOf(s)?.id ?? null
+  if (!s.avatar.startsWith('preset:')) return null
   const id = s.avatar.slice(7)
-  return (VOICE_IDS as readonly string[]).includes(id) ? id as VoiceId : null
+  return id === BOSS_ID || isFamilyId(id) ? id : null
 }
 
 /** Same on every phone in the game, and different from one game to the next. */
@@ -159,41 +192,55 @@ export function pick(gameId: string, n: number): number {
   return ((h ^ (h >>> 9)) >>> 0) % n
 }
 
-const pairKey = (a: VoiceId, b: VoiceId) =>
-  VOICE_IDS.indexOf(a) < VOICE_IDS.indexOf(b) ? `${a}|${b}` : `${b}|${a}`
+const order = (id: FamilyId) => VOICE_IDS.indexOf(id)
+const pairKey = (a: FamilyId, b: FamilyId) => (order(a) < order(b) ? `${a}|${b}` : `${b}|${a}`)
 
-/** The opening exchange between two different people at the table, or null. With three people, one pair speaks. */
-export function openingLines(seats: SeatInfo[], gameId: string): [Line, Line] | null {
+/**
+ * What is said before the first cut: an exchange between two different people at the table (with three, one pair
+ * speaks), or one line from a computer opponent who has nobody to trade lines with. Null when nobody speaks.
+ */
+export function openingLines(seats: SeatInfo[], gameId: string): Line[] | null {
   const here = seats.map((s, seat) => ({ seat, id: voiceOf(s) })).filter((x): x is { seat: number; id: VoiceId } => !!x.id)
-  const pairs = here.flatMap((a, i) => here.slice(i + 1).map(b => [a, b] as const)).filter(([a, b]) => a.id !== b.id)
-  if (!pairs.length) return null
+  type Pair = [{ seat: number; id: FamilyId }, { seat: number; id: FamilyId }]
+  const pairs = here.flatMap((a, i) => here.slice(i + 1).map(b => [a, b])).filter(([a, b]) => a.id !== b.id && isFamilyId(a.id) && isFamilyId(b.id)) as Pair[]
+  if (!pairs.length) {
+    const alone = here.find(x => opponentOf(seats[x.seat]))
+    return alone ? [{ ...alone, text: HELLO_LINES[alone.id][pick(gameId, 2)] }] : null
+  }
   const turn = pick(gameId, pairs.length * 2)
   const [p, q] = pairs[turn >> 1]
-  const [first, second] = VOICE_IDS.indexOf(p.id) < VOICE_IDS.indexOf(q.id) ? [p, q] : [q, p]
+  const [first, second] = order(p.id) < order(q.id) ? [p, q] : [q, p]
   const which = turn & 1
   const [opener, reply] = BANTER[pairKey(p.id, q.id)][which]
   const [a, b] = which === 0 ? [first, second] : [second, first]
   return [{ ...a, text: opener }, { ...b, text: reply }]
 }
 
-/** Someone other than `seat` reacting to a big hand. */
+/** Someone other than `seat` reacting to a big hand: one person to another, or a computer opponent to anybody. */
 export function bigHandLine(seats: SeatInfo[], seat: number): Line | null {
   for (let k = 1; k < seats.length; k++) {
     const s = (seat + k) % seats.length
     const id = voiceOf(seats[s])
-    if (id && voiceOf(seats[seat])) return { seat: s, id, text: BIG_HAND_LINES[id] }
+    if (id && (voiceOf(seats[seat]) || opponentOf(seats[s]))) return { seat: s, id, text: BIG_HAND_LINES[id] }
   }
   return null
 }
 
-/** The winner's line, then one from a skunked player. Only when at least two people are playing each other. */
+/**
+ * The winner's line, then one from a skunked player or from a computer opponent who lost.
+ * People only speak when at least two of them are playing each other; a computer opponent always does.
+ */
 export function closingLines(seats: SeatInfo[], winner: number, skunked: number[], gameId: string): Line[] {
-  if (seats.filter(s => voiceOf(s)).length < 2) return []
+  const voices = seats.map(voiceOf)
+  const table = voices.filter(Boolean).length >= 2
+  const speaks = (s: number) => !!voices[s] && (table || !!opponentOf(seats[s]))
   const out: Line[] = []
-  const w = voiceOf(seats[winner])
-  if (w) out.push({ seat: winner, id: w, text: WIN_LINES[w][pick(gameId, 2)] })
-  const loser = skunked.find(s => voiceOf(seats[s]))
-  const l = loser === undefined ? null : voiceOf(seats[loser])
-  if (l) out.push({ seat: loser!, id: l, text: SKUNKED_LINES[l] })
+  if (speaks(winner)) out.push({ seat: winner, id: voices[winner]!, text: WIN_LINES[voices[winner]!][pick(gameId, 2)] })
+  const stung = skunked.find(speaks)
+  if (stung !== undefined) out.push({ seat: stung, id: voices[stung]!, text: SKUNKED_LINES[voices[stung]!] })
+  else {
+    const beaten = seats.findIndex((s, i) => i !== winner && !!opponentOf(s))
+    if (beaten >= 0) out.push({ seat: beaten, id: voices[beaten]!, text: LOST_LINES[voices[beaten]!] })
+  }
   return out
 }

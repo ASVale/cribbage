@@ -1,0 +1,20 @@
+.month-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.month-nav h2 { font-size: 18px; text-align: center; flex: 1; min-width: 0; }
+.month-nav .icon-btn { min-width: 44px; min-height: 44px; }
+.month-nav .icon-btn[disabled] { opacity: .35; }
+.league-wrap { background: var(--surface); border-radius: var(--r-lg); overflow: hidden; }
+.league-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.league-table th, .league-table td { padding: var(--s2) var(--s1); text-align: right; border-top: 1px solid var(--bg); }
+.league-table thead th { border-top: 0; font-size: 12px; font-weight: 800; color: var(--text-dim); }
+.league-table th:first-child, .league-table td:first-child { width: 28px; text-align: center; padding-left: var(--s2); }
+.league-table th.who, .league-table td.who { text-align: left; padding-left: var(--s2); }
+.league-table th.col, .league-table td.col { width: 46px; }
+.league-table th.col:last-child, .league-table td.col:last-child { padding-right: var(--s3); }
+.league-table tr.me { background: var(--raised); }
+.league-person { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 44px; }
+.league-person > .grow { min-width: 0; }
+.league-person .trophy { flex: none; vertical-align: -3px; margin-left: 4px; }
+.league-pts { font-weight: 900; }
+.league-note { display: grid; gap: var(--s1); }
+.past-row { min-height: 56px; }
+.past-row .grow { min-width: 0; }

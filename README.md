@@ -22,6 +22,16 @@ If a phone reloads or drops out, it can rejoin the same game.
 
 Playing with real cards? Choose "Just the board" on the Home screen. Drag the pegs, or tap a name and type the points. It works offline and keeps the score if you close the app. These games are not counted in your stats.
 
+## Play the family
+
+Choose "Play the family" on the Home screen to play Alex, Rachel, Jack, Adam, Simon, Helena or Richard, run by the computer. Each plays in their own way and has things to say. Beat all seven and somebody new turns up. Your progress is saved on the phone and in backups.
+
+## Badges, looks and the trophy
+
+- **Badges:** 24 to earn, under Profile or Stats. Some unlock new card backs and pegs, which you choose under Profile.
+- **Family trophy:** under Friends. A table for each month from the games on this phone. A win is 2 points, a skunk 3, a double skunk 4. You need three games in the month to hold the trophy.
+- **Hand of the game:** the result screen shows the biggest hand. Replay the count, or tap Share to send a picture of it.
+
 ## Good to know
 
 - Nothing scores by itself. Tap the cards that score, then Score, then Done.
@@ -55,6 +65,8 @@ Node 20.12 works. Do not move to Vite 7 or Vitest 4 without a newer Node.
 | `npm run e2e` | Full games played by tapping the real screens. Needs Chrome and internet, and takes over ten minutes |
 | `npx tsx scripts/verify-scoring.ts` | Every possible hand against the published score distribution |
 | `npx tsx scripts/simulate.ts` | Thousands of random games against the rules |
+
+If the tests cannot clear the `test-results` folder (OneDrive can lock it), add `-- --output` and a folder outside the project.
 
 To test a built copy or the live site, set `BASE_URL` to its address before `npm run e2e`. `e2e/live.spec.ts` checks installing and offline use, and runs only with `BASE_URL`.
 

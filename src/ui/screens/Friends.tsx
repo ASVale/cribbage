@@ -1,15 +1,18 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import type { PlayerProfile } from '../../engine/types'
+import { trophyHolder } from '../../store/league'
 import type { Friend } from '../../store/types'
 import { Avatar, Icon, Sheet } from '../kit'
 import {
   addFriend, quickStats, friendCode, friendUrl, parseFriendCode, removeFriend, useAppData,
 } from './deps'
 import { challenge } from './Online'
+import { TrophyCard } from './League'
 import { Empty, fixed, go, Page, pct, Section, signed, Tile, TopBar } from './parts'
 import { Qr } from './Qr'
 import { RecordRow } from './records'
 import { copy, shareOrCopy, toast } from './toast'
+import { Trophy } from './Trophy'
 
 const ALL = { mode: 'all', players: 'all', days: 'all' } as const
 
@@ -25,6 +28,7 @@ export function Friends({ adding }: { adding?: PlayerProfile | null }) {
   const rows = useMemo(() => data.friends.map(f => ({ f, s: quickStats(data.records, { ...ALL, opponentId: f.id }) }))
     .sort((a, b) => b.s.games - a.s.games || a.f.name.localeCompare(b.f.name)), [data.friends, data.records])
   const known = pending && data.friends.some(f => f.id === pending.id)
+  const holder = useMemo(() => trophyHolder(data.records, data.profile?.id ?? '')?.key, [data.records, data.profile])
 
   return (
     <Page>
@@ -33,6 +37,8 @@ export function Friends({ adding }: { adding?: PlayerProfile | null }) {
         <button className="btn primary grow" onClick={() => setSheet('code')}><Icon name="user_plus" size={20} />Add friend</button>
         <button className="btn grow" onClick={() => setSheet('mine')}><Icon name="qr" size={20} />My code</button>
       </div>
+
+      <TrophyCard />
 
       {rows.length === 0 ? (
         <Empty icon="friends" title="No friends yet" text="Swap codes with someone, or tap Add friend after an online game. Their record with you shows up here.">
@@ -45,7 +51,7 @@ export function Friends({ adding }: { adding?: PlayerProfile | null }) {
               <a className="list-row grow" href={`#/friend/${encodeURIComponent(f.id)}`}>
                 <Avatar profile={f} size={44} />
                 <span className="grow">
-                  <span className="row-title">{f.name}</span>
+                  <span className="row-title">{f.name}{holder === f.id && <> <Trophy size={16} label="Holds the family trophy" /></>}</span>
                   <span className="row-sub one-line">{s.games ? `${s.wins} won, ${s.losses} lost${streakText(s.streak)}` : 'No games yet'}</span>
                 </span>
                 {s.games > 0 && <span className="row-end"><strong>{pct(s.winRate)}</strong>win rate</span>}

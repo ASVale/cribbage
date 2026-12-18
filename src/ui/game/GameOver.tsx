@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { rankThrows, throwLoss } from '../../ai/discard'
+import { BOSS_ID, OPPONENTS } from '../../ai/family'
 import { skunkLevel } from '../../engine/game'
 import type { DealRecord, GameView, PlayerProfile } from '../../engine/types'
 import type { SessionSnapshot } from '../../net/types'
-import { useAppData } from '../../store/store'
+import { BADGES, unlockedBy } from '../../store/badges'
+import { bossUnlocked, useAppData } from '../../store/store'
 import { Board } from '../board/Board'
 import { Avatar } from '../kit'
 import { play } from '../feedback'
+import { Medal } from '../kit/Medal'
+import { BestHand } from './BestHand'
 import { Quip, SkunkWalk, spoken, useSpoken, type SpokenLine } from './Moments'
 import { CardRow } from './parts'
 import { closingLines } from './voices'
@@ -50,6 +54,42 @@ function verdict(loss: number) {
 function LastWords({ lines }: { lines: SpokenLine[] }) {
   useSpoken(lines, [1200, 3200])
   return <div className="last-words">{lines.map(l => <Quip key={l.seat} line={l} />)}</div>
+}
+
+/** What this game won beyond the game itself: badges, and the steps of Play the family. All of it is already saved. */
+function News({ at }: { at: number }) {
+  const { badges, family } = useAppData()
+  const fresh = BADGES.filter(b => badges[b.id] === at)
+  const times = Object.values(family.beaten)
+  const bossOut = bossUnlocked(family) && family.boss === null && Math.max(...times) === at
+  const bossWon = family.boss === at
+  if (!fresh.length && !bossOut && !bossWon) return null
+  const boss = { name: OPPONENTS[BOSS_ID].name, avatar: `preset:${BOSS_ID}` }
+  return (
+    <section className="over-new" aria-label="New for you">
+      {bossOut && (
+        <div className="over-new-row" data-news="boss-out">
+          <Avatar profile={boss} size={44} ring="var(--amber)" />
+          <span><b>You beat the whole family</b>Somebody new has turned up. Find him in Play the family.</span>
+        </div>
+      )}
+      {bossWon && (
+        <div className="over-new-row" data-news="boss-won">
+          <Avatar profile={boss} size={44} ring="var(--amber)" />
+          <span><b>You beat the Muggins</b>His picture is yours to wear. Pick it under Profile, Edit.</span>
+        </div>
+      )}
+      {fresh.map(b => {
+        const opens = unlockedBy(b.id)
+        return (
+          <div key={b.id} className="over-new-row" data-news={b.id}>
+            <Medal earned size={40} />
+            <span><b>New badge: {b.title}</b>{b.how}{opens ? ` You unlocked ${opens}.` : ''}</span>
+          </div>
+        )
+      })}
+    </section>
+  )
 }
 
 /** Result, final board, game statistics, rematch, and a deal-by-deal review. */
@@ -110,6 +150,10 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
         ))}
         <button type="button" className="btn wide" onClick={onExit}>Home</button>
       </div>
+
+      {snap.record && <News at={snap.record.endedAt} />}
+
+      <BestHand history={history} seats={view.seats} me={snap.mySeats.length === 1 ? me : -1} />
 
       <section className="panel over-stats">
         <h2>This game</h2>

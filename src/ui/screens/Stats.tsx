@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { GameRecord } from '../../engine/types'
 import type { StatsFilter } from '../../store/types'
 import { HandChart, WinRateChart } from './charts'
+import { BadgesLink } from './Badges'
 import { analyseThrows, computeStats, throwsAnalysed, useAppData } from './deps'
 import { Empty, fixed, Page, pct, Section, signed, Tile, TopBar } from './parts'
 import { RecordRow } from './records'
@@ -53,6 +54,7 @@ export function Stats() {
         </Empty>
       ) : (
         <>
+          <div className="list"><BadgesLink /></div>
           <div className="filters" role="group" aria-label="Filters">
             <Select label="Opponents" value={filter.mode} onChange={mode => set({ mode })}
               options={[['all', 'Everyone'], ['friends', 'People'], ['bots', 'Computer']]} />
