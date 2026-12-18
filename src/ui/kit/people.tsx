@@ -192,7 +192,14 @@ const MOODS: Record<Emote, Partial<Face>> = {
   gg: { mouth: grin, eyes: happyEyes, brows: BROWS_UP, extra: sparkles },
 }
 
-export const PEOPLE: { id: string; label: string; bg: string; face: Face; moods?: Partial<Record<Emote, Partial<Face>>> }[] = [
+/** Alex's hair with nothing on it. */
+const ALEX_HAIR = <path d="M16.6 29 Q14 16 22 11 Q30 5 40 7.4 Q50 11 47.4 29 L45.6 28 Q46 21 42.6 17.6 Q33 20 24.4 17.4 Q19 20 18.6 28 Z" fill="#54361f" />
+
+export const PEOPLE: {
+  id: string; label: string; bg: string; face: Face; moods?: Partial<Record<Emote, Partial<Face>>>
+  /** For a person drawn in a hat of their own: how they look without it, so another hat can go on. */
+  bare?: Partial<Face>
+}[] = [
   {
     id: 'alex', label: 'Alex', bg: '#8a5a1a',
     face: {
@@ -206,11 +213,12 @@ export const PEOPLE: { id: string; label: string; bg: string; face: Face; moods?
         {beanHat}
       </>,
     },
+    bare: { hair: ALEX_HAIR },
     moods: {
       // Tips the hat.
       hello: {
         hair: <>
-          <path d="M16.6 29 Q14 16 22 11 Q30 5 40 7.4 Q50 11 47.4 29 L45.6 28 Q46 21 42.6 17.6 Q33 20 24.4 17.4 Q19 20 18.6 28 Z" fill="#54361f" />
+          {ALEX_HAIR}
           <g className="fx-hat"><g transform="translate(38.6 10.4) rotate(16) scale(.72) translate(-32 -14)">{beanHat}</g></g>
         </>,
         extra: <g className="fx-hat"><g transform="translate(55 22.6) rotate(-14)">{fist}</g></g>,
@@ -338,6 +346,15 @@ export const PEOPLE: { id: string; label: string; bg: string; face: Face; moods?
 ]
 
 export const withMood = (face: Face, mood: Emote): Face => ({ ...face, ...MOODS[mood] })
+
+/**
+ * A person without their own hat, with a reaction or not, ready for a Santa hat or a paper crown.
+ * Null for everyone who is drawn bare-headed anyway. Reactions that use the person's own hat fall back to the plain one.
+ */
+export function bareArt(id: string, mood?: Emote): ReactNode | null {
+  const p = PEOPLE.find(x => x.id === id)
+  return p?.bare ? person({ ...(mood ? withMood(p.face, mood) : p.face), ...p.bare }) : null
+}
 
 /** A person showing a reaction, or null when the picture is not one of the people. */
 export function moodArt(id: string, mood: Emote): ReactNode | null {

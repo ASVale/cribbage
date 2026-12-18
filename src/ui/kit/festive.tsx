@@ -2,13 +2,51 @@ import type { ReactNode } from 'react'
 
 const CREAM = '#fffdf8'
 
-/** A Santa hat laid over the top of any round 64 by 64 picture. The picture's own round edge trims it. */
-export const santaHat: ReactNode = <g>
-  <path d="M5 22 Q8 -6 40 -3 Q56 0 59 17 Q46 9 32 10 Q17 11 5 22 Z" fill="#d42b2b" />
-  <path d="M40 -3 Q62 -2 61 20 L55 20 Q55 9 44 6 Z" fill="#b81f24" />
-  <path d="M4.6 23.4 Q18 12.6 32 12 Q46 11.4 59.4 18.6" stroke={CREAM} strokeWidth="7.4" fill="none" strokeLinecap="round" />
-  <circle cx="58" cy="24" r="5.2" fill={CREAM} />
+/**
+ * A Santa hat the size of one head, drawn around 0,0: the middle of the fur band, where it rests on the crown of the head.
+ * The band is 30 wide, the cap flops to the right and ends in a bobble.
+ */
+const hat: ReactNode = <>
+  <path d="M-14.6 3 Q-13 -11 2 -12 Q13 -12.4 18.6 -3 L19.6 0 Q16 -4.6 11.6 -4.4 Q14 -1 14.6 3 Q0 -4 -14.6 3 Z" fill="#d42b2b" />
+  <path d="M2 -12 Q13 -12.4 18.6 -3 L19.6 0 Q16 -4.6 11.6 -4.4 Q8 -9 2 -12 Z" fill="#b81f24" />
+  <path d="M-15 4 Q0 -3.6 15 4" stroke={CREAM} strokeWidth="5" fill="none" strokeLinecap="round" />
+  <circle cx="20" cy="1.4" r="3.3" fill={CREAM} />
+</>
+
+/** A paper crown the size of one head, around the same point. */
+const crown: ReactNode = <g transform="rotate(-6)">
+  <polygon points="-13.4,4 -13.4,-7 -8.6,-1.6 -4.3,-9.4 0,-1.6 4.3,-9.4 8.6,-1.6 13.4,-7 13.4,4" fill="#ff4fa3" stroke="#a31d62" strokeWidth="1.1" strokeLinejoin="round" />
+  <rect x="-13.4" y=".4" width="26.8" height="3.6" fill="#ffd34d" />
+  <circle cx="-8.6" cy="2.2" r="1" fill="#ff4fa3" /><circle cx="0" cy="2.2" r="1" fill="#ff4fa3" /><circle cx="8.6" cy="2.2" r="1" fill="#ff4fa3" />
 </g>
+
+/**
+ * Where the crown of each drawn person's head is on the 64 by 64 picture, and how big their hat is: [x, y, size].
+ * Big hair takes a bigger hat, set a little lower so the hair shows beneath it.
+ */
+const HEADS: Record<string, [number, number, number]> = {
+  alex: [32, 13.2, 1.04],
+  rachel: [32, 12.8, 1.04],
+  jack: [32, 12.2, 1.12],
+  adam: [32, 13, 1.02],
+  simon: [32, 13.8, 1],
+  helena: [32, 12.2, 1.08],
+  richard: [32, 13.2, 1],
+  // Not a person, but he has a head: rounder and lower than theirs.
+  themuggins: [32, 19.4, 1.06],
+}
+/** A face made in the app, and anything else that is not a drawn person: the top middle of the picture. */
+const MADE: [number, number, number] = [32, 13.4, 1]
+const OTHER: [number, number, number] = [32, 13, 1.06]
+
+/**
+ * Something to wear, fitted to the head in the picture. `who` is a drawn person's id, 'made' for a face made in the app,
+ * or null for any other picture. A person drawn in a hat of their own is drawn without it first (`bareArt`).
+ */
+export function headwear(kind: 'hat' | 'crown', who: string | null): ReactNode {
+  const [x, y, size] = who === null ? OTHER : who === 'made' ? MADE : HEADS[who] ?? MADE
+  return <g transform={`translate(${x} ${y}) scale(${size})`}>{kind === 'hat' ? hat : crown}</g>
+}
 
 /** The paper crown from a cracker, worn the same way. */
 export const paperCrown: ReactNode = <g transform="rotate(-8 32 12)">

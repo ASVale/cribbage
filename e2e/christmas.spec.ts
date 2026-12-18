@@ -77,6 +77,73 @@ test('in December Home has snow and a Christmas section, and one switch turns it
   expect(errors).toEqual([])
 })
 
+test('at Christmas only the people wear a hat, and a locked ? stands where the secret picture will be', async ({ page }) => {
+  const errors = watch(page)
+  await on(page, '2026-12-18')
+  await page.goto('./')
+  const hatOn = (name: string) => page.getByRole('button', { name, exact: true }).locator('path[fill="#d42b2b"]')
+  // All seven wear a red hat that fits. Alex's hat of beans comes off first.
+  for (const name of ['Alex', 'Rachel', 'Jack', 'Adam', 'Simon', 'Helena', 'Richard']) await expect(hatOn(name)).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Alex', exact: true }).locator('path[fill="#f0964a"]')).toHaveCount(0)
+  for (const name of ['Fox', 'Owl', 'Spade', 'Diamond']) {
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
+    await expect(hatOn(name)).toHaveCount(0)
+  }
+  // The hat is the size of the head, not of the whole picture.
+  const size = await page.getByRole('button', { name: 'Rachel', exact: true }).evaluate(el => {
+    const hat = el.querySelector('path[fill="#d42b2b"]')!.getBoundingClientRect(), all = el.getBoundingClientRect()
+    return hat.width / all.width
+  })
+  expect(size).toBeGreaterThan(0.4)
+  expect(size).toBeLessThan(0.62)
+
+  // Somebody is hiding: a ? that is not a button and chooses nothing.
+  const secret = page.getByRole('img', { name: /A secret picture/ })
+  await expect(secret).toHaveText('?')
+  await expect(page.locator('button.avatar-secret')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'The Muggins' })).toHaveCount(0)
+  const before = await page.locator('.avatar-choice[aria-pressed="true"]').getAttribute('aria-label')
+  await secret.click({ force: true })
+  expect(await page.locator('.avatar-choice[aria-pressed="true"]').getAttribute('aria-label')).toBe(before)
+  await shot(page, 'welcome-december', true)
+  expect(errors).toEqual([])
+})
+
+test('the Muggins swaps his own hat for a Santa hat at Christmas, and has it back in summer', async ({ page }) => {
+  const errors = watch(page)
+  const own = 'path[fill="#3b4459"]', santa = 'path[fill="#d42b2b"]'
+  const all = Object.fromEntries(['alex', 'rachel', 'jack', 'adam', 'simon', 'helena', 'richard'].map((id, i) => [id, i + 1]))
+  await on(page, '2026-12-18')
+  await join(page)
+  await seed(page, d => ({ family: { ...(d.family as object), beaten: all, boss: 9 }, profile: { ...(d.profile as object), avatar: 'preset:themuggins' } }))
+  // As the player's own picture.
+  await page.goto('./#/profile')
+  const mine = page.locator('.avatar').first()
+  await expect(mine.locator(santa)).toHaveCount(1)
+  await expect(mine.locator(own)).toHaveCount(0)
+  // The hat sits on his head: its brim is above his mask, and it is no wider than the picture.
+  const fit = await mine.evaluate(el => {
+    const hat = el.querySelector('path[fill="#d42b2b"]')!.getBoundingClientRect(), all = el.getBoundingClientRect()
+    return { width: hat.width / all.width, bottom: (hat.bottom - all.top) / all.height }
+  })
+  expect(fit.width).toBeGreaterThan(0.4)
+  expect(fit.width).toBeLessThan(0.65)
+  expect(fit.bottom).toBeLessThan(0.45)
+  await shot(page, 'muggins-december')
+  // As the opponent to choose, and in the picture list.
+  await page.goto('./#/new/family')
+  const him = page.getByRole('button', { name: /Muggins/ }).first()
+  await expect(him.locator(santa)).toHaveCount(1)
+  await expect(him.locator(own)).toHaveCount(0)
+
+  // Christmas switched off: his own hat again.
+  await seed(page, d => ({ settings: { ...(d.settings as object), festive: false } }))
+  await page.goto('./#/profile')
+  await expect(page.locator('.avatar').first().locator(own)).toHaveCount(1)
+  await expect(page.locator('.avatar').first().locator(santa)).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
 test('after 5 January it is all gone again', async ({ page }) => {
   await on(page, '2027-01-06')
   await join(page)

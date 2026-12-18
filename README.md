@@ -28,7 +28,7 @@ Choose "Play the family" on the Home screen to play Alex, Rachel, Jack, Adam, Si
 
 ## Christmas
 
-From 1 December to 5 January the app dresses up by itself, going by the phone's own date: hats on every picture, a Christmas board, wrapped cards, festive pegs and a little snow. One switch under Profile, "Christmas", turns all of it off.
+From 1 December to 5 January the app dresses up by itself, going by the phone's own date: a Santa hat on every person's picture, a Christmas board, wrapped cards, festive pegs and a little snow. One switch under Profile, "Christmas", turns all of it off.
 
 - **Christmas Cup:** a tournament for 3 to 8 people, as a league with a final or a knockout. Play each game on this phone, on "Just the board" with real cards, or anywhere else and type the result in. The rest of the year it is the "Family cup", on the Home screen.
 - **Crackers:** pull one after each game for a joke. One player wins a paper crown to wear in the next game.

@@ -3,7 +3,11 @@ import { madeArt } from './made'
 import { PEOPLE, person } from './people'
 
 /** Original preset avatars, drawn for this app on a 64 x 64 grid. */
-interface Preset { id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true; boss?: true; guest?: true }
+interface Preset {
+  id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true; boss?: true; guest?: true
+  /** No longer offered in the picker. Still drawn, for players, friends and saved games that already use it. */
+  retired?: true
+}
 
 const INK = '#1d1b19'
 const CREAM = '#fffdf8'
@@ -18,6 +22,25 @@ function botArt(face: string, eye: string, mouth: ReactNode): ReactNode {
     <circle cx="25" cy="29.5" r="3.6" fill={eye} /><circle cx="39" cy="29.5" r="3.6" fill={eye} />
     {mouth}
     <rect x="22" y="50" width="20" height="8" rx="3" fill={face} opacity=".8" />
+  </>
+}
+
+/** The Muggins: a masked imp in a striped jumper. `hat`: his own burglar's hat, which comes off when he wears another. */
+function muggins(hat: boolean): ReactNode {
+  return <>
+    <path d="M7 66 Q9 51 24 48 L40 48 Q55 51 57 66 Z" fill={INK} />
+    <path d="M15 53.4 Q32 49.6 49 53.4 M10.4 60.6 Q32 56 53.6 60.6" stroke={CREAM} strokeWidth="3.2" fill="none" />
+    <path d="M18.4 28.6 L5.6 22.4 L16.6 38 Z M45.6 28.6 L58.4 22.4 L47.4 38 Z" fill="#86b85a" stroke="#4f7d33" strokeWidth="1.4" strokeLinejoin="round" />
+    <ellipse cx="32" cy="32" rx="15" ry="14.6" fill="#9ccc6b" stroke="#4f7d33" strokeWidth="1.6" />
+    {hat && <>
+      <path d="M16.4 23 Q16.6 6.6 32 6.6 Q47.4 6.6 47.6 23 Q32 19 16.4 23 Z" fill="#3b4459" stroke="#232a3a" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M15.2 25.4 Q32 19.6 48.8 25.4 L48.4 20.6 Q32 15.4 15.6 20.6 Z" fill="#56617c" stroke="#232a3a" strokeWidth="1" strokeLinejoin="round" />
+    </>}
+    <path d="M17 28.6 Q32 25 47 28.6 L46.4 34 Q39.4 38.6 32 34.2 Q24.6 38.6 17.6 34 Z" fill={INK} />
+    <path d="M21.4 31.8 Q25.6 28.4 29.6 31.8 Q25.6 33.6 21.4 31.8 Z M34.4 31.8 Q38.6 28.4 42.6 31.8 Q38.6 33.6 34.4 31.8 Z" fill="#fff" />
+    <circle cx="27" cy="31.5" r="1.25" fill={INK} /><circle cx="40" cy="31.5" r="1.25" fill={INK} />
+    <path d="M24.6 40.4 Q33 45.4 41 38.2" stroke="#2f4f1c" strokeWidth="2" fill="none" strokeLinecap="round" />
+    <path d="M34 41.5 L36.8 40.5 L37.5 43.2 L35 44 Z" fill="#f0b23e" />
   </>
 }
 
@@ -66,7 +89,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'hare', label: 'Hare', bg: '#5b6b3a',
+    id: 'hare', label: 'Hare', bg: '#5b6b3a', retired: true,
     art: <>
       <ellipse cx="25" cy="18" rx="5" ry="13" fill="#d9cbb6" transform="rotate(-10 25 18)" />
       <ellipse cx="39" cy="18" rx="5" ry="13" fill="#d9cbb6" transform="rotate(10 39 18)" />
@@ -79,7 +102,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'frog', label: 'Frog', bg: '#24526b',
+    id: 'frog', label: 'Frog', bg: '#24526b', retired: true,
     art: <>
       <ellipse cx="32" cy="40" rx="20" ry="14" fill="#6cbf4a" />
       <circle cx="22" cy="26" r="8" fill="#6cbf4a" /><circle cx="42" cy="26" r="8" fill="#6cbf4a" />
@@ -100,7 +123,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'whale', label: 'Whale', bg: '#1f3f5c',
+    id: 'whale', label: 'Whale', bg: '#1f3f5c', retired: true,
     art: <>
       <path d="M10 38 Q12 22 32 22 Q50 22 52 34 L58 26 L58 42 L52 40 Q48 52 30 52 Q12 52 10 38 Z" fill="#6fa8dc" />
       <path d="M14 42 Q30 50 48 42 Q44 50 30 50 Q18 50 14 42 Z" fill="#cfe4f5" />
@@ -136,7 +159,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'pegs', label: 'Pegs', bg: '#5a3a22',
+    id: 'pegs', label: 'Pegs', bg: '#5a3a22', retired: true,
     art: <>
       <rect x="8" y="42" width="48" height="12" rx="4" fill="#a46a3c" />
       <circle cx="16" cy="48" r="1.8" fill="#3a2414" /><circle cx="48" cy="48" r="1.8" fill="#3a2414" />
@@ -146,7 +169,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'board', label: 'Board', bg: '#2b2825',
+    id: 'board', label: 'Board', bg: '#2b2825', retired: true,
     art: <>
       <rect x="10" y="8" width="44" height="48" rx="10" fill="#a46a3c" />
       {[0, 1, 2].map(col => [0, 1, 2, 3, 4, 5].map(row =>
@@ -155,7 +178,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'fan', label: 'Fanned hand', bg: '#234834',
+    id: 'fan', label: 'Fanned hand', bg: '#234834', retired: true,
     art: <>
       {[-24, -8, 8, 24].map((a, i) =>
         <g key={a} transform={`rotate(${a} 32 54)`}>
@@ -165,7 +188,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'crown', label: 'Crown', bg: '#4b2f5e',
+    id: 'crown', label: 'Crown', bg: '#4b2f5e', retired: true,
     art: <>
       <path d="M12 24 L22 34 L32 16 L42 34 L52 24 L48 48 L16 48 Z" fill="#f0b23e" />
       <rect x="16" y="48" width="32" height="6" rx="2" fill="#c98a1e" />
@@ -176,19 +199,7 @@ const PRESETS: Preset[] = [
   {
     // The last opponent: a masked imp in a burglar's hat and striped jumper, who takes the points you miss. Hidden from the picker until beaten.
     id: 'themuggins', label: 'The Muggins', bg: '#27344f', boss: true,
-    art: <>
-      <path d="M7 66 Q9 51 24 48 L40 48 Q55 51 57 66 Z" fill={INK} />
-      <path d="M15 53.4 Q32 49.6 49 53.4 M10.4 60.6 Q32 56 53.6 60.6" stroke={CREAM} strokeWidth="3.2" fill="none" />
-      <path d="M18.4 28.6 L5.6 22.4 L16.6 38 Z M45.6 28.6 L58.4 22.4 L47.4 38 Z" fill="#86b85a" stroke="#4f7d33" strokeWidth="1.4" strokeLinejoin="round" />
-      <ellipse cx="32" cy="32" rx="15" ry="14.6" fill="#9ccc6b" stroke="#4f7d33" strokeWidth="1.6" />
-      <path d="M16.4 23 Q16.6 6.6 32 6.6 Q47.4 6.6 47.6 23 Q32 19 16.4 23 Z" fill="#3b4459" stroke="#232a3a" strokeWidth="1.2" strokeLinejoin="round" />
-      <path d="M15.2 25.4 Q32 19.6 48.8 25.4 L48.4 20.6 Q32 15.4 15.6 20.6 Z" fill="#56617c" stroke="#232a3a" strokeWidth="1" strokeLinejoin="round" />
-      <path d="M17 28.6 Q32 25 47 28.6 L46.4 34 Q39.4 38.6 32 34.2 Q24.6 38.6 17.6 34 Z" fill={INK} />
-      <path d="M21.4 31.8 Q25.6 28.4 29.6 31.8 Q25.6 33.6 21.4 31.8 Z M34.4 31.8 Q38.6 28.4 42.6 31.8 Q38.6 33.6 34.4 31.8 Z" fill="#fff" />
-      <circle cx="27" cy="31.5" r="1.25" fill={INK} /><circle cx="40" cy="31.5" r="1.25" fill={INK} />
-      <path d="M24.6 40.4 Q33 45.4 41 38.2" stroke="#2f4f1c" strokeWidth="2" fill="none" strokeLinecap="round" />
-      <path d="M34 41.5 L36.8 40.5 L37.5 43.2 L35 44 Z" fill="#f0b23e" />
-    </>,
+    art: muggins(true),
   },
   {
     // A guest opponent who visits at Christmas. Never in the picker.
@@ -222,14 +233,21 @@ const PRESETS: Preset[] = [
   },
 ]
 
-/** All presets. Entries with `bot` are for computer players and are left out of the picker; `boss` has to be won first. */
+/** All presets. Entries with `bot` are for computer players and are left out of the picker; `boss` has to be won first; `retired` ones are only drawn. */
 export const PRESET_AVATARS: { id: string; label: string; bot?: boolean; person?: boolean; boss?: boolean; guest?: boolean }[] =
   PRESETS.map(p => ({ id: p.id, label: p.label, ...(p.bot ? { bot: true } : {}), ...(p.person ? { person: true } : {}), ...(p.boss ? { boss: true } : {}), ...(p.guest ? { guest: true } : {}) }))
-export const PICKABLE_AVATARS = PRESET_AVATARS.filter(p => !p.bot && !p.boss && !p.guest)
+const RETIRED = new Set(PRESETS.filter(p => p.retired).map(p => p.id))
+/** The picker: the seven people, five animals and the four suits. */
+export const PICKABLE_AVATARS = PRESET_AVATARS.filter(p => !p.bot && !p.boss && !p.guest && !RETIRED.has(p.id))
 /** Pictures that are won, not picked: shown in the picker only once they have been earned. */
 export const BOSS_AVATARS = PRESET_AVATARS.filter(p => p.boss)
 /** What a new player may start with. Faces are left out, so nobody starts as somebody else. */
 export const STARTER_AVATARS = PICKABLE_AVATARS.filter(p => !p.person)
+/** What a guest in pass and play starts with, until they choose. */
+export const GUEST_AVATAR = 'preset:penguin'
+
+/** A picture that is drawn in a hat of its own, without it, so another hat can go on. Null for every other picture. */
+export const hatless = (id: string): ReactNode | null => (id === 'themuggins' ? muggins(false) : null)
 
 export const presetArt = (id: string): { id: string; bg: string; art: ReactNode } | null => PRESETS.find(p => p.id === id) ?? madeArt(id)
 

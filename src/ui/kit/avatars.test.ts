@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validAvatar } from '../../store/persist'
-import { PICKABLE_AVATARS, PRESET_AVATARS, STARTER_AVATARS } from './avatars'
+import { GUEST_AVATAR, PICKABLE_AVATARS, PRESET_AVATARS, presetArt, STARTER_AVATARS } from './avatars'
 import { PEOPLE } from './people'
 
 describe('preset avatars', () => {
@@ -13,6 +13,17 @@ describe('preset avatars', () => {
     const faces = PEOPLE.map(p => p.id)
     expect(PICKABLE_AVATARS.map(p => p.id)).toEqual(expect.arrayContaining(faces))
     expect(STARTER_AVATARS.filter(p => faces.includes(p.id))).toEqual([])
-    expect(STARTER_AVATARS[5].id).toBe('frog')
+    expect(STARTER_AVATARS.map(p => `preset:${p.id}`)).toContain(GUEST_AVATAR)
+  })
+
+  it('offer seven people, five animals and four suits, and still draw the pictures that were taken out', () => {
+    expect(PICKABLE_AVATARS.map(p => p.id)).toEqual([
+      ...PEOPLE.map(p => p.id), 'fox', 'owl', 'bear', 'cat', 'penguin', 'spade', 'heart', 'club', 'diamond',
+    ])
+    // A player, a friend or an old game may still use one of these.
+    for (const id of ['hare', 'frog', 'whale', 'pegs', 'board', 'fan', 'crown']) {
+      expect(presetArt(id)).not.toBeNull()
+      expect(validAvatar(`preset:${id}`)).toBe(true)
+    }
   })
 })

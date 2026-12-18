@@ -1,10 +1,11 @@
 import { memo } from 'react'
 import type { Emote } from '../../net/types'
-import { initialsBg, presetArt } from './avatars'
+import { hatless, initialsBg, presetArt } from './avatars'
 import { useDecor } from './decor'
-import { paperCrown, santaHat } from './festive'
+import { headwear } from './festive'
+import { lookOf } from './look'
 import { madeArt } from './made'
-import { moodArt as personMood } from './people'
+import { bareArt, moodArt as personMood, PEOPLE } from './people'
 import './kit.css'
 
 const moodArt = (id: string, mood: Emote) => personMood(id, mood) ?? madeArt(id, mood)?.art ?? null
@@ -21,6 +22,12 @@ interface AvatarProps {
   mood?: Emote
 }
 
+const PERSON_IDS = new Set(PEOPLE.map(p => p.id))
+/** Who is in a picture: a drawn person or the Muggins by id, 'made' for a face made in the app, or null for an animal, a suit, a photo or initials. */
+const personIn = (avatar: string): string | null =>
+  !avatar.startsWith('preset:') ? null
+    : PERSON_IDS.has(avatar.slice(7)) || avatar === 'preset:themuggins' ? avatar.slice(7) : lookOf(avatar) ? 'made' : null
+
 /** True if this picture has its own drawing for each reaction. */
 export const hasMoods = (avatar: string) => avatar.startsWith('preset:') && moodArt(avatar.slice(7), 'nice') !== null
 
@@ -34,9 +41,11 @@ const initials = (name: string) =>
 export const Avatar = memo(function Avatar({ profile, size, ring, label, mood }: AvatarProps) {
   const { avatar, name, id } = profile
   const decor = useDecor()
-  // Father Christmas has his own hat.
-  const worn = decor.crownId !== null && id === decor.crownId ? paperCrown
-    : avatar !== 'preset:santa' && (decor.festive || (decor.hatId !== null && id === decor.hatId)) ? santaHat : null
+  const who = personIn(avatar)
+  // At Christmas only people, and the Muggins, wear a hat: animals, suits, photos and initials stay as they are. A crown from a cracker, or the
+  // hat won from Father Christmas, is worn by its owner whatever their picture. Father Christmas has his own hat.
+  const worn = decor.crownId !== null && id === decor.crownId ? headwear('crown', who)
+    : avatar !== 'preset:santa' && ((decor.festive && who !== null) || (decor.hatId !== null && id === decor.hatId)) ? headwear('hat', who) : null
   const top = worn && <svg className="avatar-top" viewBox="0 0 64 64" aria-hidden focusable="false">{worn}</svg>
   const ringWidth = ring ? Math.max(2, Math.round(size / 18)) : 0
   const style = {
@@ -49,13 +58,15 @@ export const Avatar = memo(function Avatar({ profile, size, ring, label, mood }:
     return <span className="avatar" style={style} {...a11y}><img src={avatar} alt="" draggable={false} />{top}</span>
 
   const preset = avatar.startsWith('preset:') ? presetArt(avatar.slice(7)) : null
-  const moodDrawing = preset && mood ? moodArt(preset.id, mood) : null
+  // Alex's bean hat and the Muggins's burglar's hat come off before another hat goes on.
+  const bare = preset && worn && who ? bareArt(who, mood) ?? hatless(who) : null
+  const moodDrawing = preset && mood ? (bare && hasMoods(avatar) ? bare : moodArt(preset.id, mood)) : null
   if (preset)
     return (
       <span className={`avatar${moodDrawing ? ` has-mood mood-${mood}` : ''}`} style={style} {...a11y}>
         <svg viewBox="0 0 64 64" width={size} height={size}>
           <circle cx="32" cy="32" r="32" fill={preset.bg} />
-          {moodDrawing ? <g className="fx-face">{moodDrawing}</g> : preset.art}
+          {moodDrawing ? <g className="fx-face">{moodDrawing}</g> : bare ?? preset.art}
           {worn}
         </svg>
       </span>

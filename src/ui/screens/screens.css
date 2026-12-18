@@ -142,6 +142,7 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 36px;
 }
 .avatar-choice .avatar { width: 100% !important; height: 100% !important; }
 .avatar-choice[aria-pressed='true'] { transform: scale(1.06); }
+.avatar-secret { display: grid; place-items: center; border-radius: 50%; border: 2px dashed var(--line); background: var(--bg-deep); color: var(--text-dim); font-size: 26px; font-weight: 900; line-height: 1; cursor: default; user-select: none; }
 .avatar-choice[aria-pressed='true']::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid var(--green-hi); }
 .avatar-photo { display: grid; place-items: center; background: var(--raised); color: var(--text-dim); border-radius: 50%; }
 
