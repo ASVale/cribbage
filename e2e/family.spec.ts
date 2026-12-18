@@ -157,7 +157,8 @@ test('badges, the family trophy and a picture of the best hand', async ({ browse
   // Games from before badges existed still earn them.
   await page.goto(baseURL! + '#/badges')
   await expect(page.getByText('The perfect hand')).toBeVisible()
-  await expect.poll(async () => Object.keys((await saved(page)).badges).sort()).toEqual(['first-win', 'hand-20', 'hand-24', 'hand-29'])
+  // Games are saved with the real date, so in December they also earn the Christmas badge.
+  await expect.poll(async () => Object.keys((await saved(page)).badges).filter(b => b !== 'christmas').sort()).toEqual(['first-win', 'hand-20', 'hand-24', 'hand-29'])
   await page.screenshot({ path: test.info().outputPath('badges.png'), fullPage: true })
 
   // Three wins out of four against Ann this month: the trophy.

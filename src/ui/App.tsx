@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import type { PlayerProfile } from '../engine/types'
 import { whenIdle } from './idle'
 import { Avatar, Icon, Sheet, type IconName } from './kit'
@@ -27,6 +27,10 @@ import { Welcome } from './screens/Welcome'
 import { isStored, syncBadges } from '../store/store'
 import './screens/screens.css'
 
+// Opened now and then, so they are fetched when first opened. The installed app has them ready offline.
+const Cup = lazy(() => import('./screens/Cup').then(m => ({ default: m.Cup })))
+const Twelve = lazy(() => import('./screens/Twelve').then(m => ({ default: m.Twelve })))
+
 const readHash = () => location.hash.replace(/^#\/?/, '')
 function useHash() {
   return useSyncExternalStore(
@@ -48,7 +52,7 @@ const TABS: { path: string; label: string; icon: IconName }[] = [
   { path: 'stats', label: 'Stats', icon: 'stats' },
   { path: 'profile', label: 'Profile', icon: 'profile' },
 ]
-const TAB_OF: Record<string, string> = { badges: 'stats', league: 'friends', new: '', board: '', online: '', join: '', history: 'stats', friend: 'friends', add: 'friends', rules: 'profile', install: 'profile' }
+const TAB_OF: Record<string, string> = { badges: 'stats', league: 'friends', twelve: '', cup: '', new: '', board: '', online: '', join: '', history: 'stats', friend: 'friends', add: 'friends', rules: 'profile', install: 'profile' }
 
 function TabBar({ current, dailyDot }: { current: string; dailyDot: boolean }) {
   return (
@@ -123,6 +127,8 @@ export function App() {
     case 'stats': screen = <Stats />; break
     case 'badges': screen = <Badges />; break
     case 'league': screen = <League />; break
+    case 'twelve': screen = <Suspense fallback={null}><Twelve /></Suspense>; break
+    case 'cup': screen = <Suspense fallback={null}><Cup /></Suspense>; break
     case 'history': screen = <History id={param} />; break
     case 'profile': screen = <Profile />; break
     case 'rules': screen = <Rules />; break

@@ -37,5 +37,5 @@ export default defineConfig({
       },
     }),
   ],
-  test: { include: ['src/**/*.test.ts', 'src/**/*.test.tsx'], testTimeout: 60000 },
+  test: { include: ['src/**/*.test.ts', 'src/**/*.test.tsx'], setupFiles: ['src/test-setup.ts'], testTimeout: 60000 },
 })

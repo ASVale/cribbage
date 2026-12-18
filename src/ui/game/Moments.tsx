@@ -1,3 +1,4 @@
+import { present, snowflake, sprout } from '../kit/festive'
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { GameEvent, GameView, PlayerProfile, SeatInfo } from '../../engine/types'
 import { hush, speak } from '../feedback'
@@ -14,8 +15,12 @@ export interface SpokenLine extends Line { profile: PlayerProfile; aloud: boolea
 export type Moment =
   | { kind: 'versus'; lines: SpokenLine[] }
   | { kind: 'hand'; seat: number; profile: PlayerProfile; points: number; whose: string; quip: SpokenLine | null }
-  | { kind: 'perfect'; seat: number; profile: PlayerProfile; whose: string; quip: SpokenLine | null; beans?: boolean }
-  | { kind: 'win'; beans?: boolean }
+  | { kind: 'perfect'; seat: number; profile: PlayerProfile; whose: string; quip: SpokenLine | null; beans?: boolean; fall?: Fall }
+  /** Something falls down the screen at the end of a game. Beans win over everything else. */
+  | { kind: 'win'; beans?: boolean; fall?: Fall }
+
+/** What falls at Christmas: snow and presents on the winner, sprouts on the loser. Without it, confetti. */
+export type Fall = 'snow' | 'sprouts'
 
 /** Baked beans are Alex's: they fall only when Alex is at the table, by face or by name. Everyone else gets confetti. */
 export const alexPlays = (seats: { name: string; avatar?: string }[]) =>
@@ -58,7 +63,7 @@ export function useSpoken(lines: SpokenLine[], delays: number[]) {
 }
 
 /** What is worth celebrating in these events, in order. */
-export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[]): Moment[] {
+export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[], festive = false): Moment[] {
   const out: Moment[] = []
   const beans = alexPlays(view.seats)
   for (const e of events) {
@@ -67,10 +72,14 @@ export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[]
       const line = bigHandLine(view.seats, e.seat)
       const quip = line && spoken(line, view.seats, mySeats)
       const base = { seat: e.seat, profile: view.seats[e.seat], whose: whose[0].toUpperCase() + whose.slice(1), quip }
-      out.push(e.points === PERFECT_HAND ? { kind: 'perfect', ...base, beans } : { kind: 'hand', points: e.points, ...base })
+      out.push(e.points === PERFECT_HAND ? { kind: 'perfect', ...base, beans, ...(festive ? { fall: 'snow' as const } : {}) } : { kind: 'hand', points: e.points, ...base })
     }
     // Nothing rains on the player who just lost.
-    if (e.type === 'gameOver' && mySeats.includes(e.winner)) out.push({ kind: 'win', beans })
+    if (e.type === 'gameOver') {
+      if (mySeats.includes(e.winner)) out.push({ kind: 'win', beans, ...(festive ? { fall: 'snow' as const } : {}) })
+      // At Christmas the phone that lost gets sprouts. The rest of the year nothing rains on it.
+      else if (festive && mySeats.length > 0) out.push({ kind: 'win', fall: 'sprouts' })
+    }
   }
   return out
 }
@@ -87,9 +96,12 @@ const spread = (i: number, salt: number) => {
 
 const CONFETTI = ['#e5534b', '#4f9cf0', '#f0b23e', '#5fb85a', '#fff8e6']
 
-function Rain({ count, beans }: { count: number; beans?: boolean }) {
+const PRESENTS = [present('#d42b2b', '#ffe9a8'), present('#2c774c', '#fff8e6'), present('#f0b23e', '#d42b2b')]
+
+function Rain({ count, beans, fall }: { count: number; beans?: boolean; fall?: Fall }) {
+  const what = beans ? 'beans' : fall ?? 'confetti'
   return (
-    <div className="rain" data-rain={beans ? 'beans' : 'confetti'}>
+    <div className="rain" data-rain={what}>
       {Array.from({ length: count }, (_, i) => {
         const size = 20 + spread(i, 1) * 18
         const style = {
@@ -100,7 +112,7 @@ function Rain({ count, beans }: { count: number; beans?: boolean }) {
         const colour = CONFETTI[i % CONFETTI.length]
         return (
           <svg key={i} className="rain-bean" viewBox="-4 -4 8 8" style={style}>
-            {beans ? bean : i % 3 ? <rect x="-3" y="-1.5" width="6" height="3" rx=".7" fill={colour} /> : <circle r="2" fill={colour} />}
+            {what === 'beans' ? bean : what === 'sprouts' ? sprout : what === 'snow' ? (i % 4 ? snowflake : PRESENTS[i % 3]) : i % 3 ? <rect x="-3" y="-1.5" width="6" height="3" rx=".7" fill={colour} /> : <circle r="2" fill={colour} />}
           </svg>
         )
       })}
@@ -165,7 +177,7 @@ export function MomentLayer({ moment, onDone }: { moment: Moment | null; onDone:
   if (!moment) return null
 
   let body: ReactNode
-  if (moment.kind === 'win') body = <Rain count={46} beans={moment.beans} />
+  if (moment.kind === 'win') body = <Rain count={moment.fall === 'sprouts' ? 30 : 46} beans={moment.beans} fall={moment.fall} />
   else if (moment.kind === 'versus') body = <Versus lines={moment.lines} />
   else if (moment.kind === 'hand') body = (
     <div className="moment-card">
@@ -178,7 +190,7 @@ export function MomentLayer({ moment, onDone }: { moment: Moment | null; onDone:
     </div>
   )
   else body = <>
-    <Rain count={60} beans={moment.beans} />
+    <Rain count={60} beans={moment.beans} fall={moment.fall} />
     <div className="moment-card is-perfect">
       <span className="rays" />
       <Burst count={30} />

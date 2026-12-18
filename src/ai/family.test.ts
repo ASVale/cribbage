@@ -3,7 +3,7 @@ import { createGame, reduce, viewFor, waitingFor } from '../engine/game'
 import { mulberry32 } from '../engine/rng'
 import type { GameConfig, GameState, SeatInfo } from '../engine/types'
 import { chooseAction } from './bot'
-import { BOSS_ID, FAMILY_IDS, OPPONENTS, beatenIn, opponentOf, opponentSeat, type OpponentId } from './family'
+import { BOSS_ID, FAMILY_IDS, OPPONENTS, beatenIn, opponentOf, opponentSeat, type OpponentId, GUEST_ID } from './family'
 
 function playGame(config: GameConfig, seats: SeatInfo[], seed: number): GameState {
   let state = createGame(config, seats, seed, { now: 0 })
@@ -22,7 +22,7 @@ function playGame(config: GameConfig, seats: SeatInfo[], seed: number): GameStat
   return state
 }
 
-const everyone: OpponentId[] = [...FAMILY_IDS, BOSS_ID]
+const everyone: OpponentId[] = [...FAMILY_IDS, BOSS_ID, GUEST_ID]
 const plainBot = (level: 'easy' | 'medium' | 'hard'): SeatInfo => ({ id: `bot-${level}`, name: level, avatar: `preset:bot-${level}`, kind: 'bot', botLevel: level })
 
 describe('the family as opponents', () => {

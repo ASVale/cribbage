@@ -124,6 +124,8 @@ export const FIXTURES: Record<string, Fixture> = {
     f.state.seats = f.state.seats.map((x, i) => ({ ...x, name: ['Rachel', 'Richard'][i], avatar: ['preset:rachel', 'preset:richard'][i] }))
     return f
   },
+  // The same game seen from the phone that loses it: open with a pause so the other seat counts its hand by itself.
+  lostOthers: () => ({ ...FIXTURES.skunkOthers(), mySeats: [1] }),
   cut2: () => ({ state: newGame(2), mySeats: [0] }),
   cut3: at(3, 'lost', s => s.cuts[1] !== null && s.phase === 'cutForDeal'),
   discard2: at(2, 'lost', s => s.phase === 'discard' && s.dealNo >= 2 && s.scores[0] > 20),

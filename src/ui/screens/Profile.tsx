@@ -1,3 +1,5 @@
+import { GUEST_ID } from '../../ai/family'
+import { inSeason, useFestive } from '../festive'
 import { useRef, useState, type FormEvent } from 'react'
 import type { Settings } from '../../store/types'
 import { BoardStyles } from '../board/BoardStyles'
@@ -14,6 +16,7 @@ export function Profile() {
   const data = useAppData()
   const profile = data.profile!
   const st = data.settings
+  const festive = useFestive()
   const [editing, setEditing] = useState(false)
   const [restoring, setRestoring] = useState(false)
 
@@ -46,6 +49,8 @@ export function Profile() {
           <Toggle icon="sound" label="Sound" checked={st.sound} onChange={sound => updateSettings({ sound })} />
           <Toggle icon="vibrate" label="Vibration" hint="Where the phone supports it" checked={st.haptics} onChange={haptics => updateSettings({ haptics })} />
           <Toggle icon="cards" label="Four-colour cards" hint="Clubs green, diamonds blue" checked={st.fourColour} onChange={fourColour => updateSettings({ fourColour })} />
+          {inSeason() && <Toggle icon="palette" label="Christmas" hint="Snow, hats, crackers and Christmas games, until 5 January" checked={st.festive} onChange={festive => updateSettings({ festive })} />}
+          {data.family.beaten[GUEST_ID] !== undefined && <Toggle icon="profile" label="Wear your Santa hat" hint="Won from Father Christmas. Shows on this phone." checked={st.hat} onChange={hat => updateSettings({ hat })} />}
         </div>
         <div className="panel stack">
           <Segmented label="Animation speed" value={st.speed} onChange={speed => updateSettings({ speed })}
@@ -54,6 +59,7 @@ export function Profile() {
           <CardBackPicker value={st.cardBack} badges={data.badges} onChange={cardBack => updateSettings({ cardBack })} />
           <PegPicker value={st.peg} badges={data.badges} onChange={peg => updateSettings({ peg })} />
           <p className="dim small">Locked looks are won by earning badges. Your pegs show on this phone.</p>
+          {festive && <p className="dim small">While Christmas is on, games use the Christmas board, cards and pegs. Your own choices come back on 6 January, or when you switch Christmas off.</p>}
         </div>
       </Section>
 

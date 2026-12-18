@@ -1,3 +1,4 @@
+import { isFestive } from '../festive'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { byRank, cardName } from '../../engine/score'
 import type { Action, Card, GameEvent, GameView, PlayerProfile } from '../../engine/types'
@@ -184,7 +185,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp }: GameScreenPro
       handleEvent(e, i)
     })
     if (words.length) setSay(words.slice(-3).join(' '))
-    const moments = momentsIn(fresh, latest, snap.mySeats)
+    const moments = momentsIn(fresh, latest, snap.mySeats, isFestive())
     if (moments.length) onMoments(moments)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latest?.id, latest?.rev])

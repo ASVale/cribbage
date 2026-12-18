@@ -1,3 +1,4 @@
+import { seasonOf, today } from '../../store/season'
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { SeatInfo } from '../../engine/types'
@@ -27,10 +28,12 @@ const THEMES = {
   cherry: { a: '#a04a34', b: '#7d3323', c: '#5a2016', grain: walnutGrain, hole: '#1a0805', rim: 'rgb(255 205 180 / .22)', brass: '#e0b25a', edge: '#3b130c' },
   ocean: { a: '#34789a', b: '#225a78', c: '#173f57', grain: slateGrain, hole: '#06141c', rim: 'rgb(200 235 255 / .2)', brass: '#e3c06a', edge: '#0f2c3d' },
   beans: { a: '#c9561c', b: '#b04410', c: '#8c330a', grain: mapleGrain, hole: '#260d03', rim: 'rgb(255 220 170 / .3)', brass: '#ffd98a', edge: '#5c2005' },
+  // A Christmas jumper: knitted green, with its pattern drawn over it instead of a grain.
+  jumper: { a: '#2c774c', b: '#1f5d3a', c: '#164a2c', grain: '', hole: '#05160c', rim: 'rgb(225 255 235 / .24)', brass: '#ffe9a8', edge: '#0c2a19' },
 }
 
 // Fetch the grain before the first game, so the board is complete the moment it appears.
-whenIdle(() => { new Image().src = THEMES[getData().settings.board].grain })
+whenIdle(() => { const g = THEMES[getData().settings.board].grain; if (g) new Image().src = g })
 
 /** Tall phones get the roomier board. */
 function useTall() {
@@ -54,6 +57,27 @@ const dots = (pts: Pt[], r: number, dy = 0) =>
 
 const tracksFor = (seats: SeatInfo[]) => (seats.length >= 3 ? 3 : 2) as 2 | 3
 const safeId = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '')
+
+/** The pattern on the Christmas jumper board: zigzag bands, red stitches and snowflakes. Worked out once. */
+const KNIT = (() => {
+  const W = 420, H = 230
+  let zig = '', dots = '', flakes = ''
+  for (let y = 9; y < H; y += 44) {
+    for (const dy of [0, 5]) {
+      zig += `M0 ${y + dy}`
+      for (let x = 6, up = true; x <= W; x += 6, up = !up) zig += `L${x} ${y + dy + (up ? -4 : 0)}`
+    }
+    for (let x = 6; x < W; x += 12) dots += `M${x - 1.2} ${y + 11}h2.4v2.4h-2.4z`
+    for (let x = 18; x < W; x += 36) {
+      const cy = y + 26
+      for (let k = 0; k < 3; k++) {
+        const a = (Math.PI / 3) * k, dx = Math.cos(a) * 5, dy = Math.sin(a) * 5
+        flakes += `M${(x - dx).toFixed(1)} ${(cy - dy).toFixed(1)}L${(x + dx).toFixed(1)} ${(cy + dy).toFixed(1)}`
+      }
+    }
+  }
+  return { zig, dots, flakes }
+})()
 
 /** Baked beans lying about the beans board: x, y, turn, size. The same ones every time. */
 const BEANS = Array.from({ length: 36 }, (_, i) => {
@@ -88,7 +112,12 @@ export const BoardArt = memo(function BoardArt({ layout, theme, colours }: { lay
         </linearGradient>
       </defs>
       <rect x=".5" y=".5" width={w - 1} height={h - 1} rx="9" fill={`url(#${id}w)`} stroke={t.edge} />
-      <image href={t.grain} width={w} height={GRAIN_H} preserveAspectRatio="none" />
+      {t.grain && <image href={t.grain} width={w} height={GRAIN_H} preserveAspectRatio="none" />}
+      {theme === 'jumper' && <>
+        <path d={KNIT.zig} fill="none" stroke="#fff8e6" strokeOpacity=".5" strokeWidth="1.1" strokeLinejoin="round" />
+        <path d={KNIT.dots} fill="#e5534b" fillOpacity=".75" />
+        <path d={KNIT.flakes} fill="none" stroke="#fff8e6" strokeOpacity=".55" strokeWidth=".8" strokeLinecap="round" />
+      </>}
       {theme === 'beans' && BEANS.filter(([, y]) => y < h + 8).map(([x, y, turn, s], i) => (
         <g key={i} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${turn}) scale(${s.toFixed(2)})`}>{bean}</g>
       ))}
@@ -96,8 +125,8 @@ export const BoardArt = memo(function BoardArt({ layout, theme, colours }: { lay
       <rect x=".5" y=".5" width={w - 1} height={h - 1} rx="9" fill={`url(#${id}e)`} />
       {paths.map((d, i) => (
         <g key={i}>
-          <path d={d} fill="none" stroke="#000" strokeOpacity={theme === 'beans' ? .6 : .28} strokeWidth={holeR * 3.4} strokeLinecap="round" transform="translate(0 .5)" />
-          <path d={d} fill="none" stroke={colours[i]} strokeOpacity={theme === 'beans' ? .8 : .5} strokeWidth={holeR * 3.1} strokeLinecap="round" />
+          <path d={d} fill="none" stroke="#000" strokeOpacity={theme === 'beans' || theme === 'jumper' ? .6 : .28} strokeWidth={holeR * 3.4} strokeLinecap="round" transform="translate(0 .5)" />
+          <path d={d} fill="none" stroke={colours[i]} strokeOpacity={theme === 'beans' || theme === 'jumper' ? .8 : .5} strokeWidth={holeR * 3.1} strokeLinecap="round" />
         </g>
       ))}
       {marks.map((m, i) => (
@@ -143,6 +172,16 @@ export const PEG_PATHS: Record<Exclude<Settings['peg'], 'classic'>, string> = {
   heart: 'M0 1.15 C-1.62 -.05 -1.12 -1.24 0 -.44 C1.12 -1.24 1.62 -.05 0 1.15 Z',
   star,
   crown: 'M-1.15 .85 L-1.22 -.66 L-.52 -.06 L0 -1.02 L.52 -.06 L1.22 -.66 L1.15 .85 Z',
+  cane: 'M-.55 1.3 L-.55 -.5 C-.55 -1.6 1.15 -1.6 1.15 -.5 L1.15 -.05 L.45 -.05 L.45 -.5 C.45 -.86 .15 -.86 .15 -.5 L.15 1.3 Z',
+  pudding: 'M-1.25 .95 C-1.36 -1.2 1.36 -1.2 1.25 .95 Z',
+  tree: 'M0 -1.35 L.78 -.38 L.42 -.38 L1.05 .5 L.3 .5 L.3 1.2 L-.3 1.2 L-.3 .5 L-1.05 .5 L-.42 -.38 L-.78 -.38 Z',
+}
+/** The pegs each track gets at Christmas. */
+export const FESTIVE_PEGS = ['cane', 'pudding', 'tree'] as const satisfies readonly Settings['peg'][]
+/** A cream part drawn over some shapes: the stripes on the candy cane, the icing on the pudding. */
+const PEG_TRIM: Partial<Record<Settings['peg'], string>> = {
+  cane: 'M-.55 1 L.15 .56 L.15 .92 L-.55 1.3 Z M-.55 .3 L.15 -.14 L.15 .22 L-.55 .66 Z M-.5 -.72 L.02 -1.3 L.34 -1.3 L-.3 -.42 Z M.62 -1.2 L1.02 -.5 L.62 -.5 L.42 -.86 Z',
+  pudding: 'M-1.06 -.12 C-.84 -1.3 .84 -1.3 1.06 -.12 C.86 .22 .62 -.3 .36 .1 C.12 .42 -.16 -.26 -.46 .14 C-.7 .4 -.92 .06 -1.06 -.12 Z',
 }
 
 /**
@@ -217,7 +256,10 @@ export function PegLayer({ layout, pegs, colours, target, moves, speed, held, sh
                 <circle r={r} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .55)" strokeWidth={r * 0.16} />
                 <ellipse cx={-r * 0.32} cy={-r * 0.38} rx={r * 0.32} ry={r * 0.22} fill="#fff" opacity=".7" />
               </>
-              : <path d={PEG_PATHS[shape]} transform={`scale(${(r * 1.2).toFixed(2)})`} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .6)" strokeWidth=".15" strokeLinejoin="round" />}
+              : <g transform={`scale(${(r * 1.2).toFixed(2)})`}>
+                <path d={PEG_PATHS[shape]} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .6)" strokeWidth=".15" strokeLinejoin="round" />
+                {PEG_TRIM[shape] && <path d={PEG_TRIM[shape]} fill="#fff8e6" />}
+              </g>}
           </svg>
         )
       })}
@@ -226,8 +268,11 @@ export function PegLayer({ layout, pegs, colours, target, moves, speed, held, sh
 }
 
 /** Realistic cribbage board with leapfrogging pegs. Tap it to open a large view. */
-export const Board = memo(function Board({ scores, prevScores, seats, target, theme }: BoardProps) {
+export const Board = memo(function Board({ scores, prevScores, seats, target, theme: chosen }: BoardProps) {
   const { settings, profile } = useAppData()
+  // At Christmas the board is the jumper and everybody's pegs are festive, on this phone only.
+  const festive = settings.festive && seasonOf(today()) === 'christmas'
+  const theme = festive ? 'jumper' : chosen
   const tracks = tracksFor(seats)
   const tall = useTall()
   const layout = boardLayout(target, tracks, tall)
@@ -235,7 +280,7 @@ export const Board = memo(function Board({ scores, prevScores, seats, target, th
   const colours = useMemo(() => Array.from({ length: players }, (_, i) => `var(--peg-${i})`), [players])
   // The owner of this phone plays with the pegs they chose; everybody else's stay round.
   const mine = seats.findIndex(s => s.kind === 'human' && s.id === profile?.id)
-  const shapes = useMemo(() => Array.from({ length: players }, (_, i): Settings['peg'] => (i === mine ? settings.peg : 'classic')), [players, mine, settings.peg])
+  const shapes = useMemo(() => Array.from({ length: players }, (_, i): Settings['peg'] => (festive ? FESTIVE_PEGS[i % 3] : i === mine ? settings.peg : 'classic')), [players, mine, settings.peg, festive])
   const [pegs, setPegs] = useState<PegPos[]>(() => initialPegs(scores, prevScores))
   const [moves, setMoves] = useState<Move[]>([])
   const [zoom, setZoom] = useState(false)

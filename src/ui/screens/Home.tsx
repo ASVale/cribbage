@@ -1,5 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
-import { BOSS_ID, FAMILY_IDS } from '../../ai/family'
+import { BOSS_ID, FAMILY_IDS, GUEST_ID } from '../../ai/family'
+import { today as clock } from '../../store/season'
+import { twelveView } from '../../store/twelve'
+import { useFestive } from '../festive'
+import { Snow } from '../kit/festive'
 import { trophyHolder } from '../../store/league'
 import { bossUnlocked, corruptText, dropCorrupt, recoverCorrupt } from '../../store/store'
 import { deviceKV, readSaved } from '../../net/saved'
@@ -69,6 +73,15 @@ function Unreadable() {
   )
 }
 
+const ArtTree = () => (
+  <svg viewBox="0 0 48 48" aria-hidden focusable="false">
+    <rect x="21" y="37" width="6" height="7" rx="1" fill="#7a4a22" />
+    <path d="M24 5 L33 18 L29 18 L37 29 L31 29 L40 39 L8 39 L17 29 L11 29 L19 18 L15 18 Z" fill="#2c8a55" stroke="#16492c" strokeWidth="1.4" strokeLinejoin="round" />
+    <circle cx="21" cy="22" r="2" fill="#e5534b" /><circle cx="28" cy="31" r="2" fill="#f0b23e" /><circle cx="18" cy="34" r="2" fill="#4f9cf0" />
+    <path d="M24 1.5 L25.3 4.4 L28.4 4.7 L26 6.8 L26.8 9.8 L24 8.2 L21.2 9.8 L22 6.8 L19.6 4.7 L22.7 4.4 Z" fill="#ffd34d" />
+  </svg>
+)
+
 const EGG: Emote[] = ['hello', 'lucky', 'thinking', 'hurry', 'ouch', 'laugh', 'gg']
 const BEANS = { kind: 'win', beans: true } as const
 
@@ -92,6 +105,13 @@ export function Home() {
   const familyText = boss !== null ? 'All beaten, the Muggins too. Play anyone again.'
     : beatenCount === FAMILY_IDS.length ? 'You beat all seven. Somebody new is waiting.'
       : beatenCount ? `${beatenCount} of 7 beaten. Beat them all to see who turns up.` : 'Seven faces, seven ways of playing. Beat them all.'
+
+  const festive = useFestive()
+  const twelve = useMemo(() => (festive ? twelveView(data.twelve, clock()) : null), [festive, data.twelve])
+  const twelveNow = twelve?.days.find(d => d.day === twelve.today)
+  const twelveText = !twelve ? '' : twelve.today === 0 ? 'Starts on Christmas Day. One small challenge a day, with a decoration for each.'
+    : twelve.count === 12 ? 'All twelve done. Your tree is finished.'
+      : `${twelve.count} of 12 done. ${twelveNow?.state === 'done' ? 'Today is done.' : `Today: ${twelveNow?.title ?? ''}.`}`
 
   // Keep tapping your own name.
   const [egg, setEgg] = useState(0)
@@ -126,6 +146,7 @@ export function Home() {
   return (
     <Page>
       <MomentLayer moment={beans ? BEANS : null} onDone={beansDone} />
+      {festive && <Snow />}
       <header className="hello">
         <a href="#/profile" aria-label="Your profile"><Avatar profile={profile} size={56} ring="var(--green)" mood={EGG[egg - 1]} /></a>
         <div className="grow">
@@ -193,6 +214,17 @@ export function Home() {
         <Icon name="forward" size={20} />
       </a>
 
+      {festive && (
+        <Section title="Christmas">
+          <div className="stack" style={{ gap: 'var(--s2)' }}>
+            <ModeCard art={<Trophy size={40} />} title="Christmas Cup" text="A tournament for the whole table. 3 to 8 players." href="#/cup" accent />
+            <ModeCard art={<Avatar profile={{ name: '', avatar: `preset:${GUEST_ID}` }} size={52} />} title="Father Christmas"
+              text={beaten[GUEST_ID] !== undefined ? 'You beat him. Play him again before he goes.' : 'Here until 5 January. Beat him to keep a Santa hat.'} href="#/new/family" />
+            <ModeCard art={<ArtTree />} title="Twelve days of cribbage" text={twelveText} href="#/twelve" />
+          </div>
+        </Section>
+      )}
+
       <Section title="Play">
         <div className="stack" style={{ gap: 'var(--s2)' }}>
           <ModeCard art={<ArtOnline />} title="Play online" text="Friends on their own phones, by code or link." href="#/online" />
@@ -200,6 +232,7 @@ export function Home() {
           <ModeCard art={<ArtBot />} title="Play the computer" text="Three levels, from gentle to sharp." href="#/new/bot" accent />
           <ModeCard art={<Avatar profile={{ name: '', avatar: `preset:${nextUp}` }} size={52} />} title="Play the family" text={familyText} href="#/new/family" />
           <ModeCard art={<ArtBoard />} title="Just the board" text="Playing with real cards? Peg the score here." href="#/board" />
+          {!festive && <ModeCard art={<Trophy size={40} />} title="Family cup" text="A tournament for the whole table. 3 to 8 players." href="#/cup" />}
         </div>
       </Section>
 

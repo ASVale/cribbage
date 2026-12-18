@@ -1,3 +1,4 @@
+import { useFestive } from '../festive'
 import { useState } from 'react'
 import { useAppData } from '../../store/store'
 import { BoardStyles } from '../board/BoardStyles'
@@ -12,7 +13,9 @@ export function BoardSetup() {
   const { profile, settings } = useAppData()
   const [last] = useState(loadBoard)
   const [target, setTarget] = useState<Target>(last?.target ?? 121)
-  const [style, setStyle] = useState(last?.style ?? settings.board)
+  // At Christmas a new board starts as the Christmas one. Any other can still be picked.
+  const festive = useFestive()
+  const [style, setStyle] = useState(festive ? 'jumper' : last?.style ?? settings.board)
   const [count, setCount] = useState<number>(last?.players.length ?? 2)
   // Always three, so going from 2 players to 3 and back loses nothing.
   const [all, setAll] = useState<BoardPlayer[]>(() => {

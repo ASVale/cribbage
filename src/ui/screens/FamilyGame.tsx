@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { BOSS_ID, FAMILY_IDS, OPPONENTS, opponentSeat, type OpponentId } from '../../ai/family'
+import { BOSS_ID, FAMILY_IDS, GUEST_ID, OPPONENTS, opponentSeat, type OpponentId } from '../../ai/family'
+import { useFestive } from '../festive'
 import type { GameConfig, SeatInfo } from '../../engine/types'
 import { bossUnlocked } from '../../store/store'
 import { Avatar, Icon } from '../kit'
@@ -15,8 +16,10 @@ const BOSS_CONFIG: GameConfig = { players: 2, target: 121, scoring: 'muggins' }
 const face = (id: OpponentId) => ({ name: OPPONENTS[id].name, avatar: `preset:${id}` })
 const levelOf = (id: OpponentId) => LEVELS.find(l => l.value === OPPONENTS[id].style.level)?.label ?? ''
 
-function Faces({ label, value, beaten, bossOpen, bossBeaten, taken, onPick }: {
+function Faces({ label, value, beaten, bossOpen, bossBeaten, guest, taken, onPick }: {
   label: string; value: OpponentId; beaten: Record<string, number>; bossOpen: boolean; bossBeaten: boolean
+  /** Father Christmas is visiting. */
+  guest: boolean
   /** Already sitting in the other seat. */
   taken?: OpponentId
   onPick: (id: OpponentId) => void
@@ -49,6 +52,14 @@ function Faces({ label, value, beaten, bossOpen, bossBeaten, taken, onPick }: {
             <span aria-hidden>Locked</span>
           </span>
         )}
+        {guest && (
+          <button type="button" className="family-pick is-guest" aria-pressed={value === GUEST_ID} disabled={taken === GUEST_ID}
+            aria-label={`${OPPONENTS[GUEST_ID].name}${beaten[GUEST_ID] !== undefined ? ', beaten' : ''}`} onClick={() => onPick(GUEST_ID)}>
+            <Avatar profile={face(GUEST_ID)} size={56} ring="#d42b2b" />
+            Santa
+            {beaten[GUEST_ID] !== undefined && <span className="family-tick"><Icon name="check" size={14} strokeWidth={3} /></span>}
+          </button>
+        )}
       </div>
     </fieldset>
   )
@@ -60,12 +71,13 @@ export function FamilyGame() {
   const me: SeatInfo = { ...data.profile!, kind: 'human' }
   const { beaten, boss } = data.family
   const bossOpen = bossUnlocked(data.family)
+  const festive = useFestive()
   const count = FAMILY_IDS.filter(id => beaten[id] !== undefined).length
   const [config, setConfig] = useState<GameConfig>(data.settings.lastConfig)
   const [picks, setPicks] = useState<[OpponentId, OpponentId]>(() => {
     // Start on whoever is still to beat: the newcomer first, when they have just turned up.
     const todo = FAMILY_IDS.filter(id => beaten[id] === undefined)
-    const first: OpponentId = bossOpen && boss === null ? BOSS_ID : todo[0] ?? FAMILY_IDS[0]
+    const first: OpponentId = festive && beaten[GUEST_ID] === undefined ? GUEST_ID : bossOpen && boss === null ? BOSS_ID : todo[0] ?? FAMILY_IDS[0]
     return [first, FAMILY_IDS.find(id => id !== first && beaten[id] === undefined) ?? FAMILY_IDS.find(id => id !== first)!]
   })
   const vsBoss = picks[0] === BOSS_ID
@@ -102,9 +114,9 @@ export function FamilyGame() {
         </p>
       </div>
 
-      <Faces label={shown.players === 3 ? 'First opponent' : 'Opponent'} value={picks[0]} beaten={beaten} bossOpen={bossOpen} bossBeaten={boss !== null} onPick={id => pick(0, id)} />
+      <Faces label={shown.players === 3 ? 'First opponent' : 'Opponent'} value={picks[0]} beaten={beaten} bossOpen={bossOpen} bossBeaten={boss !== null} guest={festive} onPick={id => pick(0, id)} />
       {shown.players === 3 && (
-        <Faces label="Second opponent" value={picks[1]} beaten={beaten} bossOpen={false} bossBeaten={false} taken={picks[0]} onPick={id => pick(1, id)} />
+        <Faces label="Second opponent" value={picks[1]} beaten={beaten} bossOpen={false} bossBeaten={false} guest={festive} taken={picks[0]} onPick={id => pick(1, id)} />
       )}
 
       <div className="stack" style={{ gap: 'var(--s2)' }}>
@@ -123,6 +135,11 @@ export function FamilyGame() {
       {vsBoss
         ? <p className="note"><Icon name="info" size={20} /><span>The Muggins plays the full game to 121, and takes any points you miss.</span></p>
         : <ConfigFields config={config} onChange={setConfig} />}
+      {opponents.includes(GUEST_ID) && (
+        <p className="note"><Icon name="info" size={20} /><span>{beaten[GUEST_ID] !== undefined
+          ? 'You beat Father Christmas. Your Santa hat is under Profile.'
+          : 'Father Christmas is here until 5 January. Beat him to keep a Santa hat for your picture all year.'}</span></p>
+      )}
 
       <button className="btn primary big wide" onClick={start}>Start game</button>
     </Page>

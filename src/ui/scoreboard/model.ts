@@ -26,7 +26,7 @@ export interface BoardGame {
 
 const MAX_PAST = 300
 export const MAX_PLAYER_NAME = 14
-export const BOARD_STYLES = ['walnut', 'maple', 'cherry', 'slate', 'ocean', 'beans'] as const satisfies readonly BoardStyle[]
+export const BOARD_STYLES = ['walnut', 'maple', 'cherry', 'slate', 'ocean', 'beans', 'jumper'] as const satisfies readonly BoardStyle[]
 
 export const scoreOf = (p: Pegs) => Math.max(p[0], p[1])
 export const scores = (g: BoardGame) => g.pegs.map(scoreOf)

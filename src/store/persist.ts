@@ -1,5 +1,5 @@
 import type { Card, DealRecord, GameConfig, GameMode, GameRecord, SeatInfo } from '../engine/types'
-import { isFamilyId } from '../ai/family'
+import { GUEST_ID, isFamilyId } from '../ai/family'
 import type { AppData, DailyResult, FamilyProgress, Friend, Settings } from './types'
 
 /**
@@ -15,6 +15,8 @@ export const DEFAULT_SETTINGS: Settings = {
   board: 'walnut',
   cardBack: 'green',
   peg: 'classic',
+  festive: true,
+  hat: false,
   turn: null,
   lastConfig: { players: 2, target: 121, scoring: 'warn' },
 }
@@ -28,6 +30,7 @@ export const emptyData = (): AppData => ({
   daily: {},
   family: { beaten: {}, boss: null },
   badges: {},
+  twelve: {},
 })
 
 // ---- Names and avatars
@@ -117,8 +120,8 @@ export function readConfig(v: unknown): GameConfig {
   }
 }
 
-export const CARD_BACKS = ['green', 'red', 'blue', 'beans', 'skunk', 'gold', 'mask'] as const satisfies readonly Settings['cardBack'][]
-export const PEG_STYLES = ['classic', 'bean', 'heart', 'star', 'crown'] as const satisfies readonly Settings['peg'][]
+export const CARD_BACKS = ['green', 'red', 'blue', 'beans', 'skunk', 'gold', 'mask', 'wrap'] as const satisfies readonly Settings['cardBack'][]
+export const PEG_STYLES = ['classic', 'bean', 'heart', 'star', 'crown', 'cane', 'pudding', 'tree'] as const satisfies readonly Settings['peg'][]
 
 export function readSettings(v: unknown): Settings {
   const o = obj(v, 'settings')
@@ -137,9 +140,11 @@ export function readSettings(v: unknown): Settings {
     haptics: o.haptics === undefined ? d.haptics : bool(o.haptics, 'haptics'),
     speed: o.speed === undefined ? d.speed : oneOf(o.speed, ['normal', 'fast'] as const, 'speed'),
     fourColour: o.fourColour === undefined ? d.fourColour : bool(o.fourColour, 'fourColour'),
-    board: o.board === undefined ? d.board : oneOf(o.board, ['walnut', 'maple', 'cherry', 'slate', 'ocean', 'beans'] as const, 'board'),
+    board: o.board === undefined ? d.board : oneOf(o.board, ['walnut', 'maple', 'cherry', 'slate', 'ocean', 'beans', 'jumper'] as const, 'board'),
     cardBack: o.cardBack === undefined ? d.cardBack : oneOf(o.cardBack, CARD_BACKS, 'cardBack'),
     peg: o.peg === undefined ? d.peg : oneOf(o.peg, PEG_STYLES, 'peg'),
+    festive: o.festive === undefined ? d.festive : bool(o.festive, 'festive'),
+    hat: o.hat === undefined ? d.hat : bool(o.hat, 'hat'),
     turn,
     lastConfig: o.lastConfig === undefined ? { ...d.lastConfig } : readConfig(o.lastConfig),
   }
@@ -394,7 +399,7 @@ export function serialize(d: AppData): string {
   return '{"v":1,"profile":' + JSON.stringify(d.profile) + ',"settings":' + JSON.stringify(d.settings)
     + ',"friends":' + JSON.stringify(d.friends) + ',"daily":' + JSON.stringify(d.daily)
     + (d.google ? ',"google":true' : '')
-    + ',"family":' + JSON.stringify(d.family) + ',"badges":' + JSON.stringify(d.badges)
+    + ',"family":' + JSON.stringify(d.family) + ',"badges":' + JSON.stringify(d.badges) + ',"twelve":' + JSON.stringify(d.twelve)
     + ',"avatars":' + JSON.stringify(photos) + ',"records":[' + parts.join(',') + ']}'
 }
 
@@ -408,9 +413,20 @@ export function readFamily(v: unknown): FamilyProgress {
   const from = plain(o.beaten)
   for (const k of Object.keys(from).slice(0, 50)) {
     const at = when(from[k])
-    if (isFamilyId(k) && at !== null) beaten[k] = at
+    if ((isFamilyId(k) || k === GUEST_ID) && at !== null) beaten[k] = at
   }
   return { beaten, boss: when(o.boss) }
+}
+
+/** Twelve days of cribbage. Like badges: extra, so anything not understood is left out. */
+export function readTwelve(v: unknown): Record<string, number> {
+  const o = plain(v)
+  const out: Record<string, number> = {}
+  for (const k of Object.keys(o).slice(0, 600)) {
+    const at = when(o[k])
+    if (/^\d{4}-([1-9]|1[0-2])$/.test(k) && at !== null) out[k] = at
+  }
+  return out
 }
 
 export const MAX_BADGES = 200
@@ -496,7 +512,7 @@ export function readData(v: unknown, lenient = false): AppData {
     })
   }
   records.sort((a, b) => a.endedAt - b.endedAt)
-  const out: AppData = { v: 1, profile, settings, friends, records, daily, family: readFamily(o.family), badges: readBadges(o.badges) }
+  const out: AppData = { v: 1, profile, settings, friends, records, daily, family: readFamily(o.family), badges: readBadges(o.badges), twelve: readTwelve(o.twelve) }
   // Optional and local only; anything other than true (or a missing profile) reads as not set.
   if (o.google === true && profile) out.google = true
   return out

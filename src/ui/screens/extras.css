@@ -37,6 +37,7 @@
   color: var(--text-dim); font-size: 26px; font-weight: 900; border: 2px dashed var(--line);
 }
 .family-pick.is-boss[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--amber); }
+.family-pick.is-guest[aria-pressed='true'] { box-shadow: 0 0 0 2px #d42b2b; }
 .family-who { display: flex; align-items: center; gap: var(--s3); }
 .family-progress { display: flex; align-items: center; gap: var(--s2); }
 .family-progress .badge-bar { flex: 1; margin: 0; }

@@ -13,7 +13,12 @@ export default defineConfig({
   timeout: 120_000,
   workers: 1,
   reporter: 'list',
-  use: { channel: 'chrome', baseURL: BASE ?? `http://localhost:${PORT}` },
+  use: {
+    channel: 'chrome', baseURL: BASE ?? `http://localhost:${PORT}`,
+    // Every test starts on a summer day, so the Christmas look does not change what they see in December.
+    // The Christmas tests set their own date.
+    storageState: { cookies: [], origins: [{ origin: new URL(BASE ?? `http://localhost:${PORT}`).origin, localStorage: [{ name: 'cribbage.clock', value: '2026-07-01' }] }] },
+  },
   webServer: BASE ? undefined : {
     command: `npx vite --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/e2e/relay-check.html`,

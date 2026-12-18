@@ -3,7 +3,7 @@ import { madeArt } from './made'
 import { PEOPLE, person } from './people'
 
 /** Original preset avatars, drawn for this app on a 64 x 64 grid. */
-interface Preset { id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true; boss?: true }
+interface Preset { id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true; boss?: true; guest?: true }
 
 const INK = '#1d1b19'
 const CREAM = '#fffdf8'
@@ -191,6 +191,24 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
+    // A guest opponent who visits at Christmas. Never in the picker.
+    id: 'santa', label: 'Father Christmas', bg: '#1f5d3a', guest: true,
+    art: <>
+      <path d="M7 66 Q9 51 24 48 L40 48 Q55 51 57 66 Z" fill="#c8322b" />
+      <path d="M26 48 L38 48 L36.6 66 L27.4 66 Z" fill={CREAM} />
+      <circle cx="32" cy="31" r="14" fill="#f2c9a4" stroke="#b98a62" strokeWidth="1.2" />
+      <circle cx="23.4" cy="34" r="3" fill="#f0a08a" opacity=".7" /><circle cx="40.6" cy="34" r="3" fill="#f0a08a" opacity=".7" />
+      <path d="M17.4 33 Q16 52 32 55.6 Q48 52 46.6 33 Q42 43 32 40.6 Q22 43 17.4 33 Z" fill={CREAM} stroke="#d8d2c6" strokeWidth="1" />
+      <path d="M32 37.6 Q26.4 34.4 21.6 39 Q27.6 41.6 32 38.4 Q36.4 41.6 42.4 39 Q37.6 34.4 32 37.6 Z" fill="#fff" stroke="#d8d2c6" strokeWidth=".8" />
+      <ellipse cx="32" cy="34.6" rx="2.6" ry="2.1" fill="#e58f7a" />
+      <path d="M22.6 29.6 Q25.6 26.6 28.6 29.6 M35.4 29.6 Q38.4 26.6 41.4 29.6" stroke={INK} strokeWidth="1.9" fill="none" strokeLinecap="round" />
+      <path d="M21.4 25 Q25.4 22.6 29 24.6 M35 24.6 Q38.6 22.6 42.6 25" stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <path d="M16.6 21 Q18 4.6 34 4.6 Q49.6 5.6 55.6 20 Q52 27 49.6 31 Q49.6 20 46.6 17.6 Q32 12 16.6 21 Z" fill="#c8322b" />
+      <path d="M15 23 Q32 13.6 49 21" stroke={CREAM} strokeWidth="6.4" fill="none" strokeLinecap="round" />
+      <circle cx="51.6" cy="33" r="4.4" fill={CREAM} />
+    </>,
+  },
+  {
     id: 'bot-easy', label: 'Computer, easy', bg: '#3f6b4a', bot: true,
     art: botArt('#dfe8d8', '#8fe07a', <path d="M25 41 Q32 46 39 41" stroke={INK} strokeWidth="2.4" fill="none" strokeLinecap="round" />),
   },
@@ -205,9 +223,9 @@ const PRESETS: Preset[] = [
 ]
 
 /** All presets. Entries with `bot` are for computer players and are left out of the picker; `boss` has to be won first. */
-export const PRESET_AVATARS: { id: string; label: string; bot?: boolean; person?: boolean; boss?: boolean }[] =
-  PRESETS.map(p => ({ id: p.id, label: p.label, ...(p.bot ? { bot: true } : {}), ...(p.person ? { person: true } : {}), ...(p.boss ? { boss: true } : {}) }))
-export const PICKABLE_AVATARS = PRESET_AVATARS.filter(p => !p.bot && !p.boss)
+export const PRESET_AVATARS: { id: string; label: string; bot?: boolean; person?: boolean; boss?: boolean; guest?: boolean }[] =
+  PRESETS.map(p => ({ id: p.id, label: p.label, ...(p.bot ? { bot: true } : {}), ...(p.person ? { person: true } : {}), ...(p.boss ? { boss: true } : {}), ...(p.guest ? { guest: true } : {}) }))
+export const PICKABLE_AVATARS = PRESET_AVATARS.filter(p => !p.bot && !p.boss && !p.guest)
 /** Pictures that are won, not picked: shown in the picker only once they have been earned. */
 export const BOSS_AVATARS = PRESET_AVATARS.filter(p => p.boss)
 /** What a new player may start with. Faces are left out, so nobody starts as somebody else. */

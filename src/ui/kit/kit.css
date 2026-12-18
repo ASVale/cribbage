@@ -3,6 +3,8 @@
   background: var(--raised); color: #fff; font-weight: 900; line-height: 1; letter-spacing: .02em;
 }
 .avatar svg, .avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A hat or crown laid over a photo or initials sits in the same place as the picture. */
+.avatar > * { grid-area: 1 / 1; }
 /* Reactions: small looping movements inside the drawing. */
 .has-mood .fx-face, .has-mood .fx-hat, .has-mood .fx-wave, .has-mood .fx-thumb, .has-mood .fx-tears, .has-mood .fx-sparkle { transform-box: view-box; }
 .has-mood .fx-wave { transform-origin: 51px 56px; animation: fx-wave 300ms ease-in-out infinite alternate; }
@@ -46,3 +48,9 @@
 .sheet-body { overflow-y: auto; padding: 0 var(--s4) var(--s4); overscroll-behavior: contain; }
 @keyframes sheet-up { from { transform: translateY(100%); } }
 @keyframes sheet-fade { from { opacity: 0; } }
+
+/* Christmas snow on Home. */
+.snow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; contain: strict; }
+.snow i { position: absolute; top: -12px; border-radius: 50%; background: #fff; animation: snow linear infinite; will-change: transform; }
+@keyframes snow { to { transform: translate(24px, calc(100vh + 24px)); } }
+@media (prefers-reduced-motion: reduce) { .snow { display: none; } }

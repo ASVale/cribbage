@@ -35,6 +35,17 @@ describe('momentsIn', () => {
     expect(alexPlays([{ name: 'Bob' }, { name: ' alex ' }])).toBe(true)
     expect(alexPlays([{ name: 'Alexander', avatar: 'preset:fox' }])).toBe(false)
   })
+  it('at Christmas snows on the winner and drops sprouts on the phone that lost, and beans still fall for Alex', () => {
+    expect(momentsIn([over(0)], view, [0], true)).toEqual([{ kind: 'win', beans: false, fall: 'snow' }])
+    expect(momentsIn([over(1)], view, [0], true)).toEqual([{ kind: 'win', fall: 'sprouts' }])
+    // Pass and play: the phone holds the winner, so it snows.
+    expect(momentsIn([over(1)], view, [0, 1], true)).toEqual([{ kind: 'win', beans: false, fall: 'snow' }])
+    // Somebody only watching gets nothing.
+    expect(momentsIn([over(1)], view, [], true)).toEqual([])
+    expect(momentsIn([points(29, 'hand')], view, [0], true)).toMatchObject([{ kind: 'perfect', fall: 'snow' }])
+    const withAlex = { ...view, seats: [view.seats[0], { ...view.seats[1], avatar: 'preset:alex' }] }
+    expect(momentsIn([over(0)], withAlex, [0], true)).toMatchObject([{ kind: 'win', beans: true }])
+  })
 })
 
 describe('moodArt', () => {

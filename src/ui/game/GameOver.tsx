@@ -1,3 +1,5 @@
+import { useFestive } from '../festive'
+import { Cracker } from './Cracker'
 import { useEffect, useMemo, useState } from 'react'
 import { rankThrows, throwLoss } from '../../ai/discard'
 import { BOSS_ID, OPPONENTS } from '../../ai/family'
@@ -95,6 +97,7 @@ function News({ at }: { at: number }) {
 /** Result, final board, game statistics, rematch, and a deal-by-deal review. */
 export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend }: GameOverProps) {
   const { settings, friends } = useAppData()
+  const festive = useFestive()
   const winner = view.winner ?? 0
   const history = view.history ?? snap.record?.history ?? []
   const target = view.config.target
@@ -152,6 +155,8 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
       </div>
 
       {snap.record && <News at={snap.record.endedAt} />}
+
+      {festive && !wait && <Cracker key={view.id} gameId={view.id} startedAt={view.startedAt} seats={view.seats} />}
 
       <BestHand history={history} seats={view.seats} me={snap.mySeats.length === 1 ? me : -1} />
 

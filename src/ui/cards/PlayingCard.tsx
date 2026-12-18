@@ -1,3 +1,4 @@
+import { seasonOf, today } from '../../store/season'
 import { memo, type CSSProperties } from 'react'
 import { cardName, RANKS, rankOf, suitOf } from '../../engine/score'
 import type { Card } from '../../engine/types'
@@ -139,7 +140,8 @@ export const PlayingCard = memo(function PlayingCard(p: PlayingCardProps) {
   const { settings } = useAppData()
   const { card, width, selected, dim, badge, onTap, className, style } = p
   const label = p.label ?? (card === null ? 'Face-down card' : cardName(card))
-  const back = p.back ?? settings.cardBack
+  // At Christmas the pack is wrapped, unless the owner turned the Christmas look off.
+  const back = p.back ?? (settings.festive && seasonOf(today()) === 'christmas' ? 'wrap' : settings.cardBack)
   const cls = [
     'pc', card === null ? `pc-back pc-back-${back}` : 'pc-face',
     selected && 'pc-selected', dim && 'pc-dim', onTap && 'pc-tap', className,

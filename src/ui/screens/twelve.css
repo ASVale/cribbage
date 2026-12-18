@@ -1,0 +1,25 @@
+.tw-head { display: flex; flex-direction: column; align-items: center; gap: var(--s2); text-align: center; }
+.tw-tree { width: min(240px, 70vw); height: auto; display: block; }
+.tw-count { margin: 0; font-size: 20px; font-weight: 800; }
+.tw-head p { margin: 0; }
+
+.tw-list { list-style: none; margin: 0; padding: 0; }
+.tw-row { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); min-height: 64px; }
+.tw-row .grow { min-width: 0; }
+.tw-row .row-sub { white-space: normal; }
+.tw-num { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--raised); color: var(--text-dim); }
+.tw-end { flex: none; color: var(--text-dim); text-align: right; max-width: 40%; }
+.tw-row.open .tw-num { background: var(--amber); color: var(--bg-deep); }
+.tw-row.open .tw-end { color: var(--amber); font-weight: 800; }
+.tw-row.done .tw-num { background: var(--green); color: var(--bg-deep); }
+.tw-row.locked .row-title { color: var(--text-dim); }
+.tw-row.now { background: var(--raised); box-shadow: inset 3px 0 0 var(--amber); }
+
+.tw-deco { transform-box: fill-box; }
+.tw-pop { transform-box: fill-box; transform-origin: center; animation: tw-pop .5s var(--ease) both; }
+.tw-star { transform-box: fill-box; transform-origin: center; animation: tw-pop .7s var(--ease) both; }
+@keyframes tw-pop { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-pop, .tw-star { animation: none; }
+}

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setClock } from './season'
 import type { GameRecord, PlayerProfile } from '../engine/types'
 import { NOW, R1, R2, R3, R5, deal, game, hp, human, bot } from './fixtures'
 
@@ -37,7 +38,7 @@ describe('profile and settings', () => {
     const d = getData()
     expect(d.profile).toBeNull()
     expect(d.settings).toEqual({
-      sound: true, haptics: true, speed: 'normal', fourColour: false, board: 'walnut', cardBack: 'green', peg: 'classic', turn: null,
+      sound: true, haptics: true, speed: 'normal', fourColour: false, board: 'walnut', cardBack: 'green', peg: 'classic', turn: null, festive: true, hat: false,
       lastConfig: { players: 2, target: 121, scoring: 'warn' },
     })
   })
@@ -161,6 +162,51 @@ describe('records and daily', () => {
     expect(getData().daily['2026-12-16']).toEqual({ ...base, playedOut: 'won' })
     saveDaily({ ...base, date: 'nonsense' })
     expect(Object.keys(getData().daily)).toHaveLength(1)
+  })
+})
+
+describe('Christmas', () => {
+  const santa = { id: 'bot-family-santa', name: 'Father Christmas', avatar: 'preset:santa', kind: 'bot' as const, botLevel: 'hard' as const }
+  const boxingDay = new Date(2026, 11, 26, 15).getTime()
+  afterEach(() => setClock(new Date(2026, 6, 1, 12)))
+
+  it('beating Father Christmas is kept, gives a badge, and puts his hat on', () => {
+    saveProfile({ name: 'Me', avatar: 'preset:fox' })
+    const me = getData().profile!
+    addRecord(game({ id: 'lost', endedAt: NOW, seats: [human(me.id, 'Me'), santa], mySeat: 0, scores: [90, 121], winner: 1, history: [] }))
+    expect(getData().family.beaten.santa).toBeUndefined()
+    expect(getData().settings.hat).toBe(false)
+    addRecord(game({ id: 'won', endedAt: NOW + 1, seats: [human(me.id, 'Me'), santa], mySeat: 0, scores: [121, 90], winner: 0, history: [] }))
+    expect(getData().family.beaten.santa).toBe(NOW + 1)
+    expect(getData().family.boss).toBeNull()
+    expect(getData().settings.hat).toBe(true)
+    expect(getData().badges['beat-santa']).toBe(NOW + 1)
+    // Taking the hat off is the owner's choice, and a second win does not put it back.
+    updateSettings({ hat: false })
+    addRecord(game({ id: 'again', endedAt: NOW + 2, seats: [human(me.id, 'Me'), santa], mySeat: 0, scores: [121, 90], winner: 0, history: [] }))
+    expect(getData().settings.hat).toBe(false)
+    reloadStore()
+    expect(getData().family.beaten.santa).toBe(NOW + 1)
+  })
+
+  it('a game on one of the twelve days marks that day done, and it lasts through a reload and a backup', () => {
+    setClock(new Date(2026, 11, 26, 16))
+    addRecord(game({ id: 'x', endedAt: boxingDay, seats: [human('me', 'Me'), bot('b', 'Robin')], mySeat: 0, scores: [121, 90], winner: 0, history: [] }))
+    expect(getData().twelve).toEqual({ '2026-1': boxingDay })
+    expect(getData().badges.christmas).toBe(boxingDay)
+    reloadStore()
+    expect(getData().twelve).toEqual({ '2026-1': boxingDay })
+    const text = exportBackup()
+    localStorage.clear()
+    reloadStore()
+    expect(importBackup(text).ok).toBe(true)
+    expect(getData().twelve).toEqual({ '2026-1': boxingDay })
+  })
+
+  it('in summer a game marks nothing', () => {
+    addRecord(game({ id: 'x', endedAt: NOW, seats: [human('me', 'Me'), bot('b', 'Robin')], mySeat: 0, scores: [121, 90], winner: 0, history: [] }))
+    expect(getData().twelve).toEqual({})
+    expect(getData().badges.christmas).toBeUndefined()
   })
 })
 

@@ -26,9 +26,19 @@ Playing with real cards? Choose "Just the board" on the Home screen. Drag the pe
 
 Choose "Play the family" on the Home screen to play Alex, Rachel, Jack, Adam, Simon, Helena or Richard, run by the computer. Each plays in their own way and has things to say. Beat all seven and somebody new turns up. Your progress is saved on the phone and in backups.
 
+## Christmas
+
+From 1 December to 5 January the app dresses up by itself, going by the phone's own date: hats on every picture, a Christmas board, wrapped cards, festive pegs and a little snow. One switch under Profile, "Christmas", turns all of it off.
+
+- **Christmas Cup:** a tournament for 3 to 8 people, as a league with a final or a knockout. Play each game on this phone, on "Just the board" with real cards, or anywhere else and type the result in. The rest of the year it is the "Family cup", on the Home screen.
+- **Crackers:** pull one after each game for a joke. One player wins a paper crown to wear in the next game.
+- **Snow and sprouts:** snow and presents fall on the winner, sprouts on the loser. Beans still fall when Alex plays.
+- **Father Christmas:** a guest in "Play the family". Beat him to keep a Santa hat on your picture all year. It shows on your own phone.
+- **Twelve days of cribbage:** one small challenge a day from 25 December to 5 January. A missed day can be caught up until 5 January.
+
 ## Badges, looks and the trophy
 
-- **Badges:** 24 to earn, under Profile or Stats. Some unlock new card backs and pegs, which you choose under Profile.
+- **Badges:** 27 to earn, under Profile or Stats. Some unlock new card backs and pegs, which you choose under Profile.
 - **Family trophy:** under Friends. A table for each month from the games on this phone. A win is 2 points, a skunk 3, a double skunk 4. You need three games in the month to hold the trophy.
 - **Hand of the game:** the result screen shows the biggest hand. Replay the count, or tap Share to send a picture of it.
 
@@ -107,6 +117,8 @@ Signing in fills in the name and photo and gives the same player identity on eve
 
 ## Things that catch people out
 
+- To see the app on another date, open the browser console on the app's page and run `localStorage.setItem('cribbage.clock', '2026-12-25')`, then reload. Remove it with `localStorage.removeItem('cribbage.clock')`. Christmas dates are in `src/store/season.ts`, the jokes in `src/ui/game/jokes.ts`, the twelve challenges in `src/store/twelve.ts`.
+- Browser tests are pinned to a summer day in `playwright.config.ts`, so they see the same app all year. Tests of the Christmas things set their own date (`e2e/christmas.spec.ts`).
 - If you change a network message, raise `PROTOCOL` in `src/net/types.ts`, so old and new versions refuse each other cleanly.
 - If you change saved data, keep reading the old shape. The storage key is `cribbage.data.v1`.
 - The daily hand comes from the date. Changing its generator changes every past hand.

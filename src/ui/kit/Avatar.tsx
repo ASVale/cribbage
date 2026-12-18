@@ -1,6 +1,8 @@
 import { memo } from 'react'
 import type { Emote } from '../../net/types'
 import { initialsBg, presetArt } from './avatars'
+import { useDecor } from './decor'
+import { paperCrown, santaHat } from './festive'
 import { madeArt } from './made'
 import { moodArt as personMood } from './people'
 import './kit.css'
@@ -8,7 +10,8 @@ import './kit.css'
 const moodArt = (id: string, mood: Emote) => personMood(id, mood) ?? madeArt(id, mood)?.art ?? null
 
 interface AvatarProps {
-  profile: { name: string; avatar: string }
+  /** With an `id`, the picture can wear what its player has won: a paper crown, or the owner's own Santa hat. */
+  profile: { name: string; avatar: string; id?: string }
   size: number
   /** Ring colour, for example a seat colour. */
   ring?: string
@@ -29,7 +32,12 @@ const initials = (name: string) =>
  * again when it changes; the profile object itself is often a fresh copy of the same thing.
  */
 export const Avatar = memo(function Avatar({ profile, size, ring, label, mood }: AvatarProps) {
-  const { avatar, name } = profile
+  const { avatar, name, id } = profile
+  const decor = useDecor()
+  // Father Christmas has his own hat.
+  const worn = decor.crownId !== null && id === decor.crownId ? paperCrown
+    : avatar !== 'preset:santa' && (decor.festive || (decor.hatId !== null && id === decor.hatId)) ? santaHat : null
+  const top = worn && <svg className="avatar-top" viewBox="0 0 64 64" aria-hidden focusable="false">{worn}</svg>
   const ringWidth = ring ? Math.max(2, Math.round(size / 18)) : 0
   const style = {
     width: size, height: size,
@@ -38,7 +46,7 @@ export const Avatar = memo(function Avatar({ profile, size, ring, label, mood }:
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true }
 
   if (avatar.startsWith('data:image/'))
-    return <span className="avatar" style={style} {...a11y}><img src={avatar} alt="" draggable={false} /></span>
+    return <span className="avatar" style={style} {...a11y}><img src={avatar} alt="" draggable={false} />{top}</span>
 
   const preset = avatar.startsWith('preset:') ? presetArt(avatar.slice(7)) : null
   const moodDrawing = preset && mood ? moodArt(preset.id, mood) : null
@@ -48,14 +56,15 @@ export const Avatar = memo(function Avatar({ profile, size, ring, label, mood }:
         <svg viewBox="0 0 64 64" width={size} height={size}>
           <circle cx="32" cy="32" r="32" fill={preset.bg} />
           {moodDrawing ? <g className="fx-face">{moodDrawing}</g> : preset.art}
+          {worn}
         </svg>
       </span>
     )
 
   return (
     <span className="avatar initials" style={{ ...style, background: initialsBg(name), fontSize: size * 0.4 }} {...a11y}>
-      {initials(name)}
+      <span>{initials(name)}</span>{top}
     </span>
   )
-}, (a, b) => a.profile.avatar === b.profile.avatar && a.profile.name === b.profile.name
+}, (a, b) => a.profile.avatar === b.profile.avatar && a.profile.name === b.profile.name && a.profile.id === b.profile.id
   && a.size === b.size && a.ring === b.ring && a.label === b.label && a.mood === b.mood)

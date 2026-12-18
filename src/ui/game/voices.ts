@@ -1,4 +1,4 @@
-import { BOSS_ID, FAMILY_IDS, isFamilyId, opponentOf, type FamilyId, type OpponentId } from '../../ai/family'
+import { BOSS_ID, FAMILY_IDS, GUEST_ID, isFamilyId, opponentOf, type FamilyId, type OpponentId } from '../../ai/family'
 import type { SeatInfo } from '../../engine/types'
 
 /**
@@ -19,6 +19,7 @@ export const VOICE_STYLE: Record<VoiceId, { pitch: number; rate: number }> = {
   helena: { pitch: 1.2, rate: 0.95 },
   richard: { pitch: 0.65, rate: 0.95 },
   themuggins: { pitch: 1.4, rate: 1.1 },
+  santa: { pitch: 0.6, rate: 0.9 },
 }
 
 type Exchange = [opener: string, reply: string]
@@ -124,6 +125,7 @@ export const WIN_LINES: Record<VoiceId, [string, string]> = {
   helena: ['Well, that was lovely.', 'Never in doubt, dear.'],
   richard: ["Experience, that's all it is.", "And that's why I keep count."],
   themuggins: ['Finders keepers.', 'Every point counts. Mostly mine.'],
+  santa: ['Ho ho ho! Better luck next year.', 'I do this every Christmas.'],
 }
 
 /** Said by a computer opponent before the first cut, when nobody at the table has an exchange with them. */
@@ -136,6 +138,7 @@ export const HELLO_LINES: Record<VoiceId, [string, string]> = {
   helena: ['Shall we, dear?', 'Play nicely, now.'],
   richard: ["I'll keep count. You keep up.", 'Pay attention. You might learn something.'],
   themuggins: ['Miss a point. Go on. I dare you.', 'You beat the family. I only want your points.'],
+  santa: ['Ho ho ho! One quick game, then I must fly.', 'I know who has been counting properly.'],
 }
 
 /** Said by a computer opponent who lost without being skunked. */
@@ -148,6 +151,7 @@ export const LOST_LINES: Record<VoiceId, string> = {
   helena: 'Well done, dear.',
   richard: "Beginner's luck.",
   themuggins: 'You counted every one. No fun at all.',
+  santa: 'Well played. You are on the nice list.',
 }
 
 /** Said by a skunked player. */
@@ -160,6 +164,7 @@ export const SKUNKED_LINES: Record<VoiceId, string> = {
   helena: 'Somebody open a window.',
   richard: 'I was testing you.',
   themuggins: 'Robbed! Me! The cheek of it.',
+  santa: 'Not a word of this to the reindeer.',
 }
 
 /** Said by an opponent when someone else counts 20 or more. */
@@ -172,6 +177,7 @@ export const BIG_HAND_LINES: Record<VoiceId, string> = {
   helena: "Well, aren't you clever.",
   richard: 'In my day we called that luck.',
   themuggins: 'All that, and none left for me?',
+  santa: 'Somebody has been very good this year.',
 }
 
 export interface Line { seat: number; id: VoiceId; text: string }
@@ -182,7 +188,7 @@ export function voiceOf(s: SeatInfo | undefined): VoiceId | null {
   if (s.kind === 'bot') return opponentOf(s)?.id ?? null
   if (!s.avatar.startsWith('preset:')) return null
   const id = s.avatar.slice(7)
-  return id === BOSS_ID || isFamilyId(id) ? id : null
+  return id === BOSS_ID || id === GUEST_ID || isFamilyId(id) ? id : null
 }
 
 /** Same on every phone in the game, and different from one game to the next. */

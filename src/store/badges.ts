@@ -1,4 +1,5 @@
-import { FAMILY_IDS } from '../ai/family'
+import { FAMILY_IDS, GUEST_ID } from '../ai/family'
+import { seasonOf } from './season'
 import type { GameRecord } from '../engine/types'
 import { dailySummary } from './stats'
 import type { AppData, DailyResult, FamilyProgress, Settings } from './types'
@@ -41,6 +42,9 @@ export const BADGES: BadgeDef[] = [
   { id: 'daily-best-10', title: 'Good thrower', how: 'Find the best throw in 10 daily hands.' },
   { id: 'family', title: 'Head of the table', how: 'Beat every member of the family.' },
   { id: 'beat-muggins', title: 'Caught red-handed', how: 'Beat the one who waits behind the family.', secret: true },
+  { id: 'christmas', title: 'Christmas cribbage', how: 'Finish a game between 1 December and 5 January.' },
+  { id: 'beat-santa', title: 'On the nice list', how: 'Beat Father Christmas. He visits in December.' },
+  { id: 'twelve-days', title: 'Twelve days', how: 'Do all twelve days of cribbage in one Christmas.' },
 ]
 
 export interface BadgeFacts {
@@ -53,7 +57,7 @@ export interface BadgeFacts {
 const COMEBACK = 30
 
 /** Everything earned by these games, daily hands and family progress. A daily play-out is not a game. */
-export function evaluateBadges(records: GameRecord[], daily: Record<string, DailyResult>, family: FamilyProgress, now: number = Date.now()): BadgeFacts {
+export function evaluateBadges(records: GameRecord[], daily: Record<string, DailyResult>, family: FamilyProgress, now: number = Date.now(), twelve: Record<string, number> = {}): BadgeFacts {
   const earned: Record<string, number> = {}
   const earn = (id: string, at: number) => { if (earned[id] === undefined) earned[id] = at }
   const list = records.filter(r => r.mode !== 'daily').sort((a, b) => a.endedAt - b.endedAt || a.startedAt - b.startedAt)
@@ -67,6 +71,7 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
     streak = won ? streak + 1 : 0
     bestStreak = Math.max(bestStreak, streak)
     if (r.skunks[me] > 0) earn('skunked', at)
+    if (seasonOf(new Date(at)) === 'christmas') earn('christmas', at)
 
     let missed = 0, behind = 0
     for (const d of r.history) {
@@ -112,6 +117,13 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
   const beaten = FAMILY_IDS.filter(id => family.beaten[id] !== undefined)
   if (beaten.length === FAMILY_IDS.length) earn('family', Math.max(...beaten.map(id => family.beaten[id])))
   if (family.boss !== null) earn('beat-muggins', family.boss)
+  if (family.beaten[GUEST_ID] !== undefined) earn('beat-santa', family.beaten[GUEST_ID])
+  // All twelve days of one Christmas.
+  const years = new Set(Object.keys(twelve).map(k => k.split('-')[0]))
+  for (const y of years) {
+    const times = Array.from({ length: 12 }, (_, i) => twelve[`${y}-${i + 1}`])
+    if (times.every(t => t !== undefined)) earn('twelve-days', Math.max(...times))
+  }
 
   return {
     earned,
@@ -126,7 +138,7 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
 
 /** The saved badges plus anything newly earned. Returns the same object when nothing is new. */
 export function withBadges(d: AppData, now: number = Date.now()): AppData {
-  const { earned } = evaluateBadges(d.records, d.daily, d.family, now)
+  const { earned } = evaluateBadges(d.records, d.daily, d.family, now, d.twelve)
   const fresh = Object.keys(earned).filter(id => d.badges[id] === undefined)
   if (!fresh.length) return d
   const badges = { ...d.badges }
@@ -146,6 +158,7 @@ export const CARD_BACK_CHOICES: Unlock<Settings['cardBack']>[] = [
   { id: 'skunk', label: 'Skunk', needs: 'skunk' },
   { id: 'gold', label: 'Gold', needs: 'wins-10' },
   { id: 'mask', label: 'Mask', needs: 'beat-muggins' },
+  { id: 'wrap', label: 'Wrapping', needs: 'christmas' },
 ]
 
 export const PEG_CHOICES: Unlock<Settings['peg']>[] = [
@@ -154,6 +167,9 @@ export const PEG_CHOICES: Unlock<Settings['peg']>[] = [
   { id: 'heart', label: 'Heart', needs: 'streak-3' },
   { id: 'star', label: 'Star', needs: 'hand-20' },
   { id: 'crown', label: 'Crown', needs: 'family' },
+  { id: 'cane', label: 'Candy cane', needs: 'christmas' },
+  { id: 'pudding', label: 'Pudding', needs: 'christmas' },
+  { id: 'tree', label: 'Tree', needs: 'twelve-days' },
 ]
 
 export const isUnlocked = (u: { needs?: string }, badges: Record<string, number>) => !u.needs || badges[u.needs] !== undefined
@@ -165,5 +181,6 @@ export function unlockedBy(id: string): string | null {
     ...CARD_BACK_CHOICES.filter(u => u.needs === id).map(u => `the ${u.label.toLowerCase()} card back`),
     ...PEG_CHOICES.filter(u => u.needs === id).map(u => `the ${u.label.toLowerCase()} peg`),
   ]
+  if (id === 'beat-santa') got.push('a Santa hat for your picture')
   return got.length ? got.join(' and ') : null
 }

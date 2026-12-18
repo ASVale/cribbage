@@ -1,0 +1,48 @@
+/* Christmas cracker on the result screen. Transforms and opacity only. */
+.cracker { position: relative; display: flex; flex-direction: column; gap: var(--s3); overflow: clip; }
+
+.ck-cracker { position: relative; display: flex; justify-content: center; width: 100%; max-width: 260px; margin: 0 auto; cursor: pointer; }
+.ck-half { display: block; width: 50%; flex: none; }
+.ck-half svg { display: block; width: 100%; height: auto; }
+.ck-r svg { transform: scaleX(-1); }
+.ck-cracker.is-open .ck-l, .ck-cracker.is-snap .ck-l { transform: translateX(-14px) rotate(-5deg); }
+.ck-cracker.is-open .ck-r, .ck-cracker.is-snap .ck-r { transform: translateX(14px) rotate(5deg); }
+.ck-cracker.is-open, .ck-cracker.is-snap { cursor: default; }
+.ck-cracker.is-snap .ck-l { animation: ck-l 600ms var(--ease) both; }
+.ck-cracker.is-snap .ck-r { animation: ck-r 600ms var(--ease) both; }
+@keyframes ck-l { from { transform: none; } 25% { transform: translateX(3px); } }
+@keyframes ck-r { from { transform: none; } 25% { transform: translateX(-3px); } }
+
+.ck-burst { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.ck-burst i {
+  position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 2px; opacity: 0; background: var(--amber);
+  animation: ck-burst 600ms cubic-bezier(.1, .8, .3, 1) 160ms both;
+}
+.ck-burst .ck-bit-1 { background: var(--red); }
+.ck-burst .ck-bit-2 { background: var(--green); }
+@keyframes ck-burst {
+  from { transform: rotate(var(--a)) translateX(8px); opacity: 1; }
+  70% { opacity: 1; }
+  to { transform: rotate(var(--a)) translateX(var(--r)) rotate(180deg) scale(.4); opacity: 0; }
+}
+
+.ck-pull { min-height: 48px; width: 100%; font-size: 18px; font-weight: 900; }
+
+.ck-joke { display: flex; flex-direction: column; gap: var(--s2); text-align: center; }
+.ck-q { font-size: 18px; font-weight: 800; overflow-wrap: anywhere; animation: ck-in 320ms var(--ease) both; }
+.ck-a { font-size: 18px; font-weight: 900; color: var(--amber); overflow-wrap: anywhere; animation: ck-in 320ms var(--ease) both; }
+
+.ck-win { display: flex; align-items: center; gap: var(--s3); min-width: 0; animation: ck-in 320ms var(--ease) both; }
+.ck-win-text { flex: 1; min-width: 0; }
+.ck-win-line { display: flex; align-items: center; gap: 6px; font-weight: 800; overflow-wrap: anywhere; }
+.ck-crown { flex: none; width: 32px; height: auto; }
+.ck-quiet { font-size: 13px; color: var(--text-dim); }
+
+.ck-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@keyframes ck-in { from { opacity: 0; transform: translateY(6px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ck-cracker.is-snap .ck-l, .ck-cracker.is-snap .ck-r, .ck-q, .ck-a, .ck-win { animation: none; }
+  .ck-burst { display: none; }
+}

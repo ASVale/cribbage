@@ -4,7 +4,7 @@ import { BOARD_STYLES } from '../scoreboard/model'
 import { BoardArt } from './Board'
 import { boardLayout } from './layout'
 
-const LABELS: Record<Settings['board'], string> = { walnut: 'Walnut', maple: 'Maple', cherry: 'Cherry', slate: 'Slate', ocean: 'Ocean', beans: 'Baked beans' }
+const LABELS: Record<Settings['board'], string> = { walnut: 'Walnut', maple: 'Maple', cherry: 'Cherry', slate: 'Slate', ocean: 'Ocean', beans: 'Baked beans', jumper: 'Christmas' }
 const DEFAULT_COLOURS = ['var(--peg-0)', 'var(--peg-1)']
 
 /** Pick a board by looking at it. `colours` (the same array between draws) paints the tracks. */

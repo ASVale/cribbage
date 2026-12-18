@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
-import { BoardArt, PegLayer, type Move } from '../board/Board'
+import { BoardArt, FESTIVE_PEGS, PegLayer, type Move } from '../board/Board'
+import { useFestive } from '../festive'
 import { boardLayout, holeFor, type Pt } from '../board/layout'
 import { buzz, play } from '../feedback'
 import { SkunkWalk } from '../game/Moments'
@@ -13,10 +14,13 @@ interface Grab { id: number; seat: number; peg: 0 | 1; x: number; y: number; lef
 interface Held { seat: number; peg: 0 | 1; at: Pt; to: number; x: number; y: number }
 
 /** The board turned lengthways, as large as the space allows, with pegs that can be dragged. */
+const FESTIVE = [...FESTIVE_PEGS]
+
 export function Stage({ game, colours, names, moves, speed, skunks, locked, onDrop }: {
   game: BoardGame; colours: string[]; names: string[]; moves: Move[]; speed: number; skunks: number; locked: boolean
   onDrop: (seat: number, peg: 0 | 1, to: number) => void
 }) {
+  const festive = useFestive()
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [held, setHeld] = useState<Held | null>(null)
@@ -97,7 +101,7 @@ export function Stage({ game, colours, names, moves, speed, skunks, locked, onDr
           {/* Laid out sideways and turned upright, so the normal board drawing can be used as it is. */}
           <div className="sb-turned" style={{ width: h, height: w, left: (w - h) / 2, top: (h - w) / 2 }}>
             <BoardArt layout={layout} theme={game.style} colours={colours} />
-            <PegLayer layout={layout} pegs={game.pegs} colours={colours} target={target} moves={moves} speed={speed} held={held} />
+            <PegLayer layout={layout} pegs={game.pegs} colours={colours} target={target} moves={moves} speed={speed} held={held} shapes={festive ? FESTIVE : undefined} />
           </div>
           {held && goal && <>
             <span className="sb-goal" style={{ transform: `translate(${goal.x}px, ${goal.y}px)`, ['--c' as string]: colours[held.seat] }} />

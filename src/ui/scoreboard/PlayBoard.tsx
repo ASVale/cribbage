@@ -1,3 +1,4 @@
+import { useFestive } from '../festive'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { skunkLevel } from '../../engine/game'
 import { useAppData } from '../../store/store'
@@ -35,7 +36,8 @@ function Playing({ first }: { first: BoardGame }) {
   const points = scores(game)
   const winner = winnerOf(game)
   const names = game.players.map(nameOr)
-  const fall = useMemo(() => ({ kind: 'win' as const, beans: alexPlays(names.map(name => ({ name }))) }), [names.join('\n')])
+  const festive = useFestive()
+  const fall = useMemo(() => ({ kind: 'win' as const, beans: alexPlays(names.map(name => ({ name }))), ...(festive ? { fall: 'snow' as const } : {}) }), [names.join('\n'), festive])
   const faces = names.map(n => faceFor(n, profile, friends))
   const speed = prefersReduced() ? 0 : settings.speed === 'fast' ? 0.5 : 1
   useWakeLock(winner === null)

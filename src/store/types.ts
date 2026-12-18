@@ -6,10 +6,14 @@ export interface Settings {
   /** Multiplies animation length. 'fast' = 0.5. */
   speed: 'normal' | 'fast'
   fourColour: boolean
-  board: 'walnut' | 'maple' | 'cherry' | 'slate' | 'ocean' | 'beans'
-  cardBack: 'green' | 'red' | 'blue' | 'beans' | 'skunk' | 'gold' | 'mask'
+  board: 'walnut' | 'maple' | 'cherry' | 'slate' | 'ocean' | 'beans' | 'jumper'
+  cardBack: 'green' | 'red' | 'blue' | 'beans' | 'skunk' | 'gold' | 'mask' | 'wrap'
   /** Shape of this phone owner's own pegs. */
-  peg: 'classic' | 'bean' | 'heart' | 'star' | 'crown'
+  peg: 'classic' | 'bean' | 'heart' | 'star' | 'crown' | 'cane' | 'pudding' | 'tree'
+  /** The Christmas look: on by itself from 1 December to 5 January unless this is turned off. */
+  festive: boolean
+  /** Wear the Santa hat all year. Won by beating Father Christmas. Shown on this phone only. */
+  hat: boolean
   /** Optional relay for networks that block direct connections. */
   turn: { url: string; username: string; credential: string } | null
   lastConfig: GameConfig
@@ -52,6 +56,8 @@ export interface AppData {
   family: FamilyProgress
   /** Badge id, to when it was earned. A badge once earned is never taken away. */
   badges: Record<string, number>
+  /** Twelve days of cribbage: '<year of that December>-<day 1 to 12>', to when that day's challenge was done. */
+  twelve: Record<string, number>
   /** The profile was made after a Google sign in on this phone. Local only: never sent to other players. */
   google?: true
 }

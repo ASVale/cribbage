@@ -6,7 +6,9 @@ import {
   MAX_FRIENDS, MAX_RECORDS, cleanName, compactRecord, emptyData, isCompacted, nameError, presetFor, readData, readPicks,
   readRecord, readSettings, serialize, validAvatar, validDate,
 } from './persist'
-import { BOSS_ID, FAMILY_IDS, beatenIn, type OpponentId } from '../ai/family'
+import { BOSS_ID, FAMILY_IDS, GUEST_ID, beatenIn, type OpponentId } from '../ai/family'
+import { today } from './season'
+import { withTwelve } from './twelve'
 import { withBadges } from './badges'
 import type { AppData, DailyResult, FamilyProgress, Settings } from './types'
 
@@ -303,7 +305,12 @@ export function addRecord(r: GameRecord) {
   let at = kept.length
   while (at > 0 && kept[at - 1].endedAt > rec.endedAt) at--
   const records = [...kept.slice(0, at), rec, ...kept.slice(at)]
-  commit(withBadges(compactOld({ ...d, records, family: withBeaten(d.family, beatenIn(rec), rec.endedAt) }, FULL_RECORDS), rec.endedAt))
+  const family = withBeaten(d.family, beatenIn(rec), rec.endedAt)
+  // Beating Father Christmas for the first time puts his hat on straight away. It can be taken off under Profile.
+  const hatWon = family.beaten[GUEST_ID] !== undefined && d.family.beaten[GUEST_ID] === undefined
+  const settings = hatWon ? { ...d.settings, hat: true } : d.settings
+  const twelve = withTwelve(d.twelve, records, today())
+  commit(withBadges(compactOld({ ...d, settings, records, family, twelve }, FULL_RECORDS), rec.endedAt))
 }
 
 /** Marks opponents as beaten. The first time stands; the last opponent only counts once the family has all been beaten. */
@@ -323,7 +330,8 @@ export const bossUnlocked = (family: FamilyProgress) => FAMILY_IDS.every(id => f
 /** Gives badges already earned by games played before badges existed. Does nothing when there is nothing new. */
 export function syncBadges() {
   const d = getData()
-  const next = withBadges(d)
+  const twelve = withTwelve(d.twelve, d.records, today())
+  const next = withBadges(twelve === d.twelve ? d : { ...d, twelve })
   if (next !== d) commit(next)
 }
 
@@ -446,7 +454,7 @@ export function recoverCorrupt(): { ok: true; added: number } | { ok: false } {
     beaten: first(d.family.beaten, old.family.beaten),
     boss: d.family.boss === null ? old.family.boss : old.family.boss === null ? d.family.boss : Math.min(d.family.boss, old.family.boss),
   }
-  commit(withBadges(compactOld({ ...d, profile, records, friends, daily, family, badges: first(d.badges, old.badges) }, FULL_RECORDS)))
+  commit(withBadges(compactOld({ ...d, profile, records, friends, daily, family, badges: first(d.badges, old.badges), twelve: first(d.twelve, old.twelve) }, FULL_RECORDS)))
   if (storageOk) dropCorrupt()
   return { ok: true, added }
 }

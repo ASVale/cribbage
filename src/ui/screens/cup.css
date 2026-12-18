@@ -1,0 +1,50 @@
+/* The family cup. Reuses the list, panel and table looks; only the cup's own pieces are here. */
+.cup-page { overflow-x: clip; }
+.cup-gap { gap: var(--s2); }
+.cup-flush { margin-bottom: 0; }
+.cup-list { list-style: none; margin: 0; padding: 0; }
+.cup-person { min-height: 52px; }
+.cup-person .icon-btn { flex: none; min-width: 44px; min-height: 44px; }
+
+.cup-friends { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.cup-chip {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 44px; padding: 4px 10px 4px 4px;
+  border: 2px dashed var(--line); border-radius: 999px; background: none; color: var(--text); font-weight: 800;
+}
+.cup-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cup-chip:active { transform: scale(.97); }
+
+.cup-next { gap: var(--s3); }
+.cup-versus { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: var(--s2); }
+.cup-v { font-weight: 900; color: var(--text-dim); }
+.cup-player { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.cup-player-name { max-width: 100%; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cup-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2); }
+.cup-two > .btn { padding: 0 8px; min-width: 0; white-space: normal; line-height: 1.15; }
+
+.cup-fixture > .list-row { width: 100%; text-align: left; color: inherit; border: 0; }
+.cup-fixture .grow { min-width: 0; }
+.cup-fixture .icon { flex: none; color: var(--green-hi); }
+.cup-no {
+  flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--bg-deep); color: var(--text-dim); font-size: 13px; font-weight: 900;
+}
+.cup-played .cup-no { background: var(--raised); color: var(--text); }
+.cup-note { margin: 0; }
+
+.cup-pick {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 96px; padding: var(--s2);
+  border: 0; border-radius: var(--r-md); background: var(--bg-deep); color: var(--text-dim);
+}
+.cup-pick[aria-pressed='true'] { background: var(--raised); color: var(--text); box-shadow: 0 0 0 2px var(--green-hi); }
+
+.cup-champion { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s4) 0 var(--s2); text-align: center; }
+.cup-champion-art { position: relative; display: inline-block; animation: cup-rise .5s ease-out both; }
+.cup-champion-trophy { position: absolute; right: -18px; bottom: -6px; animation: cup-pop .4s .35s ease-out both; }
+.cup-champion-name { max-width: 100%; font-size: 22px; overflow-wrap: anywhere; }
+
+@keyframes cup-rise { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes cup-pop { from { opacity: 0; transform: scale(.4) rotate(-20deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .cup-champion-art, .cup-champion-trophy { animation: none; }
+}
