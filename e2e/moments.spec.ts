@@ -290,9 +290,14 @@ for (const f of ['my31', 'their31'] as const)
     }
     // The 31 is there to be seen: the count says so and the card that made it is on the pile.
     await expect(count).toHaveText('31', { timeout: 5000 })
+    // The words come with it, and stay: the +2 badge does not take their place until they have been read.
+    const words = page.locator('.bubble', { hasText: 'Thirty-one for two' })
+    await expect(words).toBeVisible()
+    await page.waitForTimeout(500)
+    await expect(words).toBeVisible()
     const pile = await page.locator('[data-pile-card]').count()
     expect(pile).toBeGreaterThan(1)
-    await page.waitForTimeout(900)
+    await page.waitForTimeout(400)
     await expect(count).toHaveText('31')
     await expect(page.locator('[data-pile-card]')).toHaveCount(pile)
     await page.screenshot({ path: test.info().outputPath(`${f}.png`) })

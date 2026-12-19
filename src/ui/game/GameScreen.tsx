@@ -55,6 +55,8 @@ function useSize<T extends HTMLElement>(): [(el: T | null) => void, { w: number;
 
 /** Done, Can't go and Continue ignore taps this long after their step appears, so a double tap cannot finish the next step. */
 export const SETTLE_MS = 600
+/** How long the words for points pegged in play stay up before the number takes their place. */
+const PEG_WORDS_MS = 1300
 /** A button that would throw points away waits this long after it appears: two taps in a row cannot both count. */
 export const ASK_MS = 1200
 
@@ -289,7 +291,10 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
       case 'points':
         if (e.points > 0) {
           const why = e.reason === 'muggins' ? ' muggins' : e.reason === 'heels' ? ' heels' : ''
-          later(`pts${e.seat}${e.n}`, 120 * i, () => bubble(e.seat, `+${e.points}${why}`, 'points', 1800))
+          // A seat shows one bubble at a time. Points pegged in play come with words ("Thirty-one for two"), so the
+          // number waits until the words have been read; it used to replace them after a quarter of a second.
+          const words = e.reason === 'peg' && latest.events.some(x => x.n === e.n - 1 && x.type === 'claimed' && x.seat === e.seat)
+          later(`pts${e.seat}${e.n}`, words ? PEG_WORDS_MS : 120 * i, () => bubble(e.seat, `+${e.points}${why}`, 'points', 1800))
         }
         break
       case 'badClaim':
