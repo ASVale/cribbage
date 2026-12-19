@@ -19,6 +19,7 @@ import {
 import { MomentLayer, momentsIn, type Moment } from './Moments'
 import { versusMoment } from './talk'
 import { beanHatOn } from '../kit/decor'
+import { THIRTY_ONE_FAST_MS, THIRTY_ONE_MS, useHeld31 } from './hold31'
 import { clearFlights, flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
 import { Bubble, Faces, IconButton, SeatChip, SideScores, type BubbleData, type SeatLayout } from './parts'
 import { EmoteSheet, MenuSheet } from './Sheets'
@@ -89,7 +90,8 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   const latest = latestView(snap)
   const seat = chooseSeat(snap, shown)
   useEffect(() => { if (seat !== shown) setShown(seat) }, [seat, shown])
-  const view: GameView | null = snap.views[seat] ?? latest
+  // A 31 stays on the table for a moment before the screen moves on: see useHeld31.
+  const view: GameView | null = useHeld31(snap.views[seat] ?? latest, settings.speed === 'fast' ? THIRTY_ONE_FAST_MS : THIRTY_ONE_MS)
   const multi = snap.mySeats.length > 1
   // The deck is shuffled before the cut for deal and before every deal after the first. It is the ritual only:
   // it changes what this phone shows and nothing about the game, so every phone does its own.
@@ -206,7 +208,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
       handleEvent(e, i)
     })
     if (words.length) setSay(cribNamed(words.slice(-3).join(' ')))
-    const moments = momentsIn(fresh, latest, snap.mySeats, isFestive())
+    const moments = momentsIn(fresh, latest, snap.mySeats, isFestive(), beanHatOn(latest.seats.flatMap(s => (s.mate ? [s, s.mate] : [s]))))
     if (moments.length) onMoments(moments)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [latest?.id, latest?.rev])
@@ -561,7 +563,9 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
             <SeatChip key={s} view={view} seat={s} me={me} layout={layout} right={others.length > 1 && i >= others.length / 2}
               score={!pairs} tag={pairs && sameSide(view.config, s, me) ? 'Partner' : undefined}
               ref={el => { if (el) seatEls.current.set(s, el); else seatEls.current.delete(s) }}
-              active={view.waitingFor.includes(s) && ACTIVE_PHASES.has(phase)} lost={lostSeats[s]} bubble={bubbles[s]}>
+              // During the shuffle the next deal is already made underneath. Nobody is shown thinking, or holding
+              // cards, until they are dealt out: a chip that lit up and went out again read as a flicker.
+              active={!shuf && view.waitingFor.includes(s) && ACTIVE_PHASES.has(phase)} dealt={!shuf} lost={lostSeats[s]} bubble={bubbles[s]}>
               {lostSeats[s] && snap.isHost && (
                 <button type="button" className="btn seat-sub-btn" onClick={() => session.substituteBot(s)}>Let the computer play</button>
               )}

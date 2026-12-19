@@ -346,7 +346,7 @@ test.describe('on the development gallery', () => {
     for (let i = 0; i < 12 && !(await p.page.locator('[data-moment]').count()); i++) { await step(p); await p.page.waitForTimeout(60) }
   }
 
-  test('snow and presents fall on the winner, beans still fall for Alex, and the board, cards and pegs are dressed up', async ({ page }) => {
+  test('snow and presents fall on the winner, Alex in a Santa hat included, and the board, cards and pegs are dressed up', async ({ page }) => {
     await on(page, '2026-12-18')
     const p = await open(page, 'skunkOthers')
     await countHand(p)
@@ -355,7 +355,9 @@ test.describe('on the development gallery', () => {
     await shot(page, 'snow')
     const alex = await open(page, 'skunk')
     await countHand(alex)
-    await expect(page.locator('[data-rain="beans"]')).toBeVisible({ timeout: 8000 })
+    // Beans belong to the bean hat. At Christmas Alex wears a Santa hat, so it snows on him as on everybody.
+    await expect(page.locator('[data-rain="snow"]')).toBeVisible({ timeout: 8000 })
+    await expect(page.locator('[data-rain="beans"]')).toHaveCount(0)
     expect([...p.errors, ...alex.errors]).toEqual([])
   })
 

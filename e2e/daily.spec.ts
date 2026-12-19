@@ -14,7 +14,7 @@ test('daily hand: Explain says why the best throw beats yours, and fits a small 
   await p.page.getByRole('button', { name: 'Explain' }).click()
   const why = p.page.locator('.why')
   await expect(why).toContainText('very little in it')
-  await expect(why).toContainText('nobs cancels out')
+  await expect(why).toContainText('his nob cancels out')
   await expect(why).toContainText('A jack can be part of 3 different runs of three and a king only 1')
   await expect(why.getByRole('row', { name: /Hand plus crib/ })).toContainText('11.84')
   await expect(why.getByRole('columnheader', { name: 'Yours' })).toBeVisible()

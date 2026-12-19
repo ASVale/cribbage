@@ -24,7 +24,7 @@ If a phone reloads, drops out or changes network (mobile data to Wi-Fi, say), it
 
 ## Use only the board
 
-Playing with real cards? Choose "Just the board" on the Home screen. Drag the pegs, or tap a name and type the points. It works offline and keeps the score if you close the app. These games are not counted in your stats.
+Playing with real cards? Choose "Just the board" on the Home screen. Drag the pegs, tap +1 or +2 under a name, or tap the name and type the points. It works offline and keeps the score if you close the app. These games are not counted in your stats.
 
 ## Play the family
 
@@ -75,7 +75,7 @@ From 1 December to 5 January the app dresses up by itself, going by the phone's 
 
 - Pegging scores itself as each card is played. If no card fits, press Can't go. When nobody can go on, the last player to lay a card presses Done for 1.
 - To cut the deck, hold it, slide along it and let go.
-- The daily hand has an Explain button: it shows why the best throw beats yours, by fifteens, pairs, runs, flush and nobs, in the hand and in the crib.
+- The daily hand has an Explain button: it shows why the best throw beats yours, by fifteens, pairs, runs, flush and his nob, in the hand and in the crib.
 - Aces are low: they count 1 and run with 2 and 3, never with a king.
 - Two to six can play, on one phone, against the computer or online, alone or in pairs from four.
 - Hands and cribs do not count themselves. Tap the cards that score, then Score, then Done. His heels are the exception: the dealer's two are pegged as the jack is turned.

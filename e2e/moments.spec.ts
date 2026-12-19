@@ -272,3 +272,62 @@ test('Easter egg: keep tapping your own name', async ({ page }) => {
   await expect(page.locator('.rain')).toHaveCount(0, { timeout: 8000 })
   await expect(page.locator('.hello .has-mood')).toHaveCount(0)
 })
+
+// A card that makes 31 ends its series at once in the rules. The table keeps it, and the count of 31, on show for a moment.
+for (const f of ['my31', 'their31'] as const)
+  test(`a 31 stays on the table before it is cleared (${f})`, async ({ page }) => {
+    const errors: string[] = []
+    page.on('pageerror', e => errors.push(String(e)))
+    await page.goto(`/src/ui/game/gallery.html?f=${f}${f === 'their31' ? '&pause=500' : ''}`)
+    await expect(page.locator('.gs')).toBeVisible()
+    const count = page.locator('.count-num')
+    if (f === 'my31') {
+      const now = Number(await count.innerText())
+      const cards = await page.locator('[data-hand-card]').evaluateAll(els => els.map(e => Number((e as HTMLElement).dataset.handCard)))
+      const card = cards.find(c => Math.min((c % 13) + 1, 10) === 31 - now)
+      expect(card, `a card worth ${31 - now} among ${cards}`).toBeDefined()
+      await page.locator(`[data-hand-card="${card}"] button, [data-hand-card="${card}"] [role="button"]`).first().click()
+    }
+    // The 31 is there to be seen: the count says so and the card that made it is on the pile.
+    await expect(count).toHaveText('31', { timeout: 5000 })
+    const pile = await page.locator('[data-pile-card]').count()
+    expect(pile).toBeGreaterThan(1)
+    await page.waitForTimeout(900)
+    await expect(count).toHaveText('31')
+    await expect(page.locator('[data-pile-card]')).toHaveCount(pile)
+    await page.screenshot({ path: test.info().outputPath(`${f}.png`) })
+    // Then the table is cleared for the next series.
+    await expect(page.locator('[data-pile-card]')).toHaveCount(0, { timeout: 3000 })
+    expect(errors).toEqual([])
+  })
+
+// The top bar keeps one height, so the board and the table under it never jolt when the other player starts or stops
+// thinking. It showed most at the end of the crib: the screen moved down and back up during the shuffle.
+test('from the crib into the next deal the board stays put and nobody is thinking during the shuffle', async ({ page }) => {
+  const p = await open(page, 'crib2&pause=400')
+  await page.evaluate(() => {
+    const w = window as unknown as { __tops: number[]; __busy: number; __shuffles: number }
+    w.__tops = []
+    w.__busy = 0
+    w.__shuffles = 0
+    let on = false
+    const tick = () => {
+      const now = !!document.querySelector('.shuf-panel')
+      if (now && !on) w.__shuffles++
+      on = now
+      const top = Math.round(document.querySelector('.gs-board')?.getBoundingClientRect().top ?? -1)
+      if (!w.__tops.includes(top)) w.__tops.push(top)
+      if (document.querySelector('.shuf-panel') && document.querySelector('.seat.is-active, .seat [data-seat-backs]')) w.__busy++
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  // Two shuffles: one dealt by each player.
+  const done = () => page.evaluate(() => (window as unknown as { __shuffles: number }).__shuffles >= 2 && !document.querySelector('.shuf-panel'))
+  for (let i = 0; i < 600 && !(await done()); i++) { await step(p); await page.waitForTimeout(60) }
+  expect(await done()).toBe(true)
+  const seen = await page.evaluate(() => { const w = window as unknown as { __tops: number[]; __busy: number }; return { tops: w.__tops, busy: w.__busy } })
+  expect(seen.tops, 'every place the top of the board was seen').toHaveLength(1)
+  expect(seen.busy, 'frames with a player lit up or holding cards during the shuffle').toBe(0)
+  expect(p.errors).toEqual([])
+})

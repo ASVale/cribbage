@@ -91,11 +91,13 @@ interface SeatChipProps {
   tag?: string
   /** On the right half of the bar: words and reactions open towards the middle. */
   right?: boolean
+  /** Off while the deck is being shuffled: the new cards are not out yet, so none are drawn beside the name. */
+  dealt?: boolean
 }
 
 /** Opponent panel: face with the side's ring, name, score, cards held, dealer marker, turn and connection state. */
 export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatChip(
-  { view, seat, me, active, lost, bubble, children, layout = 'wide', score = true, tag, right }, ref,
+  { view, seat, me, active, lost, bubble, children, layout = 'wide', score = true, tag, right, dealt = true }, ref,
 ) {
   const s = view.seats[seat]
   const dealer = view.dealer === seat && view.phase !== 'cutForDeal'
@@ -103,7 +105,7 @@ export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatC
   const name = seat === me ? 'You' : seatName(view, seat)
   // Two names along a narrow bar: the shorter "Jo & Nell". The full names are read out.
   const shown = s.mate && layout !== 'wide' ? `${s.name} & ${s.mate.name}` : name
-  const held = view.phase !== 'gameOver' ? view.handCounts[seat] ?? 0 : 0
+  const held = dealt && view.phase !== 'gameOver' ? view.handCounts[seat] ?? 0 : 0
   const pts = view.scores[seat]
   const cls = `seat is-${layout}${active ? ' is-active' : ''}${lost ? ' is-lost' : ''}${layout === 'compact' ? ' is-compact' : ''}${right ? ' is-right' : ''}${s.mate ? ' has-mate' : ''}`
   const state = lost ? <span className="seat-state lost">Reconnecting</span> : active ? <span className="seat-state">{s.kind === 'bot' ? 'Thinking' : 'Their turn'}</span> : null
@@ -141,7 +143,9 @@ export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatC
           {tag && <span className="seat-tag" style={{ ['--c' as string]: ring }}>{tag}</span>}
           {held > 0 && <MiniBacks n={held} seat={seat} />}
         </span>
-        {state}
+        {/* The line keeps its room when it is empty. Otherwise the whole screen below moves down and back up
+            every time this player starts and stops thinking, which shows most as a jolt at each new deal. */}
+        {state ?? <span className="seat-state" aria-hidden>{'\u00a0'}</span>}
       </span>
       {children}
       <Bubble b={bubble} profile={s} />

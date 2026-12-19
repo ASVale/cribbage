@@ -38,8 +38,10 @@ function Playing({ first }: { first: BoardGame }) {
   const winner = winnerOf(game)
   const names = game.players.map(nameOr)
   const festive = useFestive()
-  const fall = useMemo(() => ({ kind: 'win' as const, beans: alexPlays(names.map(name => ({ name }))), ...(festive ? { fall: 'snow' as const } : {}) }), [names.join('\n'), festive])
   const faces = names.map(n => faceFor(n, profile, friends))
+  // Beans fall for Alex only while his picture wears the bean hat. In a Santa hat or a crown it is snow or confetti.
+  const beans = alexPlays(names.map(name => ({ name }))) && beanHatOn(faces)
+  const fall = useMemo(() => ({ kind: 'win' as const, beans, ...(festive ? { fall: 'snow' as const } : {}) }), [beans, festive])
   const speed = prefersReduced() ? 0 : settings.speed === 'fast' ? 0.5 : 1
   useWakeLock(winner === null)
   useEffect(() => hush, [])
@@ -85,7 +87,7 @@ function Playing({ first }: { first: BoardGame }) {
     <div className="gs sb" data-scores={points.join()}>
       <header className="sb-top">
         <button type="button" className="icon-btn" onClick={() => go('#/')} aria-label="Home"><Icon name="back" /></button>
-        <p className="sb-hint">{started(game) ? `First to ${game.target}` : 'Drag a peg, or tap a name to type points'}</p>
+        <p className="sb-hint">{started(game) ? `First to ${game.target}` : 'Drag a peg, tap +1 or +2, or tap a name to type points'}</p>
         <button type="button" className="icon-btn" disabled={!started(game)} onClick={() => { play('tap'); change(undo(game)) }} aria-label="Undo">
           <Icon name="undo" />
         </button>
@@ -97,12 +99,19 @@ function Playing({ first }: { first: BoardGame }) {
       {winner === null ? (
         <div className={`sb-players${names.length > 3 ? ' many' : ''}`} data-n={names.length}>
           {names.map((n, i) => (
-            <button key={i} type="button" className="sb-player" style={{ ['--c' as string]: colours[i] }} onClick={() => { play('tap'); setPad(i) }}
-              aria-label={`${n}, ${points[i]} points. Type points`}>
-              <span className="sb-name"><Avatar profile={faces[i]} size={names.length > 3 ? 20 : 26} ring={colours[i]} /><span>{n}</span></span>
-              <b className="num">{points[i]}</b>
-              <span className="sb-to-go">{game.target - points[i]} to go</span>
-            </button>
+            <div key={i} className="sb-seat" style={{ ['--c' as string]: colours[i] }}>
+              <button type="button" className="sb-player" onClick={() => { play('tap'); setPad(i) }}
+                aria-label={`${n}, ${points[i]} points. Type points`}>
+                <span className="sb-name"><Avatar profile={faces[i]} size={names.length > 3 ? 20 : 26} ring={colours[i]} /><span>{n}</span></span>
+                <b className="num">{points[i]}</b>
+                <span className="sb-to-go">{game.target - points[i]} to go</span>
+              </button>
+              <div className="sb-quick">
+                {([1, 2] as const).map(k => (
+                  <button key={k} type="button" className="sb-add" aria-label={`Add ${k} for ${n}`} onClick={() => { play('tap'); change(addPoints(game, i, k)) }}>+{k}</button>
+                ))}
+              </div>
+            </div>
           ))}
         </div>
       ) : (

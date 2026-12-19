@@ -225,3 +225,63 @@ test('just the board: six players at 320 px, set up, scored and dragged, nothing
   await fits()
   expect(p.errors).toEqual([])
 })
+
+test('just the board: +1 and +2 quick buttons score, undo, and fit a small phone with two to six players', async ({ browser, baseURL }) => {
+  const errors: string[] = []
+  const shots = process.env.SHOTS
+  for (const n of [6, 2, 3, 4, 5]) {
+    const p = await newPhone(browser, 'Owner', baseURL!)
+    const { page } = p
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto(`${baseURL!.replace(/\/$/, '')}/#/board`)
+    await page.locator('label', { hasText: new RegExp(`^${n}$`) }).click()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.locator('.sb-board')).toBeVisible()
+    const quick = page.locator('.sb-add')
+    await expect(quick).toHaveCount(n * 2)
+    const zero = Array(n).fill(0)
+    expect(await scores(page)).toBe(zero.join())
+    // Every button is a finger wide and tall, on the screen, and none sits on another.
+    const boxes = await Promise.all((await quick.all()).map(async b => (await b.boundingBox())!))
+    const all = [...boxes, ...(await Promise.all((await page.locator('.sb-player').all()).map(async b => (await b.boundingBox())!)))]
+    for (const b of boxes) {
+      expect(b.width).toBeGreaterThanOrEqual(44)
+      expect(b.height).toBeGreaterThanOrEqual(44)
+    }
+    for (const b of all) {
+      expect(b.x).toBeGreaterThanOrEqual(0)
+      expect(b.y).toBeGreaterThanOrEqual(0)
+      expect(b.x + b.width).toBeLessThanOrEqual(320)
+      expect(b.y + b.height).toBeLessThanOrEqual(568)
+    }
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const a = all[i], c = all[j]
+      const apart = a.x + a.width <= c.x + 0.5 || c.x + c.width <= a.x + 0.5 || a.y + a.height <= c.y + 0.5 || c.y + c.height <= a.y + 0.5
+      expect(apart, `buttons ${i} and ${j} overlap at ${n} players`).toBe(true)
+    }
+    const board = (await page.locator('.sb-board').boundingBox())!
+    expect(board.height).toBeGreaterThanOrEqual(200)
+    // One tap each: +1 then +2 for the first player, +2 for the last, and Undo takes the last back.
+    const first = page.getByRole('button', { name: 'Add 1 for Owner' })
+    await first.click()
+    expect((await scores(page))!.split(',')[0]).toBe('1')
+    await page.getByRole('button', { name: 'Add 2 for Owner' }).click()
+    expect((await scores(page))!.split(',')[0]).toBe('3')
+    await page.getByRole('button', { name: /^Add 2 for (?!Owner)/ }).last().click()
+    const after = (await scores(page))!.split(',').map(Number)
+    expect(after[0]).toBe(3)
+    expect(after[n - 1]).toBe(2)
+    await page.getByRole('button', { name: 'Undo' }).click()
+    expect(await scores(page)).toBe([3, ...zero.slice(1)].join())
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    // The big button still opens the pad.
+    await page.locator('.sb-player').first().click()
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    if (shots) { await page.waitForTimeout(1500); await page.screenshot({ path: `${shots}/quick-${n}.png` }) }
+    errors.push(...p.errors)
+    await p.page.context().close()
+  }
+  expect(errors).toEqual([])
+})

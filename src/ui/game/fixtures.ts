@@ -1,7 +1,7 @@
 /** Development only: game positions for the gallery page, made by playing real games with bots. */
 import { chooseAction } from '../../ai/bot'
 import { createGame, reduce, viewFor, waitingFor } from '../../engine/game'
-import { handCombos } from '../../engine/score'
+import { handCombos, valueOf } from '../../engine/score'
 import { seatTable } from '../../engine/table'
 import type { GameConfig, GameState, Players, ScoringMode, SeatInfo } from '../../engine/types'
 import type { GameSession, SessionSnapshot } from '../../net/types'
@@ -206,6 +206,9 @@ export const FIXTURES: Record<string, Fixture> = {
   cutStarter2: at(2, 'lost', s => s.phase === 'cutStarter' && s.dealer === 1),
   play2: at(2, 'lost', s => s.phase === 'play' && s.turn === 0 && s.played.length >= 3 && s.scores[0] > 30),
   play3: at(3, 'lost', s => s.phase === 'play' && s.turn === 0 && s.played.length >= 4),
+  // A card away from 31. `my31`: I hold it. `their31`: the other player's only card that fits makes it, and I play next.
+  my31: at(2, 'lost', s => { const v = viewFor(s, 0); return v.pegAction === 'play' && v.playable.some(c => s.count + valueOf(c) === 31) }, 7),
+  their31: at(2, 'lost', s => s.phase === 'play' && s.turn === 1 && viewFor(s, 0).hand.length > 0 && viewFor(s, 1).playable.some(c => s.count + valueOf(c) === 31), 5),
   // Seat 0 cannot play: only Can't go. Then seat 0 played last and nobody can go on: only Done for 1.
   cantGo2: at(2, 'lost', s => viewFor(s, 0).pegAction === 'go', 11),
   done2: at(2, 'lost', s => viewFor(s, 0).pegAction === 'last' && s.played.length < 8, 11),

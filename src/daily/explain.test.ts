@@ -37,11 +37,11 @@ describe('explaining a throw', () => {
     expect(why.lines[0]).toContain('very little in it')
     expect(text).toContain('Keeping A♥ A♣ 4♦ J♦ is the better hand')
     expect(text).toContain('6♠ J♦ is worth more in your crib')
-    expect(text).toContain('nobs cancels out')
+    expect(text).toContain('his nob cancels out')
     expect(text).toContain('A jack can be part of 3 different runs of three and a king only 1')
     // The gap adds up to the difference between the two throws.
     expect(sum(why.gap.map(g => g.points))).toBeCloseTo(best.total - next.total, 9)
-    expect(why.gap.find(g => g.label === 'Nobs')).toBeUndefined()
+    expect(why.gap.find(g => g.label === 'His nob')).toBeUndefined()
     expect(why.total).toMatchObject({ a: best.total, b: next.total })
   })
 

@@ -28,7 +28,10 @@ export type Moment =
 /** What falls at Christmas: snow and presents on the winner, sprouts on the loser. Without it, confetti. */
 export type Fall = 'snow' | 'sprouts'
 
-/** Baked beans are Alex's: they fall only when Alex is at the table, by face or by name. Everyone else gets confetti. */
+/**
+ * Baked beans are Alex's: they fall only when Alex is at the table, by face or by name, and only while his picture
+ * wears the bean hat (`hatOn` in `momentsIn`, from `beanHatOn`). Everyone else gets confetti, or snow at Christmas.
+ */
 export const alexPlays = (seats: { name: string; avatar?: string }[]) =>
   seats.some(s => s.avatar === 'preset:alex' || s.name.trim().toLowerCase() === 'alex')
 
@@ -57,9 +60,9 @@ export function useSpoken(lines: SpokenLine[], delays: number[]) {
 const side = (view: GameView, seat: number) => (sideOf(view.config, seat) === seat ? {} : { side: sideOf(view.config, seat) })
 
 /** What is worth celebrating in these events, in order. */
-export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[], festive = false): Moment[] {
+export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[], festive = false, hatOn = true): Moment[] {
   const out: Moment[] = []
-  const beans = alexPlays(view.seats)
+  const beans = hatOn && alexPlays(view.seats)
   for (const e of events) {
     if (e.type === 'points' && (e.reason === 'hand' || e.reason === 'crib') && e.points >= BIG_HAND) {
       const whose = `${possessive(view, e.seat, mySeats.length === 1 ? mySeats[0] : -1)} ${e.reason}`

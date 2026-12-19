@@ -20,15 +20,22 @@
 .sb-tip b { font-size: 26px; line-height: 1.2; }
 .sb-tip span span { color: #2f7a1c; font-size: 18px; }
 
-.sb-players { flex: none; display: flex; gap: 8px; padding: 8px 10px calc(var(--safe-b) + 10px); }
+.sb-players { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px calc(var(--safe-b) + 10px); }
+.sb-seat { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .sb-player {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 6px; border: 0; border-radius: 16px;
+  width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 6px; border: 0; border-radius: 16px;
   background: var(--surface); box-shadow: inset 0 3px 0 var(--c), 0 3px 0 #14120f;
 }
 .sb-player:active { transform: translateY(2px); }
 .sb-name { max-width: 100%; display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 15px; }
 .sb-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-player > b { font-size: 36px; line-height: 1.05; font-weight: 900; }
+.sb-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.sb-add {
+  min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 13px; background: var(--surface); color: var(--text);
+  font-size: 19px; font-weight: 900; box-shadow: inset 0 -4px 0 var(--c), 0 3px 0 #14120f;
+}
+.sb-add:active { transform: translateY(2px); }
 .sb-to-go { font-size: 12px; color: var(--text-dim); font-weight: 700; }
 .sb-result {
   flex: none; display: flex; flex-direction: column; gap: 12px; padding: 12px 14px calc(var(--safe-b) + 14px);
@@ -59,11 +66,14 @@
 
 /* Four to six players: a grid of three across, so every name and total stays a full finger wide and the board keeps its height. */
 .sb-players.many { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 6px 8px calc(var(--safe-b) + 8px); }
-.sb-players.many .sb-player { grid-column: span 2; min-height: 56px; padding: 6px 4px 4px; border-radius: 14px; }
-.sb-players[data-n="4"] .sb-player, .sb-players[data-n="5"] .sb-player:nth-child(n+4) { grid-column: span 3; }
+.sb-players.many .sb-seat { grid-column: span 2; gap: 4px; }
+.sb-players.many .sb-player { min-height: 52px; padding: 6px 4px 4px; border-radius: 14px; }
+.sb-players[data-n="4"] .sb-seat, .sb-players[data-n="5"] .sb-seat:nth-child(n+4) { grid-column: span 3; }
 .sb-players.many .sb-name { font-size: 13px; gap: 5px; }
 .sb-players.many .sb-player > b { font-size: 30px; }
 .sb-players.many .sb-to-go { display: none; }
+.sb-players.many .sb-quick { gap: 4px; }
+.sb-players.many .sb-add { font-size: 17px; border-radius: 11px; }
 
 /* Four or more names and pegs: one line each. The disc opens the colours for that player only. */
 .sb-folded { display: flex; flex-direction: column; gap: 8px; }

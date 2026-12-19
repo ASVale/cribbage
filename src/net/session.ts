@@ -24,8 +24,8 @@ export { codeFromUrl, joinUrl, normalizeCode } from './codes'
 export { deviceLock, memoryLock, type SessionLock } from './lock'
 export { deviceKV, discardSaved, memoryKV, savedGame, type KV } from './saved'
 
-/** How long a bot waits before an action. Tests pass a short one. */
-export type BotPause = (action: Action) => number
+/** How long a bot waits before an action, given the game as it stands. Tests pass a short one. */
+export type BotPause = (action: Action, state: GameState) => number
 
 export interface NetDeps {
   profile: PlayerProfile
@@ -82,11 +82,23 @@ const ERRORS: SessionError[] = ['no-host', 'blocked', 'full', 'started', 'versio
  * a computer player scores in a count is held up long enough for the others to read which cards made it and what it
  * came to, and Done at the end waits as long for the last one.
  */
-export const naturalPause: BotPause = a =>
-  a.type === 'ack' ? 250 + Math.random() * 250
+export const naturalPause: BotPause = (a, s) =>
+  (a.type === 'ack' ? 250 + Math.random() * 250
     : a.type === 'claim' ? 1500 + Math.random() * 400
       : a.type === 'finish' ? 1500 + Math.random() * 300
-        : a.type === 'go' || a.type === 'last' ? 700 + Math.random() * 400 : 600 + Math.random() * 600
+        : a.type === 'go' || a.type === 'last' ? 700 + Math.random() * 400 : 600 + Math.random() * 600)
+  // A 31 is left on the table for everyone to see before a computer player moves on (the screens hold it this long).
+  + (madeThirtyOne(s) ? AFTER_31_MS : 0)
+
+const AFTER_31_MS = 1700
+/** True when the last thing that happened was a card making 31 and its two points: nothing has been done since. */
+function madeThirtyOne(s: GameState): boolean {
+  const i = s.events.map(e => e.type).lastIndexOf('played')
+  const e = s.events[i]
+  if (!e || e.type !== 'played' || e.count !== 31 || s.phase === 'gameOver') return false
+  const after = s.events.slice(i + 1)
+  return after.length <= 2 && after.every((x, k) => (k === 0 ? x.type === 'claimed' : x.type === 'points' && x.reason === 'peg'))
+}
 
 const gameRoom = (code: string) => `game:${code}`
 const range = (n: number) => Array.from({ length: n }, (_, i) => i)
@@ -181,7 +193,7 @@ function botDriver(o: {
         // The seat may have been handed back to its player while the bot was thinking.
         if (now && now.rev === rev && o.level(seat) && !o.apply(seat, action)) failed.add(`${rev}:${seat}`)
         schedule()
-      }, Math.max(0, o.pause(action)))
+      }, Math.max(0, o.pause(action, s)))
       return
     }
   }

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { isOver, newPhone, scoresOf, step, type Phone } from './driver'
 
-async function playOut(p: Phone, limitMs = 280_000) {
+// A whole game to 121 at the computer's own pace: it holds each score it counts, and waits on a 31, so that they can be read.
+async function playOut(p: Phone, limitMs = 440_000) {
   const end = Date.now() + limitMs
   while (Date.now() < end) {
     if (await isOver(p)) return
@@ -15,7 +16,7 @@ async function playOut(p: Phone, limitMs = 280_000) {
 const pick = (p: Phone, label: string) => p.page.locator('label', { hasText: new RegExp(`^${label}$`) }).first().click()
 const saved = (p: Phone) => p.page.evaluate(() => JSON.parse(localStorage.getItem('cribbage.data.v1')!))
 
-test.describe.configure({ timeout: 320_000 })
+test.describe.configure({ timeout: 500_000 })
 
 for (const [players, scoring, target] of [[3, 'Muggins', 61], [2, 'Points lost', 121]] as const) {
   test(`${players} players against the computer, ${scoring}, ${target}`, async ({ browser, baseURL }) => {

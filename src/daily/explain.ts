@@ -3,7 +3,7 @@ import { cardLabel, rankOf } from '../engine/score'
 import type { Card } from '../engine/types'
 
 /** The kinds of points a hand or crib can hold, in the order they are counted aloud. */
-export const PARTS = ['Fifteens', 'Pairs', 'Runs', 'Flush', 'Nobs'] as const
+export const PARTS = ['Fifteens', 'Pairs', 'Runs', 'Flush', 'His nob'] as const
 const FIFTEENS = 0, PAIRS = 1, RUNS = 2, FLUSH = 3, NOBS = 4
 
 const sums = new Int8Array(32)
@@ -153,8 +153,8 @@ export function explainThrow(dealt: Card[], isDealer: boolean, a: ThrowEval, b: 
     const x = onlyA[0], y = onlyB[0]
     const jack = [x, y].find(c => rankOf(c) === 10)
     if (jack !== undefined && rankOf(x) !== rankOf(y)) lines.push(isDealer
-      ? 'A jack scores 1 for nobs when the starter is its suit. That counts in your hand or in your crib, so nobs cancels out here.'
-      : 'A jack scores 1 for nobs when the starter is its suit. Keep it and that chance is yours; throw it and it is theirs.')
+      ? 'A jack scores one for his nob when the starter is its suit. That counts in your hand or in your crib, so his nob cancels out here.'
+      : 'A jack scores one for his nob when the starter is its suit. Keep it and that chance is yours; throw it and it is theirs.')
     const runDiff = A.crib[RUNS] - B.crib[RUNS], wx = runsWith(rankOf(x)), wy = runsWith(rankOf(y))
     if (Math.abs(runDiff) >= 0.02 && wx !== wy && Math.sign(runDiff) === Math.sign(wx - wy)) {
       const [more, less, wm, wl] = wx > wy ? [x, y, wx, wy] : [y, x, wy, wx]

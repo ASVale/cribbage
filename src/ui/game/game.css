@@ -54,6 +54,13 @@
 .seat-score { font-size: 20px; font-weight: 900; }
 .seat-state { font-size: 11px; font-weight: 800; color: var(--green-hi); text-transform: uppercase; letter-spacing: .04em; }
 .seat-state.lost { color: var(--amber); }
+/* The seats along the top keep one height whether or not the line under the score has words, so the bar, and the
+   board under it, never move. The three lines are set tight enough to fit the 60 px bar. */
+.seat:not(.is-stack) { padding-top: 2px; padding-bottom: 2px; }
+.seat:not(.is-stack) .seat-name { line-height: 15px; }
+.seat:not(.is-stack) .seat-sub { height: 19px; }
+.seat:not(.is-stack) .seat-score { line-height: 19px; }
+.seat:not(.is-stack) .seat-state { display: block; height: 10px; line-height: 10px; }
 .seat-sub-btn { position: absolute; top: 100%; left: 0; z-index: 25; min-height: 36px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
 .peg-dot { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(0 0 0 / .35); }
 .mini-backs { display: inline-flex; }
@@ -349,6 +356,10 @@ button.shuf-deck:focus-visible { outline: 3px solid var(--blue); outline-offset:
 
 /* Cut for deal */
 .cut-panel { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 14px 10px; text-align: center; min-height: 0; }
+/* The shuffle takes the place of the count in one step. It fades in so that the change is not a hard cut. */
+.shuf-panel { animation: panel-in .2s ease-out both; }
+@keyframes panel-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .shuf-panel { animation: none; } }
 .cut-title { font-size: 22px; }
 .cut-spread-wrap { width: 100%; padding: 6px 4px; }
 .cut-spread-static { position: relative; width: 100%; }

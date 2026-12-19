@@ -86,6 +86,8 @@ const ArtTree = () => (
 
 const EGG: Emote[] = ['hello', 'lucky', 'thinking', 'hurry', 'ouch', 'laugh', 'gg']
 const BEANS = { kind: 'win', beans: true } as const
+const SNOW = { kind: 'win', fall: 'snow' } as const
+const CONFETTI = { kind: 'win' } as const
 
 export function Home() {
   const data = useAppData()
@@ -148,7 +150,8 @@ export function Home() {
 
   return (
     <Page>
-      <MomentLayer moment={beans ? BEANS : null} onDone={beansDone} />
+      {/* Beans belong to the bean hat: an Alex in another hat gets snow at Christmas, or confetti. */}
+      <MomentLayer moment={!beans ? null : beanHatOn([profile]) ? BEANS : festive ? SNOW : CONFETTI} onDone={beansDone} />
       {festive && <Snow />}
       <header className="hello">
         <a href="#/profile" aria-label="Your profile"><Avatar profile={profile} size={56} ring="var(--green)" mood={EGG[egg - 1]} /></a>
