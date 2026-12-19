@@ -21,7 +21,7 @@ interface ShufflePanelProps {
   onDone: () => void
   /** Just the deck, to try a shuffle out: no words, and a tap is the only way to start it. */
   demo?: boolean
-  /** The shuffle of whoever is dealing, when it is a computer player with one of its own. Otherwise the one chosen under Looks. */
+  /** The shuffle of whoever is dealing: a computer player's own, or the one another person chose on their phone. Otherwise the one chosen under Looks here. */
   by?: Settings['shuffleStyle'] | null
 }
 
@@ -114,7 +114,7 @@ export function ShufflePanel({ mine, name, width, height, k, wait, onDone, demo,
   const button = <button type="button" className="shuf-deck" aria-label="Shuffle the deck" onClick={tap} style={box}>{deck}</button>
   if (demo) return button
   return (
-    <section className="cut-panel shuf-panel" aria-label="Shuffle">
+    <section className="cut-panel shuf-panel" aria-label="Shuffle" data-style={style}>
       <h2 className="cut-title">{mine ? (tapOnly ? 'Tap to shuffle' : 'Shake to shuffle') : name ? `${name} shuffles` : 'Shuffling'}</h2>
       <p className="cut-note dim small">{mine ? (ask ? 'Tap the deck once to switch on shaking.' : tapOnly ? 'Tap the deck.' : 'Shake the phone, or tap the deck.') : '\u00a0'}</p>
       {mine ? button : <div className="shuf-deck" aria-hidden style={box}>{deck}</div>}

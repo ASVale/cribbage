@@ -57,7 +57,13 @@ export async function step(p: Phone): Promise<boolean> {
       await shuffle.waitFor({ state: 'hidden', timeout: 4000 }).catch(() => {})
       return true
     }
-    if (await page.getByRole('region', { name: 'Shuffle' }).isVisible()) p.seen.add('theirShuffle')
+    // Somebody else's shuffle plays by itself. Which one is drawn is noted: it should be the dealer's, not this phone's.
+    const theirs = page.getByRole('region', { name: 'Shuffle' })
+    if (await theirs.isVisible()) {
+      p.seen.add('theirShuffle')
+      const style = await theirs.getAttribute('data-style', { timeout: 300 }).catch(() => null)
+      if (style) p.seen.add(`theirShuffle:${style}`)
+    }
     const deal = page.getByRole('button', { name: 'Deal', exact: true })
     if (await deal.isVisible()) { await tap(deal); return true }
     const cut = page.getByRole('button', { name: 'Cut the deck' })

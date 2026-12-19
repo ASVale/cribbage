@@ -121,11 +121,12 @@ const FAMILY_SHUFFLE: Record<string, ShuffleStyle> = {
 const LEVEL_SHUFFLE: Record<string, ShuffleStyle> = { easy: 'overhand', medium: 'wash', hard: 'bridge' }
 
 /**
- * The shuffle a computer player makes when it deals: each of the family has their own, and so does each level.
- * Null for a person, whose shuffle is drawn in the way this phone's owner chose under Looks.
+ * The shuffle drawn when this seat deals. A computer player has one that goes with who it is: each of the family has
+ * their own, and so does each level. A person online has the one they chose on their own phone, sent with their seat.
+ * Null when nothing is known (a phone that has not said, or pass and play): then this phone's own choice is drawn.
  */
-export function shuffleOf(seat: { id: string; kind: string; botLevel?: string }): ShuffleStyle | null {
-  if (seat.kind !== 'bot') return null
+export function shuffleOf(seat: { id: string; kind: string; botLevel?: string; shuffle?: ShuffleStyle }): ShuffleStyle | null {
+  if (seat.kind !== 'bot') return seat.shuffle ?? null
   const family = /^bot-family-(.+)$/.exec(seat.id)?.[1]
   return (family && FAMILY_SHUFFLE[family]) || LEVEL_SHUFFLE[seat.botLevel ?? ''] || null
 }

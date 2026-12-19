@@ -50,7 +50,7 @@ There are four shuffles and four cuts. Riffle and the straight cut are there fro
 | Running cut | Play the daily hand 7 days in a row |
 | Swing cut | Beat every member of the family |
 
-Each phone shows its own owner's styles, for other people's shuffles too. The family and the computer players each shuffle in a way of their own. Shaking shuffles for as long as you keep it up. To add one, see `src/ui/game/deckMoves.ts`.
+Online, everyone watches the dealer's own shuffle: each phone tells the others which one its owner chose, also when it is changed in the middle of a game. The cut is seen only by the person cutting. The family and the computer players each shuffle in a way of their own. Shaking shuffles for as long as you keep it up. To add one, see `src/ui/game/deckMoves.ts`.
 
 To change who is on which card, edit `courtPerson` in `src/ui/cards/court.tsx`. The faces come from `src/ui/kit/people.tsx`, so a change to someone's picture changes their cards too. How hard a shake has to be is set at the top of `src/ui/game/shake.ts`, with tests beside it.
 

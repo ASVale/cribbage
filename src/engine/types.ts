@@ -21,9 +21,14 @@ export interface PlayerProfile {
   avatar: string
 }
 
+/** A way of shuffling the deck on screen. For show only: it has no say in the cards. */
+export type ShuffleStyle = 'riffle' | 'overhand' | 'wash' | 'bridge'
+
 export interface SeatInfo extends PlayerProfile {
   kind: 'human' | 'bot'
   botLevel?: BotLevel
+  /** A person's own shuffle, drawn on every phone when they deal. Missing for a phone that has not said. */
+  shuffle?: ShuffleStyle
 }
 
 export type ComboKind =

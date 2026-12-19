@@ -1,7 +1,7 @@
 import { chooseAction } from '../ai/bot'
 import { headStart } from '../ai/family'
 import { createGame, createPosition, reduce, toRecord, viewFor, waitingFor } from '../engine/game'
-import type { Action, BotLevel, Card, GameConfig, GameMode, GameRecord, GameState, GameView, PlayerProfile, SeatInfo } from '../engine/types'
+import type { Action, BotLevel, Card, GameConfig, GameMode, GameRecord, GameState, GameView, PlayerProfile, SeatInfo, ShuffleStyle } from '../engine/types'
 import type { Settings } from '../store/types'
 import { normalizeCode, randomCode, randomId, randomSeed, secureDice } from './codes'
 import { setInGame } from './invites'
@@ -13,7 +13,7 @@ import {
   type Transport, type WireMessage,
 } from './types'
 import {
-  cleanAction, cleanConfig, cleanDaily, cleanEmote, cleanFlags, cleanLinks, cleanLobby, cleanProfile, cleanView, isObj,
+  cleanAction, cleanConfig, cleanDaily, cleanEmote, cleanFlags, cleanLinks, cleanLobby, cleanProfile, cleanShuffle, cleanView, isObj,
   MAX_GUEST_MESSAGE, sizeOf,
 } from './validate'
 
@@ -26,6 +26,8 @@ export type BotPause = (action: Action) => number
 
 export interface NetDeps {
   profile: PlayerProfile
+  /** The shuffle chosen on this phone. Asked for each time, so a change made after joining reaches the others too. */
+  shuffle?: () => ShuffleStyle
   turn: Settings['turn']
   dailyPicks: () => DailyPicks
   onPeer: (p: PlayerProfile, daily: DailyPicks) => void
@@ -336,7 +338,8 @@ export function hostSession(deps: NetDeps, config: GameConfig): GameSession {
 function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | null): GameSession {
   const connect = deps.connect ?? trysteroConnect
   const kv = deps.storage ?? deviceKV
-  const me: SeatInfo = { ...deps.profile, kind: 'human' }
+  const myShuffle = deps.shuffle?.()
+  const me: SeatInfo = { ...deps.profile, kind: 'human', ...(myShuffle && { shuffle: myShuffle }) }
   let code = resume?.code ?? randomCode()
   let lobby: LobbyState = resume
     ? { ...resume.lobby, seats: resume.lobby.seats.map((s, i) => (i === 0 ? { ...s!, name: me.name, avatar: me.avatar } : s)) }
@@ -505,6 +508,30 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     }
   }
 
+  /**
+   * A person's shuffle, kept on their seat in the room and in a game under way: every phone draws it when they deal.
+   * It only changes what is shown, so it is put straight on the seat and is not a move in the game. True if it changed.
+   */
+  function setShuffle(seat: number, shuffle: ShuffleStyle) {
+    const put = <T extends SeatInfo | null>(s: T, i: number): T =>
+      (i === seat && s && s.kind === 'human' && s.shuffle !== shuffle ? { ...s, shuffle } : s)
+    const inRoom = lobby.seats.map(put)
+    const inGame = state ? state.seats.map(put) : null
+    const roomChanged = inRoom.some((s, i) => s !== lobby.seats[i])
+    const gameChanged = !!state && inGame!.some((s, i) => s !== state!.seats[i])
+    if (roomChanged) lobby = { ...lobby, seats: inRoom }
+    if (gameChanged) state = { ...state!, seats: inGame! }
+    return roomChanged || gameChanged
+  }
+
+  /** Tells everyone, after a shuffle changed. */
+  function restyled() {
+    if (state) broadcastViews()
+    else broadcastLobby()
+    save()
+    publish()
+  }
+
   // ---- incoming
 
   function seatOf(id: string) {
@@ -547,6 +574,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     if (m.protocol !== PROTOCOL) return send({ t: 'refuse', error: 'version' }, peerId)
     const profile = cleanProfile(m.profile)
     if (!profile) return
+    const shuffle = cleanShuffle(m.shuffle)
     // An empty name is another host checking whether this code is taken.
     if (!profile.name) probers.set(peerId, profile.id)
     if (!profile.name || profile.id === deps.profile.id) return send({ t: 'refuse', error: 'full' }, peerId)
@@ -566,7 +594,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     if (!state) {
       if (seat < 0) seat = lobby.seats.indexOf(null)
       if (seat < 0) return send({ t: 'refuse', error: 'full' }, peerId)
-      const info: SeatInfo = { ...profile, kind: 'human' }
+      const info: SeatInfo = { ...profile, kind: 'human', ...(shuffle && { shuffle }) }
       lobby = {
         ...lobby,
         seats: lobby.seats.map((s, i) => (i === seat ? info : s)),
@@ -585,6 +613,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     probing = false
     lastJoin = 0
     giveBack(seat)
+    if (state && shuffle) setShuffle(seat, shuffle)
     deps.onPeer(profile, cleanDaily(m.daily) ?? {})
     if (state) {
       sendView(seat)
@@ -666,6 +695,11 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
         if (state?.phase !== 'gameOver') return
         rematch = rematch.map((r, i) => r || i === seat)
         return checkRematch()
+      case 'style': {
+        const shuffle = cleanShuffle(raw.shuffle)
+        if (shuffle && setShuffle(seat, shuffle)) restyled()
+        return
+      }
       case 'bye':
         return unseat(peerId, false)
     }
@@ -736,6 +770,13 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     if (closed) return
     const now = Date.now()
     let changed = false
+    // The host chose another shuffle since the room opened.
+    const mine = deps.shuffle?.()
+    if (mine && setShuffle(0, mine)) {
+      changed = true
+      if (!state) broadcastLobby()
+      save()
+    }
     for (const [id, p] of peers) {
       if (p.alive && now - p.lastSeen > LOST_MS) {
         p.alive = false
@@ -928,8 +969,15 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   let tick: ReturnType<typeof setInterval> | null = null
   let stopWake = () => {}
 
-  const hello = (p: string) =>
-    transport?.send({ t: 'hello', protocol: PROTOCOL, profile: deps.profile, daily: deps.dailyPicks(), again: found || hostUser !== null }, p)
+  /** The shuffle the host was last told of. */
+  let toldShuffle: ShuffleStyle | undefined
+  const hello = (p: string) => {
+    toldShuffle = deps.shuffle?.()
+    transport?.send({
+      t: 'hello', protocol: PROTOCOL, profile: deps.profile, daily: deps.dailyPicks(), again: found || hostUser !== null,
+      ...(toldShuffle && { shuffle: toldShuffle }),
+    }, p)
+  }
   const toHost = (m: WireMessage) => {
     if (hostPeer) transport?.send(m, hostPeer)
   }
@@ -1187,6 +1235,12 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
       toHost({ t: 'ping' })
     }
     if (pending && now - pending.sentAt >= RESEND_MS) sendPending()
+    // Another shuffle was chosen on this phone since the host last heard.
+    const mine = deps.shuffle?.()
+    if (found && mine && mine !== toldShuffle) {
+      toldShuffle = mine
+      toHost({ t: 'style', shuffle: mine })
+    }
     const silentWake = wakeCheck && now >= wakeCheck.at && lastHeard === wakeCheck.heard
     if (wakeCheck && now >= wakeCheck.at) wakeCheck = null
     if (now - lastHeard > LOST_MS || silentWake) {

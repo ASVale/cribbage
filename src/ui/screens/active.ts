@@ -33,6 +33,7 @@ export function netDeps(): NetDeps {
   const data = getData()
   return {
     profile: data.profile as PlayerProfile,
+    shuffle: () => getData().settings.shuffleStyle,
     turn: data.settings.turn,
     dailyPicks,
     onPeer: (p, daily) => updatePeer(p, daily),

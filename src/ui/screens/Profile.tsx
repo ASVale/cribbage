@@ -65,7 +65,7 @@ export function Profile() {
           <ShufflePicker value={st.shuffleStyle} badges={data.badges} onChange={shuffleStyle => updateSettings({ shuffleStyle })} />
           <CutPicker value={st.cutStyle} badges={data.badges} onChange={cutStyle => updateSettings({ cutStyle })} />
           <Suspense fallback={null}><DeckTry /></Suspense>
-          <p className="dim small">Locked looks are won by earning badges. Your pegs, shuffle and cut show on this phone.</p>
+          <p className="dim small">Locked looks are won by earning badges. Your pegs and cut show on this phone. Online, the others see your shuffle when you deal.</p>
           {festive && <p className="dim small">While Christmas is on, games use the Christmas board, cards and pegs. Your own choices come back on 6 January, or when you switch Christmas off.</p>}
         </div>
       </Section>

@@ -108,6 +108,42 @@ for (const players of [2, 3] as const) {
   })
 }
 
+test('each phone watches the dealer\'s own shuffle, not the one chosen on the phone that is watching', async ({ browser, baseURL }) => {
+  test.setTimeout(300_000)
+  const base = baseURL!.replace(/\/$/, '')
+  /** The shuffle chosen under Looks, set where the phone keeps it. The page is loaded again so the app has it. */
+  const choose = async (p: Phone, style: string, url?: string) => {
+    await p.page.evaluate(s => {
+      const d = JSON.parse(localStorage.getItem('cribbage.data.v1')!)
+      localStorage.setItem('cribbage.data.v1', JSON.stringify({ ...d, settings: { ...d.settings, shuffleStyle: s } }))
+    }, style)
+    if (url) await p.page.goto(url)
+    await p.page.reload()
+  }
+  const host = await newPhone(browser, 'Hosty', baseURL!, 'Simon')
+  await choose(host, 'wash')
+  const code = await openRoom(host)
+  const guest = await newPhone(browser, 'Guest', baseURL!, 'Helena')
+  await choose(guest, 'bridge', `${base}/#join=${code}`)
+  const ready = guest.page.getByRole('button', { name: /ready/i }).first()
+  await expect(ready).toBeVisible({ timeout: 40_000 })
+  await ready.click()
+  const start = host.page.getByRole('button', { name: /^Start (game|with \d players)$/ })
+  await expect(start).toBeEnabled({ timeout: 20_000 })
+  await start.click()
+  // The deck is shuffled by whoever deals, from the second deal on: play until each phone has watched the other deal.
+  const watched = (p: Phone) => [...p.seen].filter(x => x.startsWith('theirShuffle:'))
+  const phones = [host, guest]
+  for (let i = 0; i < 4000 && !(watched(host).length && watched(guest).length); i++) {
+    const acted = await Promise.all(phones.map(step))
+    if ((await Promise.all(phones.map(isOver))).some(Boolean)) break
+    if (!acted.some(Boolean)) await host.page.waitForTimeout(60)
+  }
+  expect(watched(host)).toEqual(['theirShuffle:bridge'])
+  expect(watched(guest)).toEqual(['theirShuffle:wash'])
+  for (const p of phones) expect(p.errors, `${p.name} console`).toEqual([])
+})
+
 test('reactions cross to the other phone with the sender\'s face', async ({ browser, baseURL }) => {
   const host = await newPhone(browser, 'Hosty', baseURL!, 'Simon')
   const code = await openRoom(host)

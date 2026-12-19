@@ -1,4 +1,4 @@
-import type { Action, GameConfig, GameMode, GameRecord, GameView, PlayerProfile, SeatInfo } from '../engine/types'
+import type { Action, GameConfig, GameMode, GameRecord, GameView, PlayerProfile, SeatInfo, ShuffleStyle } from '../engine/types'
 
 /** 3: seats and hosts are tied to verified device identities. 4: pegging scores itself, with go and last actions. */
 export const PROTOCOL = 4
@@ -93,7 +93,10 @@ export type WireMessage =
   // guest to host
   /** Sent to every peer that joins; only the host answers. Seats are bound to the sender's verified device identity. */
   /** `again`: this phone was in the room before and is coming back by itself, not being joined afresh by its owner. */
-  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks; again?: boolean }
+  /** `shuffle`: the shuffle this phone's owner chose, so the others watch that one when this player deals. */
+  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks; again?: boolean; shuffle?: ShuffleStyle }
+  /** The owner chose another shuffle after joining. An older host does not know this message and lets it pass. */
+  | { t: 'style'; shuffle: ShuffleStyle }
   | { t: 'ready'; ready: boolean }
   | { t: 'act'; action: Action; rev: number }
   | { t: 'rematch' }

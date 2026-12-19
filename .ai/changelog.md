@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-19, a player's shuffle is seen on every phone
+Feedback on the round below: other people's shuffles were drawn in the watching phone's own style, because styles were not sent. They are now.
+- A person's chosen shuffle rides on their seat (`SeatInfo.shuffle`, `ShuffleStyle` in `engine/types.ts`), so it reaches every phone with the room and with each view of the game. `shuffleOf` in `ui/game/model.ts` returns it for a person, and `GameScreen` passes it to `ShufflePanel` as `by`, the same way a computer player's shuffle already was.
+- How it gets there (`net/session.ts`): a guest's hello carries `shuffle`; the host puts it on the seat (`setShuffle`). `NetDeps.shuffle` is a function, asked for each second on the tick, so a change made after joining is sent too: a guest sends `{ t: 'style' }`, the host updates the seat in the room and in a game under way and tells everyone. It is not a move in the game: the game's `rev` does not change.
+- Only a known style is taken from another phone, and never for a computer player (`cleanShuffle`, `cleanSeat` in `net/validate.ts`).
+- Old and new phones still play together (`PROTOCOL` is still 4): an old guest sends no shuffle and an old host drops the field and ignores `style`; then the watching phone draws its own style, as before. Pass and play is unchanged: one phone, its owner's style.
+- The cut is not sent: only the person cutting sees it drawn.
+- `public/privacy.html` and the line under Looks in the profile say that the others see your shuffle when you deal.
+- Tests: four more in `net/room.test.ts` (three phones in the room and in the game, a change mid-game from a guest and from the host, a reload, what is taken from the wire), one more line in `ui/game/model.test.ts`, one more in `e2e/online.spec.ts` (two real browsers with different shuffles: each watches the other's). `ShufflePanel` has `data-style` for that test.
+
 ## 2026-12-19, eight pieces of feedback from family games
 - **Following somebody else's count** (`CountPanel`, `useJustScored`): as another player or the computer scores a combination, its cards lift with the green edge, the way a tapped card does, and the row it made is outlined. They stay up until the next combination is scored, or for 1.7 s (`HELD_UP_MS`). The computer now waits about a second before Done at the end of a count (`naturalPause` in `net/session.ts`, was about 0.6 s), so the last combination is seen too.
 - **Christmas pegs** (`board/Board.tsx`, `FESTIVE`): half as big again as other pegs, with a cream edge and a dark line round it. Before, each sat in its own colour on a track of that colour and was lost in it.

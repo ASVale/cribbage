@@ -45,9 +45,10 @@ describe('whose shuffle is drawn', () => {
     expect(shuffleOf(opponentSeat(BOSS_ID))).toBe('wash')
     expect(new Set(LADDER.map(id => shuffleOf(opponentSeat(id)))).size).toBe(3)
   })
-  it('the computer levels have theirs, and a person has none: their shuffle is drawn in the way chosen under Looks', () => {
+  it('the computer levels have theirs; a person has the one their phone sent, or none, and then this phone draws its own', () => {
     const bot = (botLevel: string) => ({ id: 'bot-x', kind: 'bot', botLevel })
     expect([bot('easy'), bot('medium'), bot('hard')].map(shuffleOf)).toEqual(['overhand', 'wash', 'bridge'])
     expect(shuffleOf({ id: 'player2', kind: 'human' })).toBeNull()
+    expect(shuffleOf({ id: 'player2', kind: 'human', shuffle: 'wash' })).toBe('wash')
   })
 })

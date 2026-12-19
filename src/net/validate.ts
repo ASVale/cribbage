@@ -1,4 +1,4 @@
-import type { Action, Card, GameConfig, GameView, Phase, PlayerProfile, SeatInfo } from '../engine/types'
+import type { Action, Card, GameConfig, GameView, Phase, PlayerProfile, SeatInfo, ShuffleStyle } from '../engine/types'
 import type { DailyPicks, Emote, LobbyState } from './types'
 
 /**
@@ -36,6 +36,9 @@ export function cleanProfile(v: unknown): PlayerProfile | null {
   if (avatar && !avatar.startsWith('preset:') && !avatar.startsWith('data:image/')) return null
   return { id, name: liveName(name), avatar }
 }
+
+const SHUFFLES: readonly ShuffleStyle[] = ['riffle', 'overhand', 'wash', 'bridge']
+export const cleanShuffle = (v: unknown): ShuffleStyle | null => SHUFFLES.find(s => s === v) ?? null
 
 export function cleanAction(v: unknown): Action | null {
   if (!isObj(v)) return null
@@ -111,6 +114,9 @@ export function cleanSeat(v: unknown): SeatInfo | null {
   if (!p || !isObj(v) || (v.kind !== 'human' && v.kind !== 'bot')) return null
   const seat: SeatInfo = { ...p, kind: v.kind }
   if (v.kind === 'bot' && (v.botLevel === 'easy' || v.botLevel === 'medium' || v.botLevel === 'hard')) seat.botLevel = v.botLevel
+  // A computer player's shuffle goes with who it is, so only a person's is taken from the wire.
+  const shuffle = v.kind === 'human' ? cleanShuffle(v.shuffle) : null
+  if (shuffle) seat.shuffle = shuffle
   return seat
 }
 
