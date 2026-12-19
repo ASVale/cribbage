@@ -163,3 +163,156 @@ export function explainThrow(dealt: Card[], isDealer: boolean, a: ThrowEval, b: 
   }
   return { hand, crib, total, gap, lines }
 }
+
+/** Average points in four kept cards over every starter that could be cut, by kind. Works for a hand of five dealt too. */
+export function handParts(dealt: Card[], kept: Card[]): number[] {
+  const out = new Float64Array(5)
+  let n = 0
+  for (let c = 0; c < 52; c++) if (!dealt.includes(c)) { addParts(out, kept[0], kept[1], kept[2], kept[3], c, false); n++ }
+  return Array.from(out, x => x / n)
+}
+
+/** An average said the way a person would: nobody thinks in hundredths of a point. */
+function about(x: number): string {
+  if (x < 0.2) return 'a fraction of a point'
+  if (x < 0.38) return 'about a quarter of a point'
+  if (x < 0.75) return 'about half a point'
+  if (x < 1.5) return 'about 1 point'
+  return `about ${Math.round(x)} points`
+}
+
+/** Cards named lowest first, so a hand reads the way it is held. */
+const inOrder = (list: Card[]) => cards([...list].sort((a, b) => rankOf(a) - rankOf(b) || a - b))
+const NUMBER = ['no', 'one', 'two', 'three', 'four']
+const listed = (parts: string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`)
+
+/** What four cards hold by themselves, before any starter is cut: the points, and what they are made of in words. */
+export function held(kept: Card[]): { points: number; words: string } {
+  let fifteens = 0
+  for (let mask = 1; mask < 16; mask++) {
+    let sum = 0
+    for (let i = 0; i < 4; i++) if (mask & (1 << i)) sum += value(kept[i])
+    if (sum === 15) fifteens++
+  }
+  const n = new Array<number>(13).fill(0)
+  for (const c of kept) n[c % 13]++
+  let pairs = 0, runs = 0, len = 0, mult = 1
+  for (let r = 0; r <= 13; r++) {
+    const k = r < 13 ? n[r] : 0
+    pairs += k * (k - 1)
+    if (k) { len++; mult *= k } else {
+      if (len >= 3) runs += len * mult
+      len = 0; mult = 1
+    }
+  }
+  const flush = kept.every(c => suit(c) === suit(kept[0])) ? 4 : 0
+  const parts: string[] = []
+  if (fifteens) parts.push(fifteens === 1 ? 'a fifteen' : `${NUMBER[fifteens]} fifteens`)
+  if (runs) parts.push(runs === 3 ? 'a run of three' : runs === 4 ? 'a run of four' : 'two runs of three')
+  if (pairs) parts.push(pairs === 2 ? 'a pair' : pairs === 4 ? 'two pairs' : pairs === 6 ? 'three of a kind' : 'four of a kind')
+  if (flush) parts.push('a flush')
+  return { points: fifteens * 2 + pairs + runs + flush, words: listed(parts) }
+}
+
+/** How many of the cards not yet seen would add points to four kept cards as the starter. */
+function helpedBy(dealt: Card[], kept: Card[], base: number): number {
+  const out = new Float64Array(5)
+  let n = 0
+  for (let c = 0; c < 52; c++) {
+    if (dealt.includes(c)) continue
+    out.fill(0)
+    addParts(out, kept[0], kept[1], kept[2], kept[3], c, false)
+    if (out[0] + out[1] + out[2] + out[3] + out[4] > base) n++
+  }
+  return n
+}
+
+/** What two cards do for a crib by themselves: what to say of them, how much it matters, and the points already there. */
+function together(two: Card[]): { says: string[]; weight: number; points: number } {
+  const rx = rankOf(two[0]), ry = rankOf(two[1]), gap = Math.abs(rx - ry), sum = value(two[0]) + value(two[1])
+  const says: string[] = []
+  let weight = 0, points = 0
+  if (gap === 0) { says.push('are a pair'); weight += 2; points += 2 }
+  if (sum === 15) { says.push('add up to fifteen'); weight += 2; points += 2 }
+  if (gap === 1) { says.push('are next to each other for a run'); weight += 1.2 }
+  if (gap === 2) { says.push('are one apart for a run'); weight += 0.6 }
+  if (sum === 5) { says.push('add up to five, a fifteen with any ten or picture card'); weight += 1.2 }
+  else if (sum !== 15 && (rx === 4 || ry === 4)) { says.push('include a five, a fifteen with any ten or picture card'); weight += 1.5 }
+  return { says: says.slice(0, 2), weight, points }
+}
+const NOTHING = 'do nothing together: no pair, no fifteen and no easy run'
+const said = (t: { says: string[]; points: number }) => (t.says.length ? `${t.says.join(' and ')}${t.points ? `: ${t.points} points before anything else` : ''}` : NOTHING)
+
+/** What sets one card apart from another in a crib, as a clause: `x` is in the better throw, `y` in the one made. */
+function oneCard(x: Card, y: Card, isDealer: boolean): string {
+  const rx = rankOf(x), ry = rankOf(y), wx = runsWith(rx), wy = runsWith(ry)
+  const five = 'a five makes fifteen with any ten or picture card, and there are sixteen of those'
+  if (isDealer && rx === 4 && ry !== 4) return five
+  if (!isDealer && ry === 4 && rx !== 4) return `${five}, so it is the most generous card to give away`
+  if (isDealer && wx > wy) return `${RANK_WORDS[rx]} fits in ${NUMBER[wx]} different runs, ${RANK_WORDS[ry]} in only ${NUMBER[wy]}`
+  if (!isDealer && wx < wy) return `${RANK_WORDS[rx]} fits in only ${NUMBER[wx]} ${wx === 1 ? 'run' : 'different runs'}, ${RANK_WORDS[ry]} in ${NUMBER[wy]}`
+  return ''
+}
+
+/** Anything under this is not worth a sentence of its own. */
+const WORTH_SAYING = 0.2
+
+/**
+ * Why the best throw beats the one that was made, in one sentence or two, for the review after a game.
+ * It says what is in the cards, not only that one scores more: the points four kept cards hold before the starter and
+ * what they are made of, or what two thrown cards do together in a crib (a pair, a fifteen, a run waiting to happen).
+ * Averages are the fallback, for when nothing in the cards themselves tells the two throws apart.
+ * `crib` names the crib as the reader would: 'your crib', "Sam's crib", 'their own crib'.
+ */
+export function whyShort(dealt: Card[], isDealer: boolean, best: ThrowEval, made: ThrowEval, crib: string): string[] {
+  const hd = best.handAvg - made.handAvg
+  // What the best throw gains through the crib: more in a crib that is theirs, less in one that is not.
+  const cd = (isDealer ? 1 : -1) * (best.cribAvg - made.cribAvg)
+  const from = (kinds: string) => (kinds ? `, mostly from ${kinds.replace('flush', 'the flush')}` : '')
+
+  if (hd >= cd) {
+    const a = held(best.kept), b = held(made.kept), keep = inOrder(best.kept)
+    let first: string
+    if (a.points > b.points) {
+      first = `Keeping ${keep} holds ${a.points} points before the starter is cut (${a.words}); the hand that was kept holds ${b.points ? `${b.points} (${b.words})` : 'nothing yet'}.`
+    } else {
+      const x = helpedBy(dealt, best.kept, a.points), y = helpedBy(dealt, made.kept, b.points)
+      const now = a.points < b.points ? `The hand that was kept holds more before the starter (${b.points} against ${a.points})`
+        : a.points ? `Both hands hold ${a.points} before the starter` : 'Neither hand holds anything before the starter'
+      const p = handParts(dealt, best.kept), q = handParts(dealt, made.kept)
+      first = x > y
+        ? `${now}, but ${keep} has more to hope for: ${x} of the ${52 - dealt.length} cards left add to it, against ${y}.`
+        : `${now}, but the starter adds more to ${keep}: ${about(hd)} more on average${from(mostly(p.map((v, i) => v - q[i]), hd))}.`
+    }
+    if (cd >= WORTH_SAYING) {
+      // The crib helps as well: say what the cards do there, when the cards themselves show it.
+      if (best.thrown.length === 2 && made.thrown.length === 2) {
+        const b = together(best.thrown), m = together(made.thrown)
+        if (isDealer && b.weight > m.weight) return [first, `In ${crib}, ${inOrder(best.thrown)} ${said(b)}.`]
+        if (!isDealer && m.weight > b.weight) return [first, `And ${inOrder(made.thrown)} ${said(m)}, a gift to ${crib}.`]
+      }
+      return [first, isDealer ? `It also puts a little more in ${crib}.` : `It also gives ${crib} a little less.`]
+    }
+    if (cd <= -WORTH_SAYING) return [first, `That is worth more than what it costs in ${crib}.`]
+    return [first]
+  }
+
+  const more = isDealer ? `puts more in ${crib}` : `gives ${crib} less`
+  const two = best.thrown.length === 2 && made.thrown.length === 2
+  if (two) {
+    // What each pair of cards does together, when that tells them apart.
+    const b = together(best.thrown), m = together(made.thrown)
+    if (isDealer && b.weight > m.weight) return [`Throwing ${inOrder(best.thrown)} ${more}: they ${said(b)}.`, `${inOrder(made.thrown)} ${said(m)}.`]
+    if (!isDealer && m.weight > b.weight) return [`${inOrder(made.thrown)} ${said(m)}, a gift to ${crib}.`, `${inOrder(best.thrown)} ${b.says.length ? 'give away less' : NOTHING}.`]
+  }
+  const side = (first: string) => (hd >= WORTH_SAYING ? [first, 'The hand that is left is a little better too.']
+    : hd <= -WORTH_SAYING ? [first, 'That is worth more than what the hand gives up.'] : [first])
+  // One card different: say what that card does.
+  const onlyBest = best.thrown.filter(c => !made.thrown.includes(c)), onlyMade = made.thrown.filter(c => !best.thrown.includes(c))
+  const card = onlyBest.length === 1 && onlyMade.length === 1 ? oneCard(onlyBest[0], onlyMade[0], isDealer) : ''
+  if (card) return side(`Throwing ${inOrder(best.thrown)} ${more}: ${card}.`)
+  // Nothing in the cards themselves tells them apart: the averages are all there is to say.
+  const whole = best.cribAvg - made.cribAvg
+  const kinds = two ? mostly(breakdown(dealt, best).crib.map((v, i) => v - breakdown(dealt, made).crib[i]), whole) : ''
+  return side(`Throwing ${inOrder(best.thrown)} ${more}: ${about(cd)} ${isDealer ? 'more' : 'less'} on average${from(kinds)}.`)
+}

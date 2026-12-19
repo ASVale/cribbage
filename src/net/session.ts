@@ -70,10 +70,13 @@ const PEER_MSGS_PER_SEC = 40
 const BOT_NAMES: Record<BotLevel, string> = { easy: 'Easy bot', medium: 'Medium bot', hard: 'Hard bot' }
 const ERRORS: SessionError[] = ['no-host', 'blocked', 'full', 'started', 'version', 'kicked', 'host-left', 'offline', 'taken', 'other-tab']
 
-/** Natural pace: quick for acknowledgements, a beat for Can't go and Done, a moment's thought for anything else. */
+/**
+ * Natural pace: quick for acknowledgements, a beat for Can't go, a moment's thought for anything else. Done at the end
+ * of a count waits long enough for the last combination scored to be seen held up.
+ */
 export const naturalPause: BotPause = a =>
   a.type === 'ack' ? 250 + Math.random() * 250
-    : a.type === 'finish' ? 450 + Math.random() * 350
+    : a.type === 'finish' ? 850 + Math.random() * 300
       : a.type === 'go' || a.type === 'last' ? 700 + Math.random() * 400 : 600 + Math.random() * 600
 
 const gameRoom = (code: string) => `game:${code}`
@@ -345,6 +348,12 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   const subs = new Set<number>(resume?.subs ?? [])
   /** Player id -> the verified device identity that holds that seat. Bound on first join; the id alone is public. */
   let users: Record<string, string> = { ...resume?.users }
+  /**
+   * Player ids and device identities the host took out of the room. A phone that never heard it was removed (asleep,
+   * or between networks) would otherwise walk back into the seat when it wakes, and the person meant to have it finds
+   * the room full. Someone who asks to join again is let in: being removed is not a ban.
+   */
+  const removed = new Set<string>()
   let rematch: boolean[] = range(lobby.config.players).map(() => false)
   let seatPeer: (string | null)[] = range(lobby.config.players).map(() => null)
   const peers = new Map<string, HostPeer>()
@@ -503,8 +512,12 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   }
 
   /** A lobby seat that empties releases its player id, so the seat can be taken afresh. */
-  function unbind(seat: number) {
+  function unbind(seat: number, byHost = false) {
     const id = lobby.seats[seat]?.id
+    if (byHost && id && lobby.seats[seat]?.kind === 'human') {
+      removed.add(id)
+      if (users[id]) removed.add(users[id])
+    }
     if (id && users[id]) users = Object.fromEntries(Object.entries(users).filter(([k]) => k !== id))
   }
 
@@ -537,6 +550,11 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     // An empty name is another host checking whether this code is taken.
     if (!profile.name) probers.set(peerId, profile.id)
     if (!profile.name || profile.id === deps.profile.id) return send({ t: 'refuse', error: 'full' }, peerId)
+    if (!state && (removed.has(profile.id) || removed.has(peer.user))) {
+      if (m.again === true) return send({ t: 'refuse', error: 'kicked' }, peerId)
+      removed.delete(profile.id)
+      removed.delete(peer.user)
+    }
     let seat = seatOf(profile.id)
     // Player ids are public (friend codes): a seated id belongs to the device that first joined with it.
     const bound = users[profile.id]
@@ -757,6 +775,29 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     bots.schedule()
   })
 
+  /** A different number of seats: everyone who still fits stays, people before bots, in their current order. */
+  function resize(c: GameConfig) {
+    const n = c.players
+    const taken = range(lobby.config.players).filter(i => i > 0 && lobby.seats[i])
+    const order = [...taken.filter(i => lobby.seats[i]!.kind === 'human'), ...taken.filter(i => lobby.seats[i]!.kind === 'bot')]
+    const keep = new Set(order.slice(0, n - 1))
+    const kept = taken.filter(i => keep.has(i))
+    for (const i of taken) {
+      if (keep.has(i)) continue
+      unbind(i, true)
+      if (!seatPeer[i]) continue
+      send({ t: 'refuse', error: 'kicked' }, seatPeer[i]!)
+      peers.delete(seatPeer[i]!)
+    }
+    const seats: (SeatInfo | null)[] = [lobby.seats[0], ...range(n - 1).map(k => (kept[k] !== undefined ? lobby.seats[kept[k]] : null))]
+    const ready = [true, ...range(n - 1).map(k => (kept[k] !== undefined ? lobby.ready[kept[k]] : false))]
+    const sp = [null, ...range(n - 1).map(k => (kept[k] !== undefined ? seatPeer[kept[k]] : null))]
+    seatPeer = sp
+    for (const [id, p] of peers) p.seat = sp.indexOf(id) > 0 ? sp.indexOf(id) : null
+    lobby = { ...lobby, config: c, seats, ready }
+    reset(n)
+  }
+
   const reset = (n: number) => {
     rematch = range(n).map(() => false)
     lastActRev = range(n).map(() => -1)
@@ -785,30 +826,8 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     setConfig(next) {
       const c = cleanConfig(next)
       if (!c || state || closed) return
-      const n = c.players
-      if (n !== lobby.config.players) {
-        // Keep everyone who still fits, people before bots, in their current order.
-        const taken = range(lobby.config.players).filter(i => i > 0 && lobby.seats[i])
-        const order = [...taken.filter(i => lobby.seats[i]!.kind === 'human'), ...taken.filter(i => lobby.seats[i]!.kind === 'bot')]
-        const keep = new Set(order.slice(0, n - 1))
-        const kept = taken.filter(i => keep.has(i))
-        for (const i of taken) {
-          if (keep.has(i)) continue
-          unbind(i)
-          if (!seatPeer[i]) continue
-          send({ t: 'refuse', error: 'kicked' }, seatPeer[i]!)
-          peers.delete(seatPeer[i]!)
-        }
-        const seats: (SeatInfo | null)[] = [lobby.seats[0], ...range(n - 1).map(k => (kept[k] !== undefined ? lobby.seats[kept[k]] : null))]
-        const ready = [true, ...range(n - 1).map(k => (kept[k] !== undefined ? lobby.ready[kept[k]] : false))]
-        const sp = [null, ...range(n - 1).map(k => (kept[k] !== undefined ? seatPeer[kept[k]] : null))]
-        seatPeer = sp
-        for (const [id, p] of peers) p.seat = sp.indexOf(id) > 0 ? sp.indexOf(id) : null
-        lobby = { ...lobby, config: c, seats, ready }
-        reset(n)
-      } else {
-        lobby = { ...lobby, config: c }
-      }
+      if (c.players !== lobby.config.players) resize(c)
+      else lobby = { ...lobby, config: c }
       broadcastLobby()
       publish()
       save()
@@ -827,7 +846,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     },
     removeSeat(seat) {
       if (state || closed || seat < 1 || seat >= players() || !lobby.seats[seat]) return
-      unbind(seat)
+      unbind(seat, true)
       const p = seatPeer[seat]
       if (p) {
         send({ t: 'refuse', error: 'kicked' }, p)
@@ -841,8 +860,11 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     },
     start() {
       if (state || closed || !started) return
-      if (!lobby.seats.every(Boolean) || !lobby.ready.every(Boolean)) return
-      if (range(players()).some(s => linkOf(s) === 'lost')) return
+      // Two at the table are enough. A seat nobody took is closed, and the game is for those who are here.
+      const taken = range(players()).filter(i => lobby.seats[i])
+      if (taken.length < 2 || !taken.every(i => lobby.ready[i])) return
+      if (taken.some(s => linkOf(s) === 'lost')) return
+      if (taken.length < players()) resize({ ...lobby.config, players: taken.length as 2 | 3 })
       probing = false
       newGame(lobby.seats as SeatInfo[])
     },
@@ -907,7 +929,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   let stopWake = () => {}
 
   const hello = (p: string) =>
-    transport?.send({ t: 'hello', protocol: PROTOCOL, profile: deps.profile, daily: deps.dailyPicks() }, p)
+    transport?.send({ t: 'hello', protocol: PROTOCOL, profile: deps.profile, daily: deps.dailyPicks(), again: found || hostUser !== null }, p)
   const toHost = (m: WireMessage) => {
     if (hostPeer) transport?.send(m, hostPeer)
   }

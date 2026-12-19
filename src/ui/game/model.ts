@@ -1,6 +1,7 @@
 import { remaining } from '../../engine/score'
 import type { Card, Combo, GameView, Phase } from '../../engine/types'
 import type { Emote, SessionSnapshot } from '../../net/types'
+import type { Settings } from '../../store/types'
 
 /** The person holding the phone is "you"; everyone else by name. */
 export const nameOf = (view: GameView, seat: number, me: number) => (seat === me ? 'You' : view.seats[seat]?.name ?? 'Player')
@@ -110,3 +111,21 @@ export const EMOTES: { id: Emote; text: string }[] = [
   { id: 'gg', text: 'Good game' },
 ]
 export const emoteText = (e: Emote) => EMOTES.find(x => x.id === e)?.text ?? ''
+
+type ShuffleStyle = Settings['shuffleStyle']
+/** How each of the family shuffles when it is their deal. */
+const FAMILY_SHUFFLE: Record<string, ShuffleStyle> = {
+  jack: 'wash', adam: 'overhand', simon: 'bridge', rachel: 'wash', helena: 'overhand', richard: 'bridge',
+  alex: 'bridge', themuggins: 'wash', santa: 'bridge',
+}
+const LEVEL_SHUFFLE: Record<string, ShuffleStyle> = { easy: 'overhand', medium: 'wash', hard: 'bridge' }
+
+/**
+ * The shuffle a computer player makes when it deals: each of the family has their own, and so does each level.
+ * Null for a person, whose shuffle is drawn in the way this phone's owner chose under Looks.
+ */
+export function shuffleOf(seat: { id: string; kind: string; botLevel?: string }): ShuffleStyle | null {
+  if (seat.kind !== 'bot') return null
+  const family = /^bot-family-(.+)$/.exec(seat.id)?.[1]
+  return (family && FAMILY_SHUFFLE[family]) || LEVEL_SHUFFLE[seat.botLevel ?? ''] || null
+}

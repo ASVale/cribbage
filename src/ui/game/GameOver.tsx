@@ -3,6 +3,7 @@ import { Cracker } from './Cracker'
 import { useEffect, useMemo, useState } from 'react'
 import { rankThrows, throwLoss } from '../../ai/discard'
 import { BOSS_ID, LADDER, OPPONENTS } from '../../ai/family'
+import { whyShort } from '../../daily/explain'
 import { skunkLevel } from '../../engine/game'
 import type { DealRecord, GameView, PlayerProfile } from '../../engine/types'
 import type { SessionSnapshot } from '../../net/types'
@@ -188,7 +189,7 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
 
       <section className="over-review">
         <h2>Review</h2>
-        <p className="dim small">Each deal: the cards dealt, what was thrown, the best throw and points missed.</p>
+        <p className="dim small">Each deal: the cards dealt, what was thrown, the best throw and why it was better, and points missed.</p>
         <ol className="review-list">
           {history.filter(d => d.dealt.some(x => x.length)).map((d, i) => <ReviewDeal key={i} deal={d} no={i + 1} view={view} me={me} single={snap.mySeats.length === 1} />)}
         </ol>
@@ -214,7 +215,7 @@ function ReviewDeal({ deal, no, view, me, single }: { deal: DealRecord; no: numb
       {open && (
         <div className="review-body">
           {deal.starter !== null && <p className="review-starter small dim">Starter <CardRow cards={[deal.starter]} width={24} /></p>}
-          {view.seats.map((_, s) => <ReviewSeat key={s} deal={deal} seat={s} players={players} name={name(s)} handMiss={handMiss(s)} />)}
+          {view.seats.map((_, s) => <ReviewSeat key={s} deal={deal} seat={s} players={players} name={name(s)} dealerName={name(deal.dealer)} handMiss={handMiss(s)} />)}
           {deal.crib && <p className="small">Crib ({name(deal.dealer)}): {deal.crib.taken} of {deal.crib.available}{deal.crib.available > deal.crib.taken ? `, missed ${deal.crib.available - deal.crib.taken}` : ''}</p>}
         </div>
       )}
@@ -222,13 +223,22 @@ function ReviewDeal({ deal, no, view, me, single }: { deal: DealRecord; no: numb
   )
 }
 
-function ReviewSeat({ deal, seat, players, name, handMiss }: { deal: DealRecord; seat: number; players: 2 | 3; name: string; handMiss: number }) {
+function ReviewSeat({ deal, seat, players, name, dealerName, handMiss }: { deal: DealRecord; seat: number; players: 2 | 3; name: string; dealerName: string; handMiss: number }) {
   const dealt = deal.dealt[seat] ?? []
   const thrown = deal.thrown[seat] ?? []
-  const best = useMemo(() => (dealt.length ? rankThrows(dealt, deal.dealer === seat, players)[0] : null), [dealt, deal.dealer, seat, players])
-  if (!dealt.length) return null
-  const loss = thrown.length ? throwLoss(deal, seat, players) : null
+  const isDealer = deal.dealer === seat
+  const ranked = useMemo(() => (dealt.length ? rankThrows(dealt, isDealer, players) : []), [dealt, isDealer, players])
+  const best = ranked[0] ?? null
+  const made = useMemo(() => ranked.find(t => t.thrown.length === thrown.length && t.thrown.every(c => thrown.includes(c))) ?? null, [ranked, thrown])
+  const loss = thrown.length && best && made ? Math.max(0, best.total - made.total) : thrown.length ? 0 : null
   const isBest = loss !== null && loss < 0.05
+  // Why the other throw was better, in a sentence or two. Worked out only for a row that is open and was not the best.
+  const why = useMemo(() => {
+    if (!best || !made || isBest) return null
+    const crib = isDealer ? (name === 'You' ? 'your crib' : 'their own crib') : dealerName === 'You' ? 'your crib' : `${dealerName}'s crib`
+    return whyShort(dealt, isDealer, best, made, crib).join(' ')
+  }, [dealt, isDealer, best, made, isBest, name, dealerName])
+  if (!dealt.length) return null
   const h = deal.hands[seat]
   return (
     <div className="review-seat">
@@ -244,6 +254,7 @@ function ReviewSeat({ deal, seat, players, name, handMiss }: { deal: DealRecord;
         Threw {thrown.length ? <CardRow cards={thrown} width={22} /> : 'nothing'}
         {best && !isBest && <> Best <CardRow cards={best.thrown} width={22} /></>}
       </p>
+      {why && <p className="small review-why">{why}</p>}
       <p className="small">
         {h ? `Hand ${h.taken} of ${h.available}` : 'Hand not counted'}
         {handMiss > 0 ? `, missed ${handMiss}` : ''}

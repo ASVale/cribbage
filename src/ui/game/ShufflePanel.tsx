@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppData } from '../../store/store'
+import type { Settings } from '../../store/types'
 import { PlayingCard } from '../cards/PlayingCard'
 import { pause, SHUFFLES, TILT } from './deckMoves'
 import { askForMotion, motionNeedsAsking, motionRefused, watchShaking } from './shake'
 
 /** Cards drawn in the deck. Enough to look like a pack; an even number so it splits in two. */
 const LEAVES = 20
-/** How many times the deck is shuffled if the shaking carries on. One tap is one pass. */
-const MOST = 3
 
 interface ShufflePanelProps {
   /** The person holding this phone shuffles. Otherwise the shuffle is shown being done by `name`. */
@@ -22,16 +21,19 @@ interface ShufflePanelProps {
   onDone: () => void
   /** Just the deck, to try a shuffle out: no words, and a tap is the only way to start it. */
   demo?: boolean
+  /** The shuffle of whoever is dealing, when it is a computer player with one of its own. Otherwise the one chosen under Looks. */
+  by?: Settings['shuffleStyle'] | null
 }
 
 /**
  * The deck being shuffled, in the way chosen under Looks (`deckMoves.ts` has each one).
- * Shaking the phone shuffles for as long as the shaking goes on (up to three passes); a tap on the deck is one pass.
+ * Shaking the phone shuffles for as long as the shaking goes on, and stops with the pass in hand when the phone is
+ * still; a tap on the deck is one pass.
  * This is the ritual only. The order of the cards is drawn afresh from the secure source when they are dealt.
  */
-export function ShufflePanel({ mine, name, width, height, k, wait, onDone, demo }: ShufflePanelProps) {
+export function ShufflePanel({ mine, name, width, height, k, wait, onDone, demo, by }: ShufflePanelProps) {
   const { settings } = useAppData()
-  const style = settings.shuffleStyle
+  const style = by ?? settings.shuffleStyle
   const w = Math.round(Math.max(44, Math.min(96, (width - 40) / 2.9, (height - 150) / 1.7)))
   const len = w * 1.4
   const thick = Math.max(.7, w * .012)
@@ -58,7 +60,7 @@ export function ShufflePanel({ mine, name, width, height, k, wait, onDone, demo 
     const s = st.current
     if (s.running || s.over) return
     s.running = true
-    while (!s.gone && (s.done < s.want || (s.shaking && s.done < MOST))) { await pass(); s.done++ }
+    while (!s.gone && (s.done < s.want || s.shaking)) { await pass(); s.done++ }
     s.running = false
     if (s.gone || !s.done) return
     s.over = true

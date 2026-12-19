@@ -92,7 +92,8 @@ export interface Transport {
 export type WireMessage =
   // guest to host
   /** Sent to every peer that joins; only the host answers. Seats are bound to the sender's verified device identity. */
-  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks }
+  /** `again`: this phone was in the room before and is coming back by itself, not being joined afresh by its owner. */
+  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks; again?: boolean }
   | { t: 'ready'; ready: boolean }
   | { t: 'act'; action: Action; rev: number }
   | { t: 'rematch' }

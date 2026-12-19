@@ -12,9 +12,12 @@ A cribbage game for phones. Play friends online, pass one phone round, or play t
 
 ## Play a friend online
 
-1. One player opens Online and hosts a game. Their phone runs the game, so it must stay on and open.
+1. One player opens Online and creates a room. Their phone runs the game, so it must stay on and open.
 2. They share the link, the QR code or the five-letter room code.
 3. The others join. On an iPhone, links open in Safari, so type the code if you use the home screen app.
+4. The host starts as soon as one other player is in and ready, for a two-player game, or waits for a third. Nobody chooses a number of players.
+
+If the host takes someone out of the room, that phone is told and the seat is free for the next person. It is not a ban: Try again on that phone goes back to the same room.
 
 If a phone reloads, drops out or changes network (mobile data to Wi-Fi, say), it rejoins the same game by itself, usually within half a minute. A move made while it was cut off is kept and sent when it is back.
 
@@ -47,7 +50,7 @@ There are four shuffles and four cuts. Riffle and the straight cut are there fro
 | Running cut | Play the daily hand 7 days in a row |
 | Swing cut | Beat every member of the family |
 
-Each phone shows its own owner's styles, for other players' shuffles too. To add one, see `src/ui/game/deckMoves.ts`.
+Each phone shows its own owner's styles, for other people's shuffles too. The family and the computer players each shuffle in a way of their own. Shaking shuffles for as long as you keep it up. To add one, see `src/ui/game/deckMoves.ts`.
 
 To change who is on which card, edit `courtPerson` in `src/ui/cards/court.tsx`. The faces come from `src/ui/kit/people.tsx`, so a change to someone's picture changes their cards too. How hard a shake has to be is set at the top of `src/ui/game/shake.ts`, with tests beside it.
 

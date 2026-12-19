@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent } from 'react'
-import type { BotLevel } from '../../engine/types'
+import type { BotLevel, GameConfig } from '../../engine/types'
 import type { GameSession, SessionError } from '../../net/types'
 import { Avatar, Icon, Sheet } from '../kit'
 import { dropActive, getActive, netDeps, onActiveChange, setActive } from './active'
@@ -14,22 +14,30 @@ import { shareOrCopy, toast } from './toast'
 export const ERROR_TEXT: Record<SessionError, { title: string; text: string }> = {
   'no-host': { title: 'No room with that code', text: 'Check the letters, or ask the host to open the room again.' },
   blocked: { title: 'Could not connect', text: 'Your networks would not connect directly. Try putting both phones on Wi-Fi.' },
-  full: { title: 'That room is full', text: 'Ask the host to free a seat, or start your own room.' },
+  full: { title: 'That room is full', text: 'Ask the host to free a seat, then try again.' },
   started: { title: 'That game has started', text: 'Ask the host to make a new room and send you the code.' },
   version: { title: 'Different app versions', text: 'Close and reopen the app on both phones so you have the same version, then try again.' },
-  kicked: { title: 'Removed from the room', text: 'The host took you out of this room. You can start your own.' },
+  kicked: { title: 'Removed from the room', text: 'The host took you out of this room. If that was a mistake, try again.' },
   'host-left': { title: 'The host left', text: 'The room has closed. Start your own room or join another.' },
   taken: { title: 'Already in this game', text: 'You are already in this game on another phone. Carry on there, or ask the host to free your seat.' },
   offline: { title: 'You are offline', text: 'Check that this phone has Wi-Fi or mobile data, then try again.' },
   'other-tab': { title: 'Open in another tab', text: 'This game is already open in another tab or window on this phone. Carry on there, or close it and try again.' },
 }
 
+/**
+ * A room always has a seat for a third player. The host starts when two are in, or waits for the third, so nobody has
+ * to choose a number of players before anyone has turned up.
+ */
+const roomConfig = (c: GameConfig): GameConfig => ({ ...c, players: 3 })
+/** After these a guest can simply ask again: the room is still there, or may be by now. */
+const RETRY: SessionError[] = ['full', 'kicked', 'no-host', 'blocked', 'offline']
+
 /** Friend to invite once the new room is open. Set by the friends screen. */
 let pendingInvite: string | null = null
 export function challenge(friendId: string) {
   guardStart(() => {
     pendingInvite = friendId
-    setActive(hostSession(netDeps(), getData().settings.lastConfig))
+    setActive(hostSession(netDeps(), roomConfig(getData().settings.lastConfig)))
     go('#/lobby')
   })
 }
@@ -66,7 +74,7 @@ export function Online({ joinCode }: { joinCode?: string }) {
     }, c)
   }
   const create = () => guardStart(() => {
-    setActive(hostSession(netDeps(), data.settings.lastConfig))
+    setActive(hostSession(netDeps(), roomConfig(data.settings.lastConfig)))
     go('#/lobby')
   })
   const submit = (e: FormEvent) => { e.preventDefault(); join(code) }
@@ -153,9 +161,21 @@ function Lobby({ session }: { session: GameSession }) {
 
   const leave = () => { setActive(null); go('#/online') }
 
+  // A room saved by an older version may have two seats only: open the third.
+  useEffect(() => {
+    if (snap.isHost && snap.status === 'lobby' && lobby && lobby.config.players < 3) session.setConfig(roomConfig(lobby.config))
+  }, [snap.isHost, snap.status, lobby, session])
+
   if (snap.status === 'failed') {
     const e = ERROR_TEXT[snap.error ?? 'offline']
     const back = () => { dropDeadGuestSave(snap); dropActive() }
+    // Asking again goes straight back to the same room, with nothing to type.
+    const again = !snap.isHost && snap.code && snap.error && RETRY.includes(snap.error) ? snap.code : null
+    const retry = () => {
+      back()
+      if (again) setActive(joinSession(netDeps(), again))
+      else go('#/online')
+    }
     return (
       <Page>
         <TopBar title="Play online" back="#/online" />
@@ -163,7 +183,7 @@ function Lobby({ session }: { session: GameSession }) {
           <span className="empty-icon" style={{ color: '#ff8a7f' }}><Icon name={snap.error === 'blocked' || snap.error === 'offline' ? 'wifi' : 'info'} size={30} /></span>
           <h3>{e.title}</h3>
           <p className="dim">{e.text}</p>
-          <button className="btn primary wide" onClick={() => { back(); go('#/online') }}>Try again</button>
+          <button className="btn primary wide" onClick={retry}>Try again</button>
           <a className="btn ghost wide" href="#/" onClick={back}>Back home</a>
         </div>
       </Page>
@@ -187,7 +207,7 @@ function Lobby({ session }: { session: GameSession }) {
 
   const code = snap.code ?? lobby.code
   const url = joinUrl(code)
-  const full = lobby.seats.every(Boolean)
+  const here = lobby.seats.filter(Boolean).length
   const allReady = lobby.ready.every((r, i) => r || !lobby.seats[i])
   const lost = lobby.seats.find((s, i) => i !== 0 && s?.kind === 'human' && snap.links[i] === 'lost')
   const share = () => shareOrCopy({ title: 'Cribbage', text: `Join my cribbage game. Code ${code}.`, url })
@@ -226,7 +246,7 @@ function Lobby({ session }: { session: GameSession }) {
         ) : (
           <div key={i} className="seat-row open">
             <span className="peg-dot" style={{ background: `var(--peg-${i})` }} />
-            <span className="grow"><span className="row-title dim">Open seat</span><span className="row-sub">Waiting for a player</span></span>
+            <span className="grow"><span className="row-title dim">Open seat</span><span className="row-sub">{here >= 2 ? 'Room for one more' : 'Waiting for a player'}</span></span>
             {snap.isHost && <button className="btn" onClick={() => setBotSeat(i)}><Icon name="bot" size={20} />Computer</button>}
           </div>
         ))}
@@ -236,21 +256,24 @@ function Lobby({ session }: { session: GameSession }) {
         <>
           <details className="panel">
             <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', fontWeight: 800 }}>
-              Game settings · {lobby.config.players} players, {lobby.config.target}, {lobby.config.scoring === 'warn' ? 'warn me' : lobby.config.scoring === 'lost' ? 'points lost' : 'muggins'}
+              Game settings · {lobby.config.target} points, {lobby.config.scoring === 'warn' ? 'warn me' : lobby.config.scoring === 'lost' ? 'points lost' : 'muggins'}
             </summary>
             <div style={{ paddingTop: 'var(--s3)' }}>
-              <ConfigFields config={lobby.config} onChange={c => { session.setConfig(c); updateSettings({ lastConfig: c }) }} />
+              <ConfigFields twoOnly config={lobby.config} onChange={c => { session.setConfig(roomConfig(c)); updateSettings({ lastConfig: { ...c, players: data.settings.lastConfig.players } }) }} />
             </div>
           </details>
-          <button className="btn primary big wide" disabled={!full || !allReady || !!lost} onClick={() => session.start()} aria-describedby="start-why">Start game</button>
+          <button className="btn primary big wide" disabled={here < 2 || !allReady || !!lost} onClick={() => session.start()} aria-describedby="start-why">
+            {here < 2 ? 'Start game' : `Start with ${here} players`}
+          </button>
           <p id="start-why" className="dim small" style={{ textAlign: 'center', marginTop: -8 }}>
-            {!full ? 'Fill every seat with a friend or the computer.' : lost ? `Waiting for ${lost.name} to reconnect.` : !allReady ? 'Waiting for everyone to be ready.' : 'Everyone is here.'}
+            {here < 2 ? 'Waiting for someone to join. Share the code or the link.' : lost ? `Waiting for ${lost.name} to reconnect.` : !allReady ? 'Waiting for everyone to be ready.'
+              : here < lobby.seats.length ? 'Start now, or wait for a third player.' : 'Everyone is here.'}
           </p>
         </>
       ) : (
         <>
           <p className="dim small" style={{ textAlign: 'center' }}>
-            {lobby.config.players} players · {lobby.config.target} points · {lobby.config.scoring === 'warn' ? 'Warn me' : lobby.config.scoring === 'lost' ? 'Points lost' : 'Muggins'}
+            2 or 3 players · {lobby.config.target} points · {lobby.config.scoring === 'warn' ? 'Warn me' : lobby.config.scoring === 'lost' ? 'Points lost' : 'Muggins'}
           </p>
           <button className={`btn big wide${lobby.ready[me] ? '' : ' primary'}`} onClick={() => session.setReady(!lobby.ready[me])}>
             {lobby.ready[me] ? 'Not ready yet' : "I'm ready"}

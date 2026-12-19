@@ -199,7 +199,7 @@ export function App() {
           <div className="stack" style={{ alignItems: 'center', textAlign: 'center' }}>
             <Avatar profile={invite.from} size={72} ring="var(--green)" />
             <p><b>{invite.from.name}</b> wants to play.</p>
-            <p className="dim small">{invite.players} players · {invite.target} points</p>
+            <p className="dim small">A game to {invite.target} points</p>
             <button className="btn primary big wide" onClick={() => answer(true)}>Join game</button>
             <button className="btn wide" onClick={() => answer(false)}>Not now</button>
           </div>

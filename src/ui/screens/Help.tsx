@@ -28,7 +28,7 @@ export function Rules() {
         <p>Be first to move your pegs round the board to 121, or 61 in a short game. Points come from the cards you play and the hand you keep.</p>
       </Block>
       <Block title="1. Deal and throw">
-        <p>The dealer shuffles: shake the phone, or tap the deck. With 2 players you get six cards and throw two face down to the crib. With 3 players you get five and throw one. The crib belongs to the dealer and is counted last.</p>
+        <p>The dealer shuffles: shake the phone for as long as you like, or tap the deck. With 2 players you get six cards and throw two face down to the crib. With 3 players you get five and throw one. The crib belongs to the dealer and is counted last.</p>
       </Block>
       <Block title="2. The cut">
         <p>The player after the dealer cuts the deck and the top card is turned up. It counts with every hand. If it is a jack, the dealer pegs 2 for his heels.</p>
@@ -59,7 +59,7 @@ export function Rules() {
           <li>Press Score. A wrong choice costs nothing.</li>
           <li>Repeat for each combination, then press Done.</li>
         </ol>
-        <p>Hands are counted in turn, starting after the dealer. The dealer counts their hand and then their crib, which is shown in an amber box marked Crib. The row at the top shows whose turn it is to count.</p>
+        <p>Hands are counted in turn, starting after the dealer. The dealer counts their hand and then their crib, which is shown in an amber box marked Crib. The row at the top shows whose turn it is to count. When someone else counts, the cards of each combination lift as it is scored.</p>
         <p>One choice can count twice: 4, 5, 6 is a run and a fifteen, and scores both. Three or four of a kind can be taken in one go. A double run is counted as its two runs plus the pair.</p>
       </Block>
       <Block title="Missed points">

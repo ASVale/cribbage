@@ -217,6 +217,8 @@ button.shuf-deck:focus-visible { outline: 3px solid var(--blue); outline-offset:
 .tally-missed .tally-row { background: rgb(229 83 75 / .16); box-shadow: inset 3px 0 0 var(--red); }
 .tally-stolen .tally-row { background: rgb(240 178 62 / .14); box-shadow: inset 3px 0 0 var(--amber); }
 @keyframes row-in { from { opacity: 0; transform: translateY(6px); } }
+/* The row somebody else has just scored, while its cards are held up. */
+.tally-row.is-fresh { box-shadow: inset 3px 0 0 var(--green-hi), inset 0 0 0 1.5px rgb(255 255 255 / .35); }
 
 /* Counting */
 .count-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 8px; }
@@ -316,6 +318,7 @@ button.shuf-deck:focus-visible { outline: 3px solid var(--blue); outline-offset:
 .review-starter { display: flex; align-items: center; gap: 6px; }
 .review-seat { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .review-seat-head { display: flex; align-items: center; gap: 6px; }
+.review-seat p.review-why { display: block; padding: 6px 9px; border-radius: 10px; background: rgb(0 0 0 / .2); box-shadow: inset 3px 0 0 var(--green-hi); text-wrap: pretty; }
 .review-seat p { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .verdict { margin-left: auto; padding: 2px 9px; border-radius: 99px; font-size: 12px; font-weight: 900; white-space: nowrap; }
 .v-best { background: rgb(95 168 67 / .25); color: var(--green-hi); }

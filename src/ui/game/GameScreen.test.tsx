@@ -6,6 +6,7 @@ import { viewFor } from '../../engine/game'
 import { rankOf } from '../../engine/score'
 import type { GameState, ScoringMode } from '../../engine/types'
 import { fixtureSession, newGame, playUntil } from './fixtures'
+import { HELD_UP_MS } from './CountPanel'
 import { ASK_MS, GameScreen, SETTLE_MS } from './GameScreen'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -166,6 +167,52 @@ describe('GameScreen Done guard', () => {
     act(() => { vi.advanceTimersByTime(ASK_MS) })
     act(() => done().click())
     expect(session.getSnapshot().views[0].phase).toBe('reveal')
+  })
+
+  it('as the computer scores its hand, each combination is held up in turn, the way your own taps lift the cards', () => {
+    // Seat 1 (the computer) counts first, with at least two combinations to score.
+    let start: GameState | null = null
+    for (let seed = 1; seed < 400 && !start; seed++) {
+      const s = playUntil(newGame(2, 'lost', seed), x => x.phase === 'count', seed)
+      if (s.phase === 'count' && s.claim!.seat === 1 && s.claim!.item === 'hand' && s.claim!.claimed.length === 0 && (s.claim!.available?.length ?? 0) >= 3) start = s
+    }
+    expect(start).not.toBeNull()
+    const session = fixtureSession(start!, [0], { pause: 400 })
+    act(() => root.render(<GameScreen session={session} onExit={() => {}} />))
+    const up = () => host.querySelectorAll('.count-panel .pc-selected').length
+    const view = () => session.getSnapshot().views[0]
+    expect(up()).toBe(0)
+
+    const seen: number[] = []
+    for (let i = 0; i < 40 && view().phase === 'count' && view().claim!.seat === 1; i++) {
+      const before = view().claim!.claimed.length
+      act(() => { vi.advanceTimersByTime(100) })
+      const c = view().claim!
+      if (view().phase !== 'count' || c.seat !== 1 || c.claimed.length === before) continue
+      // What has just been scored is what is lifted: those cards and no others.
+      const fresh = new Set(c.claimed.slice(before).flatMap(x => x.cards))
+      expect(up()).toBe(fresh.size)
+      expect(host.querySelectorAll('.tally-row.is-fresh').length).toBe(1)
+      seen.push(fresh.size)
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('a combination the computer scored comes back down after a moment', () => {
+    let start: GameState | null = null
+    for (let seed = 1; seed < 400 && !start; seed++) {
+      const s = playUntil(newGame(2, 'lost', seed), x => x.phase === 'count', seed)
+      if (s.phase === 'count' && s.claim!.seat === 1 && s.claim!.claimed.length === 0 && (s.claim!.available?.length ?? 0) >= 2) start = s
+    }
+    const session = fixtureSession(start!, [0], { pause: 5000 })
+    act(() => root.render(<GameScreen session={session} onExit={() => {}} />))
+    const up = () => host.querySelectorAll('.count-panel .pc-selected').length
+    act(() => { vi.advanceTimersByTime(5100) })
+    expect(session.getSnapshot().views[0].claim!.claimed.length).toBe(1)
+    expect(up()).toBeGreaterThan(0)
+    act(() => { vi.advanceTimersByTime(HELD_UP_MS + 50) })
+    expect(up()).toBe(0)
+    expect(host.querySelectorAll('.tally-row.is-fresh').length).toBe(0)
   })
 
   it("a seat that cannot play sees only Can't go, with every card unplayable", () => {

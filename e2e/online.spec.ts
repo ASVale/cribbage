@@ -38,18 +38,18 @@ async function playOnline(phones: Phone[], onTick?: (tick: number) => Promise<vo
   throw new Error('The game did not finish')
 }
 
-async function openRoom(host: Phone, players: 2 | 3) {
+/** A room has a seat for a third player from the start: nothing to set. The host starts with whoever is in. */
+async function openRoom(host: Phone) {
   await host.page.goto('./#/online')
-  if (players === 3) await host.page.evaluate(() => {}) // player count is set in the lobby below
   await host.page.getByRole('button', { name: 'Create a room' }).click()
   const code = host.page.locator('.room-code')
   await expect(code).toBeVisible({ timeout: 30_000 })
   const letters = (await code.innerText()).replace(/\s/g, '')
   expect(letters).toMatch(/^[A-Z]{5}$/)
-  if (players === 3) {
-    await host.page.getByText(/Game settings/).click()
-    await host.page.getByRole('radio', { name: /^3/ }).or(host.page.getByText('3 players', { exact: true })).first().click()
-  }
+  // Nobody is asked how many will play, and nobody can start alone.
+  await expect(host.page.locator('.seat-row.open')).toHaveCount(2)
+  await expect(host.page.getByRole('button', { name: 'Start game' })).toBeDisabled()
+  await expect(host.page.getByText('3 players', { exact: true })).toHaveCount(0)
   return letters
 }
 
@@ -57,7 +57,7 @@ for (const players of [2, 3] as const) {
   test(`${players} players finish an online game, with both a guest and the host reloading`, async ({ browser, baseURL }) => {
     test.setTimeout(600_000)
     const host = await newPhone(browser, 'Hosty', baseURL!, 'Alex')
-    const code = await openRoom(host, players)
+    const code = await openRoom(host)
     const guests: Phone[] = []
     for (let i = 1; i < players; i++) {
       const t0 = Date.now()
@@ -68,8 +68,11 @@ for (const players of [2, 3] as const) {
       await ready.click()
       guests.push(g)
     }
-    const start = host.page.getByRole('button', { name: 'Start game' })
+    const start = host.page.getByRole('button', { name: /^Start (game|with \d players)$/ })
     await expect(start).toBeEnabled({ timeout: 20_000 })
+    // With two in, the host may start or wait for a third. With three, the room is full.
+    await expect(start).toHaveText(`Start with ${players} players`)
+    await expect(host.page.locator('#start-why')).toHaveText(players === 2 ? 'Start now, or wait for a third player.' : 'Everyone is here.')
     await start.click()
     const phones = [host, ...guests]
     const resume = async (p: Phone, what: string) => {
@@ -107,12 +110,12 @@ for (const players of [2, 3] as const) {
 
 test('reactions cross to the other phone with the sender\'s face', async ({ browser, baseURL }) => {
   const host = await newPhone(browser, 'Hosty', baseURL!, 'Simon')
-  const code = await openRoom(host, 2)
+  const code = await openRoom(host)
   const guest = await newPhone(browser, 'Guest', `${baseURL!.replace(/\/$/, '')}/#join=${code}`, 'Helena')
   const ready = guest.page.getByRole('button', { name: /ready/i }).first()
   await expect(ready).toBeVisible({ timeout: 40_000 })
   await ready.click()
-  const start = host.page.getByRole('button', { name: 'Start game' })
+  const start = host.page.getByRole('button', { name: /^Start (game|with \d players)$/ })
   await expect(start).toBeEnabled({ timeout: 20_000 })
   await start.click()
   // Both phones show the same banter, and it clears by itself.
@@ -142,12 +145,12 @@ test('an avatar made in the app is drawn on the other phone, reactions included'
     localStorage.setItem('cribbage.data.v1', JSON.stringify(d))
   })
   await host.page.reload()
-  const code = await openRoom(host, 2)
+  const code = await openRoom(host)
   const guest = await newPhone(browser, 'Guest', `${baseURL!.replace(/\/$/, '')}/#join=${code}`, 'Adam')
   const ready = guest.page.getByRole('button', { name: /ready/i }).first()
   await expect(ready).toBeVisible({ timeout: 40_000 })
   await ready.click()
-  const start = host.page.getByRole('button', { name: 'Start game' })
+  const start = host.page.getByRole('button', { name: /^Start (game|with \d players)$/ })
   await expect(start).toBeEnabled({ timeout: 20_000 })
   await start.click()
   await host.page.getByRole('button', { name: 'Send a reaction' }).click()
@@ -157,4 +160,34 @@ test('an avatar made in the app is drawn on the other phone, reactions included'
   await guest.page.waitForTimeout(500)
   await guest.page.screenshot({ path: test.info().outputPath('made.png') })
   expect([...host.errors, ...guest.errors]).toEqual([])
+})
+
+test('the host takes someone out of the room: the next person gets the seat, and the one removed can ask again', async ({ browser, baseURL }) => {
+  test.setTimeout(240_000)
+  const link = (code: string) => `${baseURL!.replace(/\/$/, '')}/#join=${code}`
+  const host = await newPhone(browser, 'Hosty', baseURL!, 'Alex')
+  const code = await openRoom(host)
+  const first = await newPhone(browser, 'Firsty', link(code), 'Jack')
+  await expect(first.page.getByRole('button', { name: /ready/i }).first()).toBeVisible({ timeout: 40_000 })
+  await expect(host.page.locator('.seat-row').filter({ hasText: 'Firsty' })).toBeVisible({ timeout: 20_000 })
+
+  await host.page.getByRole('button', { name: 'Remove Firsty' }).click()
+  await expect(host.page.locator('.seat-row').filter({ hasText: 'Firsty' })).toHaveCount(0)
+  await expect(first.page.getByText('Removed from the room')).toBeVisible({ timeout: 20_000 })
+
+  // The person who was meant to have the seat joins, and gets it.
+  const second = await newPhone(browser, 'Secondy', link(code), 'Rachel')
+  await expect(second.page.getByRole('button', { name: /ready/i }).first()).toBeVisible({ timeout: 40_000 })
+  await expect(host.page.locator('.seat-row').filter({ hasText: 'Secondy' })).toBeVisible({ timeout: 20_000 })
+  // The removed phone has not crept back in meanwhile.
+  await first.page.waitForTimeout(4000)
+  await expect(host.page.locator('.seat-row').filter({ hasText: 'Firsty' })).toHaveCount(0)
+  await expect(first.page.getByText('Removed from the room')).toBeVisible()
+
+  // Being removed is not a ban: Try again goes straight back to the same room, with nothing to type.
+  await first.page.getByRole('button', { name: 'Try again' }).click()
+  await expect(first.page.getByRole('button', { name: /ready/i }).first()).toBeVisible({ timeout: 40_000 })
+  await expect(host.page.locator('.seat-row').filter({ hasText: 'Firsty' })).toBeVisible({ timeout: 20_000 })
+  await expect(host.page.locator('.seat-row.open')).toHaveCount(0)
+  for (const p of [host, first, second]) expect(p.errors).toEqual([])
 })

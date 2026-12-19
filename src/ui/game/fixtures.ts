@@ -141,6 +141,8 @@ export const FIXTURES: Record<string, Fixture> = {
   count2: at(2, 'lost', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.claimed.length >= 2, 9),
   count3: at(3, 'warn', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.claimed.length >= 1, 4),
   warn2: at(2, 'warn', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.warned, 9),
+  // The computer is about to score its hand, with three combinations or more to score. With `pause` it scores them one by one.
+  theirCount2: at(2, 'lost', s => s.phase === 'count' && s.claim?.seat === 1 && s.claim.item === 'hand' && s.claim.claimed.length === 0 && (s.claim.available?.length ?? 0) >= 3, 9),
   // The dealer's own count: the hand just counted (the button names the crib as next), then the crib itself.
   handDone2: at(2, 'lost', s => s.phase === 'reveal' && s.claim?.item === 'hand' && s.claim.seat === 0 && s.dealer === 0, 9),
   crib2: at(2, 'lost', s => s.phase === 'count' && s.claim?.item === 'crib' && s.claim.seat === 0, 9),

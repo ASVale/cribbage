@@ -178,6 +178,11 @@ export const PEG_PATHS: Record<Exclude<Settings['peg'], 'classic'>, string> = {
 }
 /** The pegs each track gets at Christmas. */
 export const FESTIVE_PEGS = ['cane', 'pudding', 'tree'] as const satisfies readonly Settings['peg'][]
+/**
+ * The Christmas pegs sit on a track of their own colour, on a busy jumper. They are drawn half as big again as the
+ * others, with a cream edge all the way round and a dark line outside it, so each one stands clear of the board.
+ */
+const FESTIVE = new Set<Settings['peg']>(FESTIVE_PEGS)
 /** A cream part drawn over some shapes: the stripes on the candy cane, the icing on the pudding. */
 const PEG_TRIM: Partial<Record<Settings['peg'], string>> = {
   cane: 'M-.55 1 L.15 .56 L.15 .92 L-.55 1.3 Z M-.55 .3 L.15 -.14 L.15 .22 L-.55 .66 Z M-.5 -.72 L.02 -1.3 L.34 -1.3 L-.3 -.42 Z M.62 -1.2 L1.02 -.5 L.62 -.5 L.42 -.86 Z',
@@ -256,10 +261,17 @@ export function PegLayer({ layout, pegs, colours, target, moves, speed, held, sh
                 <circle r={r} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .55)" strokeWidth={r * 0.16} />
                 <ellipse cx={-r * 0.32} cy={-r * 0.38} rx={r * 0.32} ry={r * 0.22} fill="#fff" opacity=".7" />
               </>
-              : <g transform={`scale(${(r * 1.2).toFixed(2)})`}>
-                <path d={PEG_PATHS[shape]} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .6)" strokeWidth=".15" strokeLinejoin="round" />
-                {PEG_TRIM[shape] && <path d={PEG_TRIM[shape]} fill="#fff8e6" />}
-              </g>}
+              : FESTIVE.has(shape)
+                ? <g transform={`scale(${(r * 1.8).toFixed(2)})`}>
+                  <path d={PEG_PATHS[shape]} fill="none" stroke="rgb(0 0 0 / .8)" strokeWidth=".78" strokeLinejoin="round" />
+                  <path d={PEG_PATHS[shape]} fill="none" stroke="#fff8e6" strokeWidth=".5" strokeLinejoin="round" />
+                  <path d={PEG_PATHS[shape]} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .55)" strokeWidth=".1" strokeLinejoin="round" />
+                  {PEG_TRIM[shape] && <path d={PEG_TRIM[shape]} fill="#fff8e6" />}
+                </g>
+                : <g transform={`scale(${(r * 1.2).toFixed(2)})`}>
+                  <path d={PEG_PATHS[shape]} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .6)" strokeWidth=".15" strokeLinejoin="round" />
+                  {PEG_TRIM[shape] && <path d={PEG_TRIM[shape]} fill="#fff8e6" />}
+                </g>}
           </svg>
         )
       })}

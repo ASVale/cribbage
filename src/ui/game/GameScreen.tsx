@@ -12,7 +12,7 @@ import { CountPanel } from './CountPanel'
 import { CutPanel } from './CutPanel'
 import { GameOver } from './GameOver'
 import {
-  afterCount, chooseSeat, emoteText, isPrivate, latestView, missedCombos, othersFrom, pegPrompt, throwCount, waitText,
+  afterCount, chooseSeat, emoteText, isPrivate, latestView, missedCombos, othersFrom, pegPrompt, shuffleOf, throwCount, waitText,
 } from './model'
 import { MomentLayer, momentsIn, versusMoment, type Moment } from './Moments'
 import { clearFlights, flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
@@ -505,7 +505,8 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   const lostSeats = view.seats.map((_, s) => snap.links[s] === 'lost')
   const midContent = shuf
     ? <ShufflePanel key={shuf.key} mine={shufMine} name={shuf.dealer === null ? null : view.seats[shuf.dealer].name}
-      width={mid.w} height={mid.h} k={k} wait={covered || mid.w === 0} onDone={shuffled} />
+      width={mid.w} height={mid.h} k={k} wait={covered || mid.w === 0} onDone={shuffled}
+      by={shufMine || shuf.dealer === null ? null : shuffleOf(view.seats[shuf.dealer])} />
     : showCut
     ? <CutPanel view={view} me={me} width={mid.w} height={mid.h} cuts={cutShow?.cuts ?? view.cuts} dealer={cutShow?.dealer ?? null}
       canCut={phase === 'cutForDeal' && waiting} onCut={tapCut}

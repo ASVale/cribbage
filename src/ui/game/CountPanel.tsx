@@ -1,5 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
 import { cardName, sumPoints } from '../../engine/score'
-import type { Card, GameView } from '../../engine/types'
+import type { Card, Combo, GameView } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
 import { Avatar } from '../kit'
 import { countAt, countSteps, missedCombos, possessive } from './model'
@@ -18,6 +19,32 @@ interface CountPanelProps {
   unscored?: boolean
 }
 
+/** How long a combination somebody else scored stays held up, if they do not score another first. */
+export const HELD_UP_MS = 1700
+
+/**
+ * The cards of the combination somebody else has just scored. They are lifted the way your own taps lift them, so the
+ * count can be followed card by card, and stay up until the next one is scored or a moment has passed.
+ */
+function useJustScored(key: string, claimed: Combo[], on: boolean): Card[] {
+  // What has been shown already. A count joined part way through (a reload) starts from where it is.
+  const seen = useRef({ key, n: claimed.length })
+  const [lit, setLit] = useState<{ key: string; from: number } | null>(null)
+  const n = claimed.length
+  useEffect(() => {
+    const s = seen.current
+    if (s.key !== key) { seen.current = { key, n: 0 }; setLit(null) }
+    const from = seen.current.n
+    seen.current.n = n
+    if (n <= from || !on) return
+    setLit({ key, from })
+    const t = window.setTimeout(() => setLit(null), HELD_UP_MS)
+    return () => clearTimeout(t)
+  }, [key, n, on])
+  if (!lit || lit.key !== key || !on) return []
+  return [...new Set(claimed.slice(lit.from).flatMap(c => c.cards))]
+}
+
 /**
  * Counting a hand or the crib: the five cards large, the claims as the traditional spoken tally.
  * A crib must never be taken for the hand before it, so it sits in a tray of its own colour, is announced as it
@@ -34,6 +61,8 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
   const steps = countSteps(view)
   const at = countAt(view)
   const crib = c.item === 'crib'
+  const held = useJustScored(`${view.id}:${view.dealNo}:${owner}:${c.item}`, c.claimed, view.phase === 'count' && !mine)
+  const up = (x: Card) => selected.includes(x) || held.includes(x)
   const rows = tallyRows(c.claimed)
   const title = `${possessive(view, owner, me)} ${c.item}`
   const phrase = tallyPhrase(rows)
@@ -83,11 +112,11 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
       {crib && <span className="count-tray-cap" aria-hidden>Crib</span>}
       <div className="count-cards">
         {cards.map(x => (
-          <PlayingCard key={x} card={x} width={cw} selected={selected.includes(x)} onTap={picking ? onPick : undefined} />
+          <PlayingCard key={x} card={x} width={cw} selected={up(x)} onTap={picking ? onPick : undefined} />
         ))}
         {starter !== null && (
           <span className="count-starter">
-            <PlayingCard card={starter} width={cw} selected={selected.includes(starter)} onTap={picking ? onPick : undefined}
+            <PlayingCard card={starter} width={cw} selected={up(starter)} onTap={picking ? onPick : undefined}
               label={`Starter, ${cardName(starter)}`} />
             <span className="count-starter-cap">starter</span>
           </span>
@@ -104,7 +133,7 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
             <TallyList rows={tallyRows(missed)} tone="missed" />
           </div>
         )}
-        <TallyList rows={rows} />
+        <TallyList rows={rows} fresh={held.length > 0} />
         {stolen.map(s => (
           <div key={s.seat}>
             <h3 className="count-sub">Taken by {s.seat === me ? 'you' : view.seats[s.seat].name}</h3>

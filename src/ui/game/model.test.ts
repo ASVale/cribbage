@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { BOSS_ID, LADDER, opponentSeat } from '../../ai/family'
 import { viewFor } from '../../engine/game'
 import type { GameState } from '../../engine/types'
 import { newGame, playUntil } from './fixtures'
-import { afterCount, countAt, countSteps } from './model'
+import { afterCount, countAt, countSteps, shuffleOf } from './model'
 
 const counting = (players: 2 | 3, stop: (s: GameState) => boolean, seed: number) => {
   const s = playUntil(newGame(players, 'lost', seed), x => x.phase === 'count' && stop(x), seed)
@@ -32,5 +33,21 @@ describe('the order of the count', () => {
   })
   it('outside the count there is no step', () => {
     expect(countAt(viewFor(newGame(2), 0))).toBe(-1)
+  })
+})
+
+describe('whose shuffle is drawn', () => {
+  it('each of the family has a shuffle of their own, and none of them the plain riffle', () => {
+    for (const id of LADDER) {
+      const style = shuffleOf(opponentSeat(id))
+      expect(['overhand', 'wash', 'bridge']).toContain(style)
+    }
+    expect(shuffleOf(opponentSeat(BOSS_ID))).toBe('wash')
+    expect(new Set(LADDER.map(id => shuffleOf(opponentSeat(id)))).size).toBe(3)
+  })
+  it('the computer levels have theirs, and a person has none: their shuffle is drawn in the way chosen under Looks', () => {
+    const bot = (botLevel: string) => ({ id: 'bot-x', kind: 'bot', botLevel })
+    expect([bot('easy'), bot('medium'), bot('hard')].map(shuffleOf)).toEqual(['overhand', 'wash', 'bridge'])
+    expect(shuffleOf({ id: 'player2', kind: 'human' })).toBeNull()
   })
 })

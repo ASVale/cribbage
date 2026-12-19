@@ -190,7 +190,7 @@ test('a saved room comes back after a reload, for host and guest, and Continue g
   await guest.page.close()
   await host.page.reload()
   await expect(host.page.getByText('Your room')).toBeVisible({ timeout: 60_000 })
-  const start = host.page.getByRole('button', { name: 'Start game' })
+  const start = host.page.getByRole('button', { name: /^Start (game|with \d players)$/ })
   await expect(host.page.getByText('Waiting for Gil to reconnect.')).toBeVisible({ timeout: 60_000 })
   await expect(start).toBeDisabled()
   expect(host.errors).toEqual([])

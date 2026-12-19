@@ -113,7 +113,7 @@ test('a game survives the guest and then the host losing their network', async (
   const ready = guest.page.getByRole('button', { name: /ready/i }).first()
   await expect(ready).toBeVisible({ timeout: 40_000 })
   await ready.click()
-  const start = host.page.getByRole('button', { name: 'Start game' })
+  const start = host.page.getByRole('button', { name: /^Start (game|with \d players)$/ })
   await expect(start).toBeEnabled({ timeout: 20_000 })
   await start.click()
   const phones = [host, guest]

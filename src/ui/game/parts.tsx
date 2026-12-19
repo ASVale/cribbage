@@ -17,12 +17,13 @@ export function CardRow({ cards, width = 30, dimmed, highlight }: { cards: Card[
   )
 }
 
-export function TallyList({ rows, tone, by }: { rows: TallyRow[]; tone?: 'missed' | 'stolen'; by?: string }) {
+/** `fresh`: the last row has only just been scored, and is marked while its cards are held up. */
+export function TallyList({ rows, tone, by, fresh }: { rows: TallyRow[]; tone?: 'missed' | 'stolen'; by?: string; fresh?: boolean }) {
   if (!rows.length) return null
   return (
     <ul className={`tally${tone ? ' tally-' + tone : ''}`}>
       {rows.map((r, i) => (
-        <li key={i} className="tally-row">
+        <li key={i} className={`tally-row${fresh && i === rows.length - 1 ? ' is-fresh' : ''}`}>
           <CardRow cards={r.cards} width={26} />
           <span className="tally-label">{r.label}{by && <span className="dim"> ({by})</span>}</span>
           <b className="tally-pts num">{tone ? `${r.points}` : r.total}</b>

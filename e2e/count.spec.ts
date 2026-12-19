@@ -68,3 +68,29 @@ test('three players: every hand in turn on the strip, then the crib', async ({ p
   await expect(page.locator('.count-step[aria-current="step"]')).toHaveText('Crib')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test("somebody else's count: the cards of each combination are held up as it is scored", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  // The computer scores a combination every 1.5 seconds.
+  await page.goto('/src/ui/game/gallery.html?f=theirCount2&pause=1500')
+  await expect(page.locator('.count-title')).toContainText("Sam's hand")
+  const up = page.locator('.count-panel .pc-selected')
+  await expect(up).toHaveCount(0)
+  // The first combination: its cards rise, and the row it made is marked.
+  await expect(page.locator('.tally-row')).toHaveCount(1)
+  const first = await page.locator('.tally-row .pc').count()
+  await expect(up).toHaveCount(first)
+  await expect(page.locator('.tally-row.is-fresh')).toHaveCount(1)
+  // A card held up is lifted clear of its neighbours, like a card you tapped yourself.
+  const lift = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('.count-cards .pc')].map(c => ({ on: c.classList.contains('pc-selected'), top: c.getBoundingClientRect().top }))
+    return Math.min(...cards.filter(c => !c.on).map(c => c.top)) - Math.max(...cards.filter(c => c.on).map(c => c.top))
+  })
+  expect(lift).toBeGreaterThan(6)
+  // The second: the marked row moves on, and only that combination's cards are up.
+  await expect(page.locator('.tally-row')).toHaveCount(2)
+  await expect(page.locator('.tally-row.is-fresh')).toHaveCount(1)
+  await expect(page.locator('.tally-row').nth(1)).toHaveClass(/is-fresh/)
+  await expect(up).toHaveCount(await page.locator('.tally-row').nth(1).locator('.pc').count())
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
