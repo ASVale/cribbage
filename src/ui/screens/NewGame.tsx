@@ -1,58 +1,71 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { canPair } from '../../engine/table'
 import type { BotLevel, GameConfig, SeatInfo } from '../../engine/types'
-import { Avatar, GUEST_AVATAR, Icon, Sheet } from '../kit'
+import { Avatar, GUEST_AVATAR, Sheet } from '../kit'
 import { recordGame, setActive } from './active'
 import { AvatarPicker } from './AvatarPicker'
 import { ConfigFields, LEVELS } from './ConfigFields'
 import { createLocalSession, nameError, updateSettings, useAppData } from './deps'
+import { Lineup, SeatingNote, type LineupSlot } from './Lineup'
+import { botCast, buildTable, groupsOf, mixed, rowNote, swapped } from './pairing'
 import { go, Page, Segmented, TopBar } from './parts'
 import { guardStart } from './StartGuard'
 import { NAME_MAX } from './Welcome'
 
-/** The second name is for a second opponent of the same level. */
-const BOT_LOOK: Record<BotLevel, { names: [string, string]; avatar: string }> = {
-  easy: { names: ['Pip', 'Dot'], avatar: 'preset:bot-easy' },
-  medium: { names: ['Otto', 'Ivy'], avatar: 'preset:bot-medium' },
-  hard: { names: ['Wren', 'Rook'], avatar: 'preset:bot-hard' },
-}
-export function botSeat(level: BotLevel, seat: number, taken: string[] = []): SeatInfo {
-  const [first, second] = BOT_LOOK[level].names
-  const name = taken.includes(first) ? second : first
-  return { id: `bot-${level}-${seat}`, name, avatar: BOT_LOOK[level].avatar, kind: 'bot', botLevel: level }
-}
+export { botSeat, rowNote } from './pairing'
 const levelName = (l?: BotLevel) => LEVELS.find(x => x.value === l)?.label ?? ''
-const SEAT_COLOURS = ['var(--peg-0)', 'var(--peg-1)', 'var(--peg-2)']
+const DEFAULT_LEVEL: BotLevel = 'medium'
+/** Up to five computer players. */
+const BOTS = [0, 1, 2, 3, 4]
 
 export function NewGame({ kind }: { kind: 'local' | 'bot' }) {
   const data = useAppData()
   const me: SeatInfo = { ...data.profile!, kind: 'human' }
   const [config, setConfig] = useState<GameConfig>(data.settings.lastConfig)
-  const [levels, setLevels] = useState<BotLevel[]>(['medium', 'medium'])
-  const [people, setPeople] = useState<(SeatInfo | null)[]>([me, null, null])
+  /** Every computer player's level, by computer player. Names go with the computer player, not the place. */
+  const [levels, setLevels] = useState<BotLevel[]>(BOTS.map(() => DEFAULT_LEVEL))
+  const [custom, setCustom] = useState(false)
+  /** Which computer player stands in each place after me. The people list IS the pairing order. */
+  const [lineup, setLineup] = useState<number[]>(BOTS)
+  const [guests, setGuests] = useState<(SeatInfo | null)[]>([me, null, null, null, null, null])
+  const [picked, setPicked] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
 
-  const seatsFor = (): SeatInfo[] => {
-    if (kind === 'bot') {
-      const out: SeatInfo[] = [me]
-      for (let i = 1; i < config.players; i++) out.push(botSeat(levels[i - 1], i, out.map(s => s.name)))
-      return out
-    }
-    return people.slice(0, config.players) as SeatInfo[]
-  }
-  const localReady = kind === 'bot' || people.slice(0, config.players).every(Boolean)
-  const meSeated = kind === 'bot' || people.slice(0, config.players).some(p => p?.id === me.id)
+  const n = config.players
+  const pairs = !!config.pairs && canPair(n)
+  const cast = botCast(levels, [me.name])
+  const people: (SeatInfo | null)[] = kind === 'bot' ? [me, ...lineup.slice(0, n - 1).map(k => cast[k])] : guests.slice(0, n)
+  const localReady = people.every(Boolean)
+  const meAt = people.findIndex(p => p?.id === me.id)
+  const meSeated = kind === 'bot' || meAt >= 0
+
+  const choose = (c: GameConfig) => { setConfig(c); setPicked(null) }
 
   const start = () => guardStart(() => {
-    const seats = seatsFor()
-    updateSettings({ lastConfig: config })
-    const mine = seats.map((s, i) => s.kind === 'human' ? i : -1).filter(i => i >= 0)
-    const mySeats = [seats.findIndex(s => s.id === me.id), ...mine.filter(i => seats[i].id !== me.id)]
-    setActive(createLocalSession({ mode: kind, config, seats, mySeats, onRecord: recordGame }))
+    const { table, mySeats } = buildTable({ target: config.target, scoring: config.scoring, pairs }, people as SeatInfo[], me.id)
+    updateSettings({ lastConfig: { players: n, target: config.target, scoring: config.scoring, pairs: !!config.pairs } })
+    setActive(createLocalSession({ mode: kind, config: table.config, seats: table.seats, mySeats, onRecord: recordGame }))
     go('#/game')
   })
 
+  const swapPeople = (a: number, b: number) => {
+    if (kind === 'bot') setLineup(l => swapped(l, a - 1, b - 1))
+    else setGuests(g => swapped(g, a, b))
+  }
+  const mix = () => {
+    if (kind === 'bot') setLineup(l => [...mixed(l.slice(0, n - 1), 0), ...l.slice(n - 1)])
+    else setGuests(g => [...mixed(g.slice(0, n), 0), ...g.slice(n)])
+    setPicked(null)
+  }
+  const tap = (i: number) => {
+    if (!pairs || !people[i]) { if (kind === 'local') setEditing(i); return }
+    if (picked === null) setPicked(i)
+    else if (picked === i) setPicked(null)
+    else { swapPeople(picked, i); setPicked(null) }
+  }
+
   const place = (seat: number, p: SeatInfo) => {
-    setPeople(prev => {
+    setGuests(prev => {
       const next = [...prev]
       const was = next.findIndex(x => x?.id === p.id)
       if (was >= 0 && was !== seat) next[was] = next[seat]
@@ -62,42 +75,55 @@ export function NewGame({ kind }: { kind: 'local' | 'bot' }) {
     setEditing(null)
   }
 
+  const bots = n - 1
+  const names = people.map(p => p?.name ?? '')
+  const slots: LineupSlot[] = people.map((p, i) => {
+    const level = p?.kind === 'bot' ? p.botLevel : undefined
+    const botNo = p ? cast.findIndex(c => c.id === p.id) : -1
+    // The second of a pair that shares a hand never plays a card of their own, so their level means nothing.
+    const sharer = pairs && n === 5 && i < 4 && i % 2 === 1
+    return {
+      key: p?.id ?? `open-${i}`, person: p, mine: i === meAt,
+      sub: p ? rowNote({ i, n, pairs, kind, meAt, names }) : undefined,
+      chip: level && !custom ? levelName(level) : undefined,
+      fixed: kind === 'bot' && i === 0,
+      below: level && custom && botNo >= 0 && !sharer
+        ? <MiniLevel name={p!.name} value={level} onChange={v => setLevels(l => l.map((x, k) => k === botNo ? v : x))} /> : undefined,
+    }
+  })
+  const heading = pairs ? 'Who is with whom' : kind === 'bot' ? 'Opponents' : 'Who sits where'
+
   return (
     <Page>
       <TopBar title={kind === 'bot' ? 'Play the computer' : 'Same phone'} back="#/" />
-      <ConfigFields config={config} onChange={setConfig} />
+      <ConfigFields config={config} onChange={choose} />
+
+      {kind === 'bot' && bots > 0 && (
+        <section className="stack" style={{ gap: 'var(--s1)' }}>
+          {custom
+            ? <button className="link-btn who-link" onClick={() => { setLevels(l => l.map(() => l[lineup[0]])); setCustom(false) }}>Same level for all</button>
+            : <>
+              <Segmented label={bots > 1 ? 'Computer players' : 'Computer player'} value={levels[lineup[0]]} options={LEVELS} hints
+                onChange={v => setLevels(l => l.map(() => v))} />
+              {bots > 1 && <button className="link-btn who-link" onClick={() => setCustom(true)}>Set each level on its own</button>}
+            </>}
+        </section>
+      )}
 
       <section className="stack" aria-labelledby="seats-h" style={{ gap: 'var(--s2)' }}>
-        <h2 id="seats-h" className="field-label" style={{ marginBottom: 0 }}>{kind === 'bot' ? 'Opponents' : 'Who sits where'}</h2>
-        {kind === 'local' && <p className="dim small">Play goes round in this order. Seat 1 cuts first.</p>}
-        {Array.from({ length: config.players }, (_, i) => {
-          if (kind === 'bot') {
-            if (i === 0) return null
-            const bot = seatsFor()[i]
-            return (
-              <div key={i} className="seat-row" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
-                <div className="row">
-                  <Avatar profile={bot} size={44} ring={SEAT_COLOURS[i]} />
-                  <div className="grow"><span className="row-title">{bot.name}</span><span className="row-sub">Computer, {levelName(bot.botLevel).toLowerCase()}</span></div>
-                </div>
-                <Segmented label={config.players === 3 ? `Level, opponent ${i}` : 'Level'} value={levels[i - 1]} options={LEVELS} hints
-                  onChange={v => setLevels(l => l.map((x, j) => j === i - 1 ? v : x))} />
-              </div>
-            )
-          }
-          const p = people[i]
-          return (
-            <button key={i} className={`seat-row${p ? '' : ' open'}`} onClick={() => setEditing(i)} style={{ border: p ? 0 : undefined, width: '100%', textAlign: 'left', color: 'inherit' }}>
-              <span className="peg-dot" style={{ background: SEAT_COLOURS[i] }} />
-              {p ? <Avatar profile={p} size={44} /> : <span className="avatar-photo" style={{ width: 44, height: 44 }}><Icon name="plus" /></span>}
-              <span className="grow">
-                <span className="row-title">{p ? (p.id === me.id ? `${p.name} (you)` : p.name) : 'Choose a player'}</span>
-                <span className="row-sub">Seat {i + 1}</span>
-              </span>
-              <Icon name="edit" size={20} />
-            </button>
-          )
-        })}
+        <h2 id="seats-h" className="field-label" style={{ marginBottom: 0 }}>{heading}</h2>
+        {pairs ? <>
+          <SeatingNote count={n} />
+          <div className="who-tools">
+            <p className="dim small grow" aria-live="polite">
+              {picked !== null ? `Now tap who ${people[picked]?.name ?? 'they'} swaps places with.` : 'Tap one player, then another, to swap them.'}
+            </p>
+            <button className="btn who-mix" onClick={mix}>Mix the pairs</button>
+          </div>
+        </> : kind === 'local' && <p className="dim small">Play goes round in this order. Seat 1 cuts first.</p>}
+        <Lineup slots={slots} pairs={pairs} picked={picked} onTap={kind === 'local' || pairs ? tap : undefined}
+          onEdit={kind === 'local' && pairs ? setEditing : undefined}
+          tapLabel={i => pairs ? (people[i] ? undefined : 'Choose a player') : `Seat ${i + 1}, ${people[i]?.name ?? 'choose a player'}`} />
         {kind === 'local' && !meSeated && localReady && <p className="field-error">Give yourself a seat so the game counts in your stats.</p>}
       </section>
 
@@ -105,7 +131,8 @@ export function NewGame({ kind }: { kind: 'local' | 'bot' }) {
 
       {kind === 'local' && (
         <SeatSheet
-          open={editing !== null} seat={editing ?? 0} me={me} friends={data.friends.map(f => ({ id: f.id, name: f.name, avatar: f.avatar, kind: 'human' as const }))}
+          open={editing !== null} seat={editing ?? 0} title={pairs && editing !== null ? seatTitle(editing, n) : undefined} me={me}
+          friends={data.friends.map(f => ({ id: f.id, name: f.name, avatar: f.avatar, kind: 'human' as const }))}
           onClose={() => setEditing(null)} onPick={p => place(editing!, p)}
         />
       )}
@@ -113,8 +140,32 @@ export function NewGame({ kind }: { kind: 'local' | 'bot' }) {
   )
 }
 
-function SeatSheet({ open, seat, me, friends, onClose, onPick }: {
-  open: boolean; seat: number; me: SeatInfo; friends: SeatInfo[]; onClose: () => void; onPick: (p: SeatInfo) => void
+/** "Pair 2, first player" for the sheet that chooses somebody. */
+export const seatTitle = (i: number, n: number) => {
+  const g = groupsOf(n, true)?.find(x => x.members.includes(i))
+  return g ? (g.alone ? g.label : `${g.label}, ${g.members[0] === i ? 'first' : 'second'} player`) : `Seat ${i + 1}`
+}
+
+/** A level for one computer player: three buttons in a row. */
+function MiniLevel({ name, value, onChange }: { name: string; value: BotLevel; onChange: (v: BotLevel) => void }) {
+  const group = useId()
+  return (
+    <fieldset className="seg-field who-level">
+      <legend className="visually-hidden">Level, {name}</legend>
+      <div className="seg">
+        {LEVELS.map(o => (
+          <label key={o.value} className={`seg-opt${o.value === value ? ' on' : ''}`}>
+            <input type="radio" name={group} checked={o.value === value} onChange={() => onChange(o.value)} />
+            <span>{o.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+function SeatSheet({ open, seat, title, me, friends, onClose, onPick }: {
+  open: boolean; seat: number; title?: string; me: SeatInfo; friends: SeatInfo[]; onClose: () => void; onPick: (p: SeatInfo) => void
 }) {
   const [guest, setGuest] = useState('')
   const [avatar, setAvatar] = useState(GUEST_AVATAR)
@@ -127,7 +178,7 @@ function SeatSheet({ open, seat, me, friends, onClose, onPick }: {
     setGuest(''); setTried(false)
   }
   return (
-    <Sheet open={open} onClose={onClose} title={`Seat ${seat + 1}`}>
+    <Sheet open={open} onClose={onClose} title={title ?? `Seat ${seat + 1}`}>
       <div className="stack">
         <div className="list">
           {[me, ...friends].map(p => (

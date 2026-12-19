@@ -1,9 +1,10 @@
 import { opponentOf } from '../../ai/family'
-import type { GameView, SeatInfo } from '../../engine/types'
-import { spoken, type Moment } from './Moments'
+import { sideCount, sideOf, sideSeats } from '../../engine/sides'
+import type { GameConfig, GameView, Mate, SeatInfo } from '../../engine/types'
+import { spoken, type Moment, type SpokenLine, type VsSide } from './Moments'
 import { TRIO_ENDS, TRIOS } from './trios'
 import {
-  CAST, DOUBLE_SKUNKED_LINES, HELLO_LINES, isCast, LOST_LINES, pick, SKUNKED_LINES, voiceOf, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES,
+  CAST, DOUBLE_SKUNKED_LINES, HELLO_LINES, isCast, LOST_LINES, NO_BEANS, pick, SKUNKED_LINES, voiceOf, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES,
   type CastId, type Line, type VoiceId,
 } from './voices'
 
@@ -179,6 +180,52 @@ interface CastSeat { seat: number; id: CastId }
 const seated = (seats: SeatInfo[]): Seated[] => seats.map((s, seat) => ({ seat, id: voiceOf(s) })).filter((x): x is Seated => !!x.id)
 const castOf = (here: Seated[]) => here.filter((x): x is CastSeat => isCast(x.id))
 /** Three different people at a table for three: they have lines of their own, and all three speak. */
+/**
+ * Lines about beans belong to Alex's bean hat. While his picture wears something else (a Santa hat at Christmas, a
+ * paper crown), the line on the right is said in place of the one on the left, whoever says it. Every line in this file,
+ * trios.ts and voices.ts that mentions beans must be here (the tests check), along with any line that only makes sense
+ * next to one. Keep each replacement as short and as kind as the line it stands in for, and unlike any other line.
+ */
+export const WITHOUT_BEANS: Record<string, string> = {
+  ...NO_BEANS,
+  // Before a game for two.
+  "It's my lucky bean hat.": "It's my lucky hat. Deal.",
+  'I can smell beans.': 'I can smell nerves.',
+  'The beans stay on.': 'The hat stays on, Helena.',
+  'Dinner.': 'Style, Richard.',
+  "I count beans all day. I don't miss.": "I check every hand twice. I don't miss.",
+  // After a game for two.
+  'Beans one, curls nil.': 'Hat one, curls nil.',
+  'Sorry, Helena. The beans insisted.': 'Sorry, Helena. The cards insisted.',
+  'I was counting. Mostly beans.': 'I was counting. Mostly on luck.',
+  'Your points taste of beans. Lovely.': 'Your points are delicious. Lovely.',
+  // Before a game for three.
+  'Beans beat plans. Deal.': 'Luck beats plans. Deal.',
+  'And beans on top. I like my chances.': 'And a hat on top. I like my chances.',
+  'A bean hat and a mop. Give me strength.': 'A silly hat and a mop. Give me strength.',
+  'Strength is what the beans are for.': 'Strength is what the hat is for.',
+  'One rushes. One daydreams about beans.': 'One rushes. One daydreams.',
+  'I do daydream about beans.': 'I do daydream. Mostly about winning.',
+  'I count in beans. It works out.': 'I count on my fingers. It works out.',
+  // After a game for three.
+  'Beans on top. As it should be.': 'Hat on top. As it should be.',
+  'Curls beat beans and plans.': 'Curls beat hats and plans.',
+  'The beans are in shock.': 'The hat is in shock.',
+  'Have a bean.': 'Have a biscuit.',
+  'Beans beat curls. Both sets.': 'The hat beats curls. Both sets.',
+  'Strength from the beans, Richard.': 'Strength from the hat, Richard.',
+  'I am never eating them again.': 'I am not wearing one. Ever.',
+  'More for the hat.': 'More hats for Alex.',
+  'Have some beans, Richard.': 'Have a sit down, Richard.',
+  'I was thinking about beans again.': 'I was daydreaming again.',
+  'It worked out in beans, Richard.': 'It worked out on my fingers, Richard.',
+  'I do not accept beans as proof.': 'I do not accept fingers as proof.',
+  'Mine learnt from a tin of beans.': 'Mine learnt from watching you two.',
+  'I only read the bean chapter.': 'I only read the first chapter.',
+}
+/** A line as it is said: as written while the bean hat is on (`beans`), otherwise its line without beans. */
+const wording = (beans: boolean) => (beans ? (text: string) => text : (text: string) => WITHOUT_BEANS[text] ?? text)
+
 const trioOf = (seats: SeatInfo[], cast: CastSeat[]) =>
   seats.length === 3 && cast.length === 3 && new Set(cast.map(x => x.id)).size === 3 ? [...cast].sort((a, b) => order(a.id) - order(b.id)) : null
 
@@ -187,15 +234,16 @@ const trioOf = (seats: SeatInfo[], cast: CastSeat[]) =>
  * Otherwise two different people at the table trade the lines of that pair, or a computer opponent with nobody to
  * trade lines with says one line. Null when nobody speaks.
  */
-export function openingLines(seats: SeatInfo[], gameId: string): Line[] | null {
+export function openingLines(seats: SeatInfo[], gameId: string, beans = true): Line[] | null {
+  const T = wording(beans)
   const here = seated(seats)
   const cast = castOf(here)
   const trio = trioOf(seats, cast)
-  if (trio) return TRIOS[trio.map(x => x.id).join('|')].map(([who, text]) => ({ ...trio.find(x => x.id === who)!, text }))
+  if (trio) return TRIOS[trio.map(x => x.id).join('|')].map(([who, text]) => ({ ...trio.find(x => x.id === who)!, text: T(text) }))
   const pairs = cast.flatMap((a, i) => cast.slice(i + 1).map(b => [a, b] as const)).filter(([a, b]) => a.id !== b.id)
   if (!pairs.length) {
     const alone = here.find(x => opponentOf(seats[x.seat]))
-    return alone ? [{ ...alone, text: HELLO_LINES[alone.id][pick(gameId, 2)] }] : null
+    return alone ? [{ ...alone, text: T(HELLO_LINES[alone.id][pick(gameId, 2)]) }] : null
   }
   const turn = pick(gameId, pairs.length * 2)
   const [p, q] = pairs[turn >> 1]
@@ -203,7 +251,7 @@ export function openingLines(seats: SeatInfo[], gameId: string): Line[] | null {
   const which = turn & 1
   const [opener, reply] = BANTER[pairKey(p.id, q.id)][which]
   const [a, b] = which === 0 ? [first, second] : [second, first]
-  return [{ ...a, text: opener }, { ...b, text: reply }]
+  return [{ ...a, text: T(opener) }, { ...b, text: T(reply) }]
 }
 
 /**
@@ -215,7 +263,8 @@ export function openingLines(seats: SeatInfo[], gameId: string): Line[] | null {
  *   twice over, or simply beaten.
  * - People only speak when at least two of them are playing each other; a computer opponent always does.
  */
-export function closingLines(seats: SeatInfo[], winner: number, skunks: number[], gameId: string): Line[] {
+export function closingLines(seats: SeatInfo[], winner: number, skunks: number[], gameId: string, beans = true): Line[] {
+  const T = wording(beans)
   const here = seated(seats)
   const cast = castOf(here)
   const won = cast.find(x => x.seat === winner)
@@ -225,10 +274,10 @@ export function closingLines(seats: SeatInfo[], winner: number, skunks: number[]
 
   if (won && rivals.length && !worst) {
     const trio = trioOf(seats, cast)
-    if (trio) return TRIO_ENDS[trio.map(x => x.id).join('|')][trio.indexOf(won)].map(([who, text]) => ({ ...trio.find(x => x.id === who)!, text }))
+    if (trio) return TRIO_ENDS[trio.map(x => x.id).join('|')][trio.indexOf(won)].map(([who, text]) => ({ ...trio.find(x => x.id === who)!, text: T(text) }))
     const lost = rivals[0]
     const [boast, answer] = AFTER[pairKey(won.id, lost.id)][order(won.id) < order(lost.id) ? 0 : 1]
-    return [{ ...won, text: boast }, { ...lost, text: answer }]
+    return [{ ...won, text: T(boast) }, { ...lost, text: T(answer) }]
   }
 
   const voices = seats.map(voiceOf)
@@ -239,7 +288,7 @@ export function closingLines(seats: SeatInfo[], winner: number, skunks: number[]
   if (speaks(winner)) {
     const id = voices[winner]!
     const victim = seats.findIndex((_, s) => worst > 0 && level(s) === worst)
-    const text = worst ? (worst === 2 ? WIN_DOUBLE_LINES : WIN_SKUNK_LINES)[id].replace('{name}', seats[victim].name) : WIN_LINES[id][pick(gameId, 2)]
+    const text = worst ? T((worst === 2 ? WIN_DOUBLE_LINES : WIN_SKUNK_LINES)[id]).replace('{name}', seats[victim].name) : T(WIN_LINES[id][pick(gameId, 2)])
     out.push({ seat: winner, id, text })
   }
   // People who know each other all answer. Otherwise one answer: from whoever was skunked, or from a computer opponent who lost.
@@ -259,8 +308,9 @@ export function closingLines(seats: SeatInfo[], winner: number, skunks: number[]
  * and finds themselves left out of it: those who speak come first, in the order they speak, and anyone without lines
  * of their own (another picture, a photo) stands there without one.
  */
-export function versusMoment(view: GameView, mySeats: number[]): Moment | null {
-  const said = openingLines(view.seats, view.id)
+export function versusMoment(view: GameView, mySeats: number[], beans = true): Moment | null {
+  if (isTable(view)) return tableVersus(view, mySeats, beans)
+  const said = openingLines(view.seats, view.id, beans)
   if (!said) return null
   const lines = said.map(l => spoken(l, view.seats, mySeats))
   const from = lines[0].seat
@@ -269,4 +319,149 @@ export function versusMoment(view: GameView, mySeats: number[]): Moment | null {
     if (!lines.some(l => l.seat === seat)) lines.push({ seat, id: lines[0].id, text: '', profile: view.seats[seat], aloud: false })
   }
   return { kind: 'versus', lines }
+}
+
+/* ---- Four to six people, and pairs ---- */
+
+type Table = Pick<GameView, 'config' | 'seats'>
+
+/** Four or more people, or anyone sharing a score: drawn as sides, not as the two or three faces of a small game. */
+export const isTable = (t: Table) =>
+  t.seats.length + t.seats.filter(s => s.mate).length > 3 || sideCount(t.config) < t.config.players || t.seats.some(s => !!s.mate)
+
+/** Somebody at the table: which seat they play, which side they are on, and whether they hold the seat or share it. */
+export interface Person { seat: number; side: number; profile: Mate; mate: boolean }
+
+/** Everybody at the table, side by side: each side's people in seat order, the sharer of a seat after its holder. */
+export function sidesOf(t: Table): Person[][] {
+  const config: Pick<GameConfig, 'players' | 'pairs'> = t.config
+  return Array.from({ length: sideCount(config) }, (_, side) => sideSeats(config, side).flatMap(seat => {
+    const s = t.seats[seat]
+    const { mate, ...main } = s
+    return [{ seat, side, profile: main, mate: false }, ...(mate ? [{ seat, side, profile: mate, mate: true }] : [])]
+  }))
+}
+
+interface Voiced extends Person { id: CastId }
+const voiced = (people: Person[]): Voiced[] =>
+  people.map(p => ({ ...p, id: voiceOf(p.profile as SeatInfo) })).filter((p): p is Voiced => !!p.id && isCast(p.id))
+
+/** The phone reads out everybody but its own holder; one phone shared by everybody reads them all. */
+const say = (p: Person, text: string, id: VoiceId, mySeats: number[]): SpokenLine =>
+  ({ seat: p.seat, id, text, profile: p.profile, side: p.side, aloud: mySeats.length > 1 || !(mySeats.includes(p.seat) && !p.mate) })
+
+/** Pairs of people with lines for each other, on different sides, in an order every phone agrees on. */
+function rivalsAt(people: Voiced[], ok: (a: Voiced, b: Voiced) => boolean) {
+  return people.flatMap((a, i) => people.slice(i + 1).map(b => [a, b] as const))
+    .filter(([a, b]) => a.side !== b.side && a.id !== b.id && ok(a, b))
+    .map(([a, b]) => (order(a.id) < order(b.id) ? [a, b] as const : [b, a] as const))
+    .sort(([a, b], [c, d]) => pairKey(a.id, b.id).localeCompare(pairKey(c.id, d.id)) || a.seat - c.seat || b.seat - d.seat)
+}
+
+/**
+ * Threes of people with lines for each other, each of the three on a different side, in an order every phone agrees
+ * on. Each three is in CAST order, as the line tables are keyed.
+ */
+function threesAt(people: Voiced[], ok: (three: Voiced[]) => boolean = () => true): Voiced[][] {
+  const out: Voiced[][] = []
+  for (let i = 0; i < people.length; i++) for (let j = i + 1; j < people.length; j++) for (let k = j + 1; k < people.length; k++) {
+    const three = [people[i], people[j], people[k]].sort((a, b) => order(a.id) - order(b.id))
+    if (new Set(three.map(p => p.id)).size === 3 && new Set(three.map(p => p.side)).size === 3 && ok(three)) out.push(three)
+  }
+  const key = (three: Voiced[]) => trioKey(three) + three.map(p => `|${p.seat}`).join('')
+  return out.sort((a, b) => key(a).localeCompare(key(b)))
+}
+const trioKey = (three: Voiced[]) => three.map(p => p.id).join('|')
+const trioSays = (three: Voiced[], said: readonly (readonly [CastId, string])[], mySeats: number[], T: (text: string) => string) =>
+  said.map(([who, text]) => { const p = three.find(x => x.id === who)!; return say(p, T(text), p.id, mySeats) })
+
+/**
+ * Before the first cut at a table of four or more, or in pairs. Everybody is shown, side by side, and it stays short.
+ * With three or more sides exactly three speak, one from each of three sides, with the lines of that three (TRIOS):
+ * never more, however many are playing. With two sides, or without three such people, two of the people on different
+ * sides trade their lines (BANTER). Picked from the game id so every phone hears the same. With nobody who has lines
+ * for somebody on another side nobody speaks.
+ */
+export function tableOpening(t: Table, gameId: string, mySeats: number[], beans = true): SpokenLine[] {
+  const T = wording(beans)
+  const people = voiced(sidesOf(t).flat())
+  const threes = threesAt(people)
+  if (threes.length) {
+    const three = threes[pick(gameId, threes.length)]
+    return trioSays(three, TRIOS[trioKey(three)], mySeats, T)
+  }
+  const pairs = rivalsAt(people, () => true)
+  if (!pairs.length) return []
+  const turn = pick(gameId, pairs.length * 2)
+  const [first, second] = pairs[turn >> 1]
+  const which = turn & 1
+  const [opener, reply] = BANTER[pairKey(first.id, second.id)][which]
+  const [a, b] = which === 0 ? [first, second] : [second, first]
+  return [say(a, T(opener), a.id, mySeats), say(b, T(reply), b.id, mySeats)]
+}
+
+function tableVersus(view: GameView, mySeats: number[], beans: boolean): Moment {
+  const sides: VsSide[] = sidesOf(view).map((people, side) => ({ side, people: people.map(p => ({ profile: p.profile, seat: p.seat })) }))
+  return { kind: 'versus', lines: tableOpening(view, view.id, mySeats, beans), sides }
+}
+
+/**
+ * The last words at a table of four or more, or in pairs. The winner speaks (the one who pegged out, or their partner
+ * if only the partner has lines), then at most two of those who lost, from different sides where they can be: never
+ * the winner's partner, who won too. So with three or more sides three speak, one from each of three sides, and never
+ * more. With nobody skunked the three have the conversation of that three and that winner (TRIO_ENDS); with two
+ * sides, or without three such people, a winner and one who lost trade their lines (AFTER).
+ * `skunks` is by seat, and the same for both partners.
+ */
+export function tableClosing(t: Table, winner: number, skunks: number[], gameId: string, mySeats: number[], beans = true): SpokenLine[] {
+  const T = wording(beans)
+  const won = sideOf(t.config, winner)
+  const sides = sidesOf(t)
+  const people = voiced(sides.flat())
+  // The one who pegged out speaks for the winners if they can; otherwise their partner, or whoever shares their seat.
+  const first = (p: Person) => (p.seat === winner && !p.mate ? 0 : 1)
+  const w = people.filter(p => p.side === won).sort((a, b) => first(a) - first(b))[0]
+  const losers = people.filter(p => p.side !== won)
+  const sideLevel = (side: number) => Math.min(2, Math.max(0, ...sideSeats(t.config, side).map(s => skunks[s] ?? 0)))
+  const level = (p: Person) => sideLevel(p.side)
+  const worst = Math.max(0, ...sides.map((_, side) => (side === won ? 0 : sideLevel(side))))
+
+  if (w && !worst) {
+    const threes = threesAt(people, three => three.includes(w))
+    if (threes.length) {
+      const three = threes[pick(gameId, threes.length)]
+      return trioSays(three, TRIO_ENDS[trioKey(three)][three.indexOf(w)], mySeats, T)
+    }
+    const rivals = losers.filter(p => p.id !== w.id)
+      .sort((a, b) => pairKey(w.id, a.id).localeCompare(pairKey(w.id, b.id)) || a.seat - b.seat || Number(a.mate) - Number(b.mate))
+    if (rivals.length) {
+      const lost = rivals[pick(gameId, rivals.length)]
+      const [boast, answer] = AFTER[pairKey(w.id, lost.id)][order(w.id) < order(lost.id) ? 0 : 1]
+      return [say(w, T(boast), w.id, mySeats), say(lost, T(answer), lost.id, mySeats)]
+    }
+  }
+
+  // Only people who are playing each other speak, unless one of them is a computer opponent.
+  const bot = (p: Person) => !p.mate && !!opponentOf(t.seats[p.seat])
+  if (!(w && losers.length) && !people.some(bot)) return []
+  // Those who lost answer, the worst skunked first, at most two and from different sides where there are two.
+  const byHurt = [...losers].sort((a, b) => level(b) - level(a) || a.side - b.side || a.seat - b.seat || Number(a.mate) - Number(b.mate))
+  const spread = [...byHurt.filter((p, i) => byHurt.findIndex(q => q.side === p.side) === i), ...byHurt]
+  const answer = spread.filter((p, i) => spread.indexOf(p) === i)
+  const out: SpokenLine[] = []
+  if (w && (losers.length || bot(w))) {
+    const hurt = sides.findIndex((people, side) => side !== won && worst > 0 && sideLevel(side) === worst)
+    const victim = hurt >= 0 ? (losers.find(p => p.side === hurt)?.profile.name ?? sides[hurt].map(p => p.profile.name).join(' and ')) : ''
+    const text = worst ? T((worst === 2 ? WIN_DOUBLE_LINES : WIN_SKUNK_LINES)[w.id]).replace('{name}', victim) : T(WIN_LINES[w.id][pick(gameId, 2)])
+    out.push(say(w, text, w.id, mySeats))
+  }
+  for (const p of w ? answer.slice(0, 2) : answer.filter(bot).slice(0, 1))
+    out.push(say(p, [LOST_LINES, SKUNKED_LINES, DOUBLE_SKUNKED_LINES][level(p)][p.id], p.id, mySeats))
+  return out
+}
+
+/** The last words on the result screen, for any table. */
+export function lastWords(view: GameView, winner: number, skunks: number[], mySeats: number[], beans = true): SpokenLine[] {
+  if (isTable(view)) return tableClosing(view, winner, skunks, view.id, mySeats, beans)
+  return closingLines(view.seats, winner, skunks, view.id, beans).map(l => spoken(l, view.seats, mySeats))
 }

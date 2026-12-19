@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cardLabel } from '../../engine/score'
-import type { DealRecord, SeatInfo } from '../../engine/types'
+import { sideOf } from '../../engine/sides'
+import type { DealRecord, GameConfig, SeatInfo } from '../../engine/types'
 import { useAppData } from '../../store/store'
 import { PlayingCard } from '../cards'
 import { play } from '../feedback'
@@ -8,6 +9,7 @@ import { Avatar } from '../kit'
 import { toast } from '../screens/toast'
 import { bestHandOf } from './handOfGame'
 import { reducedMotion } from './motion'
+import { useCribName } from '../cribName'
 import { shareHand } from './shareHand'
 import { tallyPhrase, tallyRows } from './speech'
 import './bestHand.css'
@@ -17,6 +19,8 @@ interface BestHandProps {
   seats: SeatInfo[]
   /** Seat shown as "Your", or -1. */
   me: number
+  /** For the side's colour. Without it each seat has its own. */
+  config?: Pick<GameConfig, 'players' | 'pairs'>
 }
 
 /** Steps of a replay: 0 to 4 the hand drops in, 5 the starter turns up, then one per line, then the total. */
@@ -29,8 +33,9 @@ const cardWidth = () => {
 }
 
 /** The biggest hand of a finished game, with a replay of its count and a picture to share. */
-export function BestHand({ history, seats, me }: BestHandProps) {
+export function BestHand({ history, seats, me, config }: BestHandProps) {
   const { settings } = useAppData()
+  const t = useCribName()
   const best = useMemo(() => bestHandOf(history), [history])
   const rows = useMemo(() => (best ? tallyRows(best.combos) : []), [best])
   const [width] = useState(cardWidth)
@@ -44,8 +49,9 @@ export function BestHand({ history, seats, me }: BestHandProps) {
 
   if (!best) return null
   const owner = seats[best.seat]
-  const whose = best.seat === me ? 'Your' : `${owner?.name ?? 'Player'}'s`
-  const title = `${whose} ${best.item}`
+  const ownerName = owner ? (owner.mate ? `${owner.name} and ${owner.mate.name}` : owner.name) : 'Player'
+  const whose = best.seat === me ? 'Your' : `${ownerName}'s`
+  const title = t(`${whose} ${best.item}`)
   const done = FIRST_ROW + rows.length
   const running = step !== null && step < done
   const pts = `${best.points} ${best.points === 1 ? 'point' : 'points'}`
@@ -84,7 +90,7 @@ export function BestHand({ history, seats, me }: BestHandProps) {
 
   const share = async () => {
     setSharing(true)
-    const result = await shareHand({ best, name: owner?.name ?? 'Player', fourColour: settings.fourColour })
+    const result = await shareHand({ best, name: ownerName, fourColour: settings.fourColour })
     setSharing(false)
     if (result === 'saved') toast('Picture saved')
     else if (result === 'failed') toast('Could not make the picture')
@@ -112,7 +118,7 @@ export function BestHand({ history, seats, me }: BestHandProps) {
     <section className="panel best-hand">
       <h2>Hand of the game</h2>
       <div className="bh-head">
-        {owner && <Avatar profile={owner} size={44} ring={`var(--peg-${best.seat})`} />}
+        {owner && <Avatar profile={owner} size={44} ring={`var(--peg-${config ? sideOf(config, best.seat) : best.seat})`} />}
         <p className="bh-who">{title}, deal {best.dealNo}</p>
         <b key={step === done ? 'pop' : 'still'} className={`bh-total num${step === done ? ' is-pop' : ''}`} aria-hidden>{total}</b>
       </div>

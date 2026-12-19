@@ -1,6 +1,7 @@
 import type { Action, BotLevel, Card, Combo, GameView } from '../engine/types'
 import { comboKey, handCombos, pegCombos, rankOf, remaining, sumPoints, valueOf } from '../engine/score'
 import { rankThrows, scoreHand, type ThrowEval } from './discard'
+import { sameSide } from '../engine/sides'
 import { opponentOf, type Style } from './family'
 
 /** Chance of noticing each missed combination in muggins, by level. */
@@ -26,7 +27,11 @@ export function chooseAction(view: GameView, level: BotLevel, random: () => numb
   const mugFind = style?.mug ?? MUG_FIND[level]
   switch (view.phase) {
     case 'cutForDeal': return { type: 'cutForDeal', index: Math.floor(random() * 52) }
-    case 'discard': return { type: 'discard', cards: chooseThrow(view, level, random, style) }
+    case 'discard': {
+      // A seat dealt four cards throws none and is never asked; do not answer if it somehow is.
+      if (view.hand.length <= 4) return null
+      return { type: 'discard', cards: chooseThrow(view, level, random, style) }
+    }
     case 'cutStarter': return { type: 'cutStarter', index: Math.floor(random() * Math.max(1, view.deckCount)) }
     case 'heels': return { type: 'claim', cards: [view.starter!] }
     case 'play': {
@@ -106,7 +111,8 @@ function styled(ranked: ThrowEval[], isDealer: boolean, style: Style | undefined
 
 function chooseThrow(view: GameView, level: BotLevel, random: () => number, style?: Style): Card[] {
   const players = view.config.players
-  const isDealer = view.dealer === view.seat
+  // "Dealer" below means the crib is mine: I deal, or in pairs my partner does.
+  const isDealer = sameSide(view.config, view.dealer, view.seat)
   const ranked = styled(rankThrows(view.hand, isDealer, players), isDealer, style)
   if (style?.loose) {
     // Mostly the best throw, sometimes one nearly as good: the further behind a throw is, the less often it is chosen.
@@ -134,7 +140,8 @@ function chooseThrow(view: GameView, level: BotLevel, random: () => number, styl
 function endgameThrow(view: GameView, ranked: ThrowEval[], isDealer: boolean): ThrowEval {
   const target = view.config.target
   const need = target - view.scores[view.seat]
-  const oppNeed = Math.min(...view.scores.filter((_, s) => s !== view.seat).map(x => target - x))
+  // Sides share a score, so my partner is not an opponent and my side is counted once.
+  const oppNeed = Math.min(...view.scores.filter((_, s) => !sameSide(view.config, s, view.seat)).map(x => target - x))
   if (need > 30 && oppNeed > 20) return ranked[0]
   const peg = isDealer ? 4 : 2
   const known = new Set(view.hand)
@@ -214,6 +221,11 @@ function lookahead(view: GameView, series: Card[], card: Card, fear = 1): number
   for (let k = 1; k < p; k++) {
     const s = (view.seat + k) % p
     if (view.handCounts[s] > 0) { next = s; break }
+  }
+  // My partner plays next: whatever they score is mine too, so their reply is no threat. Cheap rule: ignore it
+  // (no penalty, no go bonus) and keep the small preference for holding low cards back.
+  if (next >= 0 && sameSide(view.config, next, view.seat)) {
+    return value + (count < 22 ? valueOf(card) * 0.03 : 0)
   }
   const others = view.handCounts.reduce((a, n, s) => a + (s === view.seat ? 0 : n), 0)
   if (next < 0) {

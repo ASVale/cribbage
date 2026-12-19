@@ -1,13 +1,15 @@
 import { seasonOf, today } from '../../store/season'
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import type { SeatInfo } from '../../engine/types'
+import { sideCount, sideOf } from '../../engine/sides'
+import { sidePeople, sideName } from '../../engine/table'
+import type { Players, SeatInfo } from '../../engine/types'
 import type { Settings } from '../../store/types'
 import { getData, useAppData } from '../../store/store'
 import { play } from '../feedback'
 import { whenIdle } from '../idle'
 import { bean } from '../kit/people'
-import { boardLayout, holeFor, walk, type BoardLayout, type Pt } from './layout'
+import { boardLayout, holeFor, walk, type BoardLayout, type Pt, type Tracks } from './layout'
 import walnutGrain from './grain-walnut.webp'
 import mapleGrain from './grain-maple.webp'
 import slateGrain from './grain-slate.webp'
@@ -19,6 +21,8 @@ interface BoardProps {
   seats: SeatInfo[]
   target: 121 | 61
   theme: Settings['board']
+  /** Partners share one track (four or six seats). Without it every seat has its own. */
+  pairs?: boolean
 }
 
 const THEMES = {
@@ -55,7 +59,6 @@ const GRAIN_H = 204
 const dots = (pts: Pt[], r: number, dy = 0) =>
   pts.map(p => `M${(p.x - r).toFixed(2)} ${(p.y + dy).toFixed(2)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('')
 
-const tracksFor = (seats: SeatInfo[]) => (seats.length >= 3 ? 3 : 2) as 2 | 3
 const safeId = (id: string) => id.replace(/[^a-zA-Z0-9_-]/g, '')
 
 /** The pattern on the Christmas jumper board: zigzag bands, red stitches and snowflakes. Worked out once. */
@@ -112,7 +115,7 @@ export const BoardArt = memo(function BoardArt({ layout, theme, colours }: { lay
         </linearGradient>
       </defs>
       <rect x=".5" y=".5" width={w - 1} height={h - 1} rx="9" fill={`url(#${id}w)`} stroke={t.edge} />
-      {t.grain && <image href={t.grain} width={w} height={GRAIN_H} preserveAspectRatio="none" />}
+      {t.grain && <image href={t.grain} width={w} height={Math.max(GRAIN_H, h)} preserveAspectRatio="none" />}
       {theme === 'jumper' && <>
         <path d={KNIT.zig} fill="none" stroke="#fff8e6" strokeOpacity=".5" strokeWidth="1.1" strokeLinejoin="round" />
         <path d={KNIT.dots} fill="#e5534b" fillOpacity=".75" />
@@ -179,6 +182,14 @@ export const PEG_PATHS: Record<Exclude<Settings['peg'], 'classic'>, string> = {
 /** The pegs each track gets at Christmas. */
 export const FESTIVE_PEGS = ['cane', 'pudding', 'tree'] as const satisfies readonly Settings['peg'][]
 /**
+ * The pegs of the first `n` tracks at Christmas. Six tracks need six that can be told apart: the same three shapes
+ * again, the second time gilded (gold edge and a bright spark), and in a colour of their own.
+ */
+export const festivePegs = (n: number) => ({
+  shapes: Array.from({ length: n }, (_, i): Settings['peg'] => FESTIVE_PEGS[i % 3]),
+  gilded: Array.from({ length: n }, (_, i) => i >= 3),
+})
+/**
  * The Christmas pegs sit on a track of their own colour, on a busy jumper. They are drawn half as big again as the
  * others, with a cream edge all the way round and a dark line outside it, so each one stands clear of the board.
  */
@@ -193,10 +204,12 @@ const PEG_TRIM: Partial<Record<Settings['peg'], string>> = {
  * Pegs: two per player, at their resting holes. Each is its own element the size of the board with the peg drawn at its
  * corner, moved by a percentage of that size. The graphics chip can then slide a peg without redrawing anything.
  */
-export function PegLayer({ layout, pegs, colours, target, moves, speed, held, shapes }: {
+export function PegLayer({ layout, pegs, colours, target, moves, speed, held, shapes, gilded }: {
   layout: BoardLayout; pegs: PegPos[]; colours: string[]; target: number; moves?: Move[]; speed?: number
   /** Shape of each seat's pegs. Round when left out. */
   shapes?: Settings['peg'][]
+  /** Festive pegs with a gold edge and a spark, so two tracks of one shape still differ. */
+  gilded?: boolean[]
   /** A peg being dragged: drawn larger, at this point instead of in its hole. */
   held?: { seat: number; peg: 0 | 1; at: Pt } | null
 }) {
@@ -264,9 +277,10 @@ export function PegLayer({ layout, pegs, colours, target, moves, speed, held, sh
               : FESTIVE.has(shape)
                 ? <g transform={`scale(${(r * 1.8).toFixed(2)})`}>
                   <path d={PEG_PATHS[shape]} fill="none" stroke="rgb(0 0 0 / .8)" strokeWidth=".78" strokeLinejoin="round" />
-                  <path d={PEG_PATHS[shape]} fill="none" stroke="#fff8e6" strokeWidth=".5" strokeLinejoin="round" />
+                  <path d={PEG_PATHS[shape]} fill="none" stroke={gilded?.[seat] ? '#ffc93c' : '#fff8e6'} strokeWidth={gilded?.[seat] ? .62 : .5} strokeLinejoin="round" />
                   <path d={PEG_PATHS[shape]} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .55)" strokeWidth=".1" strokeLinejoin="round" />
-                  {PEG_TRIM[shape] && <path d={PEG_TRIM[shape]} fill="#fff8e6" />}
+                  {PEG_TRIM[shape] && <path d={PEG_TRIM[shape]} fill={gilded?.[seat] ? '#ffe9a8' : '#fff8e6'} />}
+                  {gilded?.[seat] && <circle cx=".95" cy="-.95" r=".3" fill="#fffbe8" stroke="#ffc93c" strokeWidth=".1" />}
                 </g>
                 : <g transform={`scale(${(r * 1.2).toFixed(2)})`}>
                   <path d={PEG_PATHS[shape]} fill={`url(#${fill})`} stroke="rgb(0 0 0 / .6)" strokeWidth=".15" strokeLinejoin="round" />
@@ -280,19 +294,26 @@ export function PegLayer({ layout, pegs, colours, target, moves, speed, held, sh
 }
 
 /** Realistic cribbage board with leapfrogging pegs. Tap it to open a large view. */
-export const Board = memo(function Board({ scores, prevScores, seats, target, theme: chosen }: BoardProps) {
+export const Board = memo(function Board({ scores: seatScores, prevScores: seatPrev, seats, target, theme: chosen, pairs }: BoardProps) {
   const { settings, profile } = useAppData()
   // At Christmas the board is the jumper and everybody's pegs are festive, on this phone only.
   const festive = settings.festive && seasonOf(today()) === 'christmas'
   const theme = festive ? 'jumper' : chosen
-  const tracks = tracksFor(seats)
+  // One track for each side. Partners share a score, so a side's pegs are the first seat's.
+  const config = { players: seats.length as Players, pairs: !!pairs }
+  const tracks = Math.max(2, Math.min(6, sideCount(config))) as Tracks
+  const scoreKey = seatScores.slice(0, tracks).join(','), prevKey = seatPrev.slice(0, tracks).join(',')
+  const scores = useMemo(() => seatScores.slice(0, tracks), [scoreKey, tracks])   // eslint-disable-line react-hooks/exhaustive-deps
+  const prevScores = useMemo(() => seatPrev.slice(0, tracks), [prevKey, tracks])   // eslint-disable-line react-hooks/exhaustive-deps
   const tall = useTall()
   const layout = boardLayout(target, tracks, tall)
-  const players = seats.length
-  const colours = useMemo(() => Array.from({ length: players }, (_, i) => `var(--peg-${i})`), [players])
+  const colours = useMemo(() => Array.from({ length: tracks }, (_, i) => `var(--peg-${i})`), [tracks])
   // The owner of this phone plays with the pegs they chose; everybody else's stay round.
-  const mine = seats.findIndex(s => s.kind === 'human' && s.id === profile?.id)
-  const shapes = useMemo(() => Array.from({ length: players }, (_, i): Settings['peg'] => (festive ? FESTIVE_PEGS[i % 3] : i === mine ? settings.peg : 'classic')), [players, mine, settings.peg, festive])
+  const me = seats.findIndex(s => s.kind === 'human' && (s.id === profile?.id || s.mate?.id === profile?.id))
+  const mine = me < 0 ? -1 : sideOf(config, me)
+  const gilded = useMemo(() => festivePegs(tracks).gilded, [tracks])
+  const shapes = useMemo(() => (festive ? festivePegs(tracks).shapes : Array.from({ length: tracks }, (_, i): Settings['peg'] => (i === mine ? settings.peg : 'classic'))), [tracks, mine, settings.peg, festive])
+  const sides = useMemo(() => sidePeople(config, seats).map(sideName), [seats, config.players, config.pairs])   // eslint-disable-line react-hooks/exhaustive-deps
   const [pegs, setPegs] = useState<PegPos[]>(() => initialPegs(scores, prevScores))
   const [moves, setMoves] = useState<Move[]>([])
   const [zoom, setZoom] = useState(false)
@@ -330,26 +351,27 @@ export const Board = memo(function Board({ scores, prevScores, seats, target, th
     setPegs(next)
     setMoves(speed > 0 ? mv : [])
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scores.join(','), prevScores.join(','), target, tracks])
+  }, [scores, prevScores, target, tracks])
 
-  const names = seats.map((s, i) => `${s.name} ${scores[i] ?? 0}`).join(', ')
+  const names = sides.map((n, i) => `${n} ${scores[i] ?? 0}`).join(', ')
   return (
     <>
       <button type="button" className="board" onClick={() => setZoom(true)} aria-label={`Board. ${names}. Tap to enlarge.`}
         style={{ aspectRatio: `${layout.w} / ${layout.h}` }}>
         <BoardArt layout={layout} theme={theme} colours={colours} />
-        <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} moves={moves} speed={speed} shapes={shapes} />
+        <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} moves={moves} speed={speed} shapes={shapes} gilded={festive ? gilded : undefined} />
       </button>
-      {zoom && <BoardZoom layout={layout} theme={theme} colours={colours} shapes={shapes} pegs={pegs} target={target} seats={seats} scores={scores} onClose={() => setZoom(false)} />}
+      {zoom && <BoardZoom layout={layout} theme={theme} colours={colours} shapes={shapes} gilded={festive ? gilded : undefined} pegs={pegs} target={target} sides={sides} scores={scores} onClose={() => setZoom(false)} />}
     </>
   )
 })
 
 /** Full-screen board, turned lengthways, with pinch, drag and double-tap zoom. */
-function BoardZoom({ layout, theme, colours, shapes, pegs, target, seats, scores, onClose }: {
-  shapes: Settings['peg'][]
+function BoardZoom({ layout, theme, colours, shapes, gilded, pegs, target, sides, scores, onClose }: {
+  shapes: Settings['peg'][]; gilded?: boolean[]
   layout: BoardLayout; theme: Settings['board']; colours: string[]; pegs: PegPos[]; target: number
-  seats: SeatInfo[]; scores: number[]; onClose: () => void
+  /** Everyone on each track, as one name ("Alex and Rachel"). */
+  sides: string[]; scores: number[]; onClose: () => void
 }) {
   const [view, setView] = useState({ s: 1, x: 0, y: 0 })
   const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }))
@@ -411,10 +433,10 @@ function BoardZoom({ layout, theme, colours, shapes, pegs, target, seats, scores
     <div className="board-zoom" role="dialog" aria-modal="true" aria-label="Board">
       <div className="board-zoom-head">
         <div className="board-zoom-legend">
-          {seats.map((s, i) => (
-            <span key={s.id + i} className="board-zoom-player">
+          {sides.map((name, i) => (
+            <span key={i} className="board-zoom-player">
               <span className="board-zoom-dot" style={{ background: colours[i] }} aria-hidden />
-              <span className="board-zoom-name">{s.name}</span>
+              <span className="board-zoom-name">{name}</span>
               <b className="num">{scores[i] ?? 0}</b>
             </span>
           ))}
@@ -428,7 +450,7 @@ function BoardZoom({ layout, theme, colours, shapes, pegs, target, seats, scores
           <div className="board-zoom-foot" style={{ width: bh, height: bw }}>
             <div className="board-zoom-board" style={{ width: bw, height: bh, left: (bh - bw) / 2, top: (bw - bh) / 2, transform: 'rotate(90deg)' }}>
               <BoardArt layout={layout} theme={theme} colours={colours} />
-              <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} shapes={shapes} />
+              <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} shapes={shapes} gilded={gilded} />
             </div>
           </div>
         </div>

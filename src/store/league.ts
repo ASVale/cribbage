@@ -1,4 +1,6 @@
-import type { GameRecord, SeatInfo } from '../engine/types'
+import { sameSide } from '../engine/sides'
+import { peopleAt } from '../engine/table'
+import type { GameRecord, Mate } from '../engine/types'
 
 /** Games a player needs in a month before they can hold the trophy. */
 export const MIN_GAMES = 3
@@ -28,7 +30,7 @@ function counted(records: GameRecord[]): GameRecord[] {
     .sort((a, b) => a.endedAt - b.endedAt)
 }
 
-const humans = (r: GameRecord) => r.seats.filter(s => s.kind === 'human').length
+const humans = (r: GameRecord) => peopleAt(r.seats).filter(s => s.kind === 'human').length
 
 /** Months that have at least one counted game, newest first. */
 export function leagueMonths(records: GameRecord[]): string[] {
@@ -52,7 +54,7 @@ export function hasPeopleGames(records: GameRecord[], month: string): boolean {
   return countedIn(records, month).some(r => humans(r) >= 2)
 }
 
-const rowKey = (s: SeatInfo) =>
+const rowKey = (s: Mate) =>
   s.kind === 'human' && s.id.startsWith('guest-') ? `guest:${s.name.trim().toLowerCase()}` : s.id
 
 export function leagueTable(records: GameRecord[], month: string, opts: { bots: boolean; myId: string }): LeagueRow[] {
@@ -60,7 +62,8 @@ export function leagueTable(records: GameRecord[], month: string, opts: { bots: 
   for (const r of countedIn(records, month)) {
     if (!opts.bots && humans(r) < 2) continue
     const points = Math.max(...r.skunks) === 2 ? 4 : Math.max(...r.skunks) === 1 ? 3 : 2
-    r.seats.forEach((s, i) => {
+    // Everyone on the winning side wins: a partner on the opposite seat and a mate sharing a seat.
+    r.seats.flatMap((seat, i) => peopleAt([seat]).map(s => ({ s, i }))).forEach(({ s, i }) => {
       if (!opts.bots && s.kind === 'bot') return
       const key = rowKey(s)
       const row = rows.get(key) ?? { key, name: s.name, avatar: s.avatar, kind: s.kind, me: false, played: 0, won: 0, points: 0 }
@@ -68,7 +71,7 @@ export function leagueTable(records: GameRecord[], month: string, opts: { bots: 
       row.avatar = s.avatar
       row.me = row.me || s.id === opts.myId
       row.played += 1
-      if (i === r.winner) {
+      if (sameSide(r.config, i, r.winner)) {
         row.won += 1
         row.points += points
       }

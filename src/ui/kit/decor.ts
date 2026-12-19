@@ -22,3 +22,13 @@ const listen = (fn: () => void) => {
   return () => { a(); b() }
 }
 export const useDecor = (): Decor => useSyncExternalStore(listen, snapshot, snapshot)
+
+/**
+ * True unless a picture of Alex among these people wears something else in place of the bean hat on this phone: a Santa
+ * hat at Christmas, a paper crown, or the hat won from Father Christmas. The same test Avatar uses to take the hat off.
+ * Lines about beans are only said while the bean hat is on.
+ */
+export function beanHatOn(people: readonly { avatar: string; id?: string }[], d: Decor = snapshot()): boolean {
+  return !people.some(p => p.avatar === 'preset:alex'
+    && (d.festive || (d.crownId !== null && p.id === d.crownId) || (d.hatId !== null && p.id === d.hatId)))
+}

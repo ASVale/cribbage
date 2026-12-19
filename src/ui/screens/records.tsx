@@ -1,12 +1,15 @@
 import type { GameMode, GameRecord } from '../../engine/types'
+import { bestOther, iWon, marginOf, opponentsOf } from '../../store/mine'
 import { Avatar } from '../kit'
 import { ago } from './parts'
 
 export const MODE_LABEL: Record<GameMode, string> = { online: 'Online', local: 'Same phone', bot: 'Computer', daily: 'Daily hand' }
 
-export const won = (r: GameRecord) => r.winner === r.mySeat
-export const opponents = (r: GameRecord) => r.seats.filter((_, i) => i !== r.mySeat)
-export const margin = (r: GameRecord) => r.scores[r.mySeat] - Math.max(...r.scores.filter((_, i) => i !== r.mySeat))
+/** My side won (a partner may have pegged out). */
+export const won = iWon
+/** The people on the other sides, mates included. */
+export const opponents = opponentsOf
+export const margin = marginOf
 
 export function RecordRow({ r }: { r: GameRecord }) {
   const opp = opponents(r)
@@ -23,7 +26,7 @@ export function RecordRow({ r }: { r: GameRecord }) {
       </span>
       <span className="row-end">
         <strong style={{ color: w ? 'var(--green-hi)' : 'var(--text)' }}>{w ? 'Won' : 'Lost'}</strong>
-        <span className="num" style={{ display: 'block' }}>{r.scores[r.mySeat]} to {Math.max(...r.scores.filter((_, i) => i !== r.mySeat))}</span>
+        <span className="num" style={{ display: 'block' }}>{r.scores[r.mySeat]} to {bestOther(r)}</span>
         {skunk > 0 && <span className="chip warn" style={{ display: 'table', margin: '2px 0 0 auto' }}>{skunk === 2 ? 'Double skunk' : 'Skunk'}</span>}
       </span>
     </a>

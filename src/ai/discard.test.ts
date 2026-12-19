@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { handCombos, parseCards, rankOf, sumPoints } from '../engine/score'
 import type { Card, DealRecord } from '../engine/types'
 import { mulberry32 } from '../engine/rng'
-import { evalThrows, rankThrows, scoreHand, throwLoss } from './discard'
+import { sameSide } from '../engine/sides'
+import { cribValue, evalThrows, rankThrows, scoreHand, throwLoss } from './discard'
 import { CRIB2 } from './cribTables'
 
 function rng(seed: number) {
@@ -151,5 +152,40 @@ describe('throwLoss', () => {
     expect(throwLoss(rec(ranked[0].thrown), 0, 2)).toBe(0)
     const worst = ranked[ranked.length - 1]
     expect(throwLoss(rec([...worst.thrown].reverse()), 0, 2)).toBeCloseTo(ranked[0].total - worst.total, 10)
+  })
+})
+
+describe('throws with four or more players', () => {
+  const five = parseCards('5S 9H JC QD KH')
+  const players = [4, 5, 6] as const
+
+  it('use the table for one card and a crib of four singles', () => {
+    for (const p of players) {
+      const own = rankThrows(five, true, p), other = rankThrows(five, false, p)
+      expect(own).toHaveLength(5)
+      expect(own.every(t => t.thrown.length === 1)).toBe(true)
+      expect(own[0].cribAvg).toBeCloseTo(cribValue(own[0].thrown, true, p), 10)
+      expect(cribValue(parseCards('5S'), true, p)).not.toBeCloseTo(cribValue(parseCards('5S'), true, 3), 3)
+      // A five is worth as much to the crib it goes in, so it costs more to give away than to keep.
+      const own5 = own.find(t => t.thrown[0] === five[0])!, other5 = other.find(t => t.thrown[0] === five[0])!
+      expect(own5.total - own5.handAvg).toBeGreaterThan(0)
+      expect(other5.total - other5.handAvg).toBeLessThan(0)
+      expect(own5.total).toBeGreaterThan(other5.total)
+    }
+  })
+
+  it('count the crib as mine when my partner deals', () => {
+    const cfg = { players: 4 as const, pairs: true }
+    expect(sameSide(cfg, 2, 0)).toBe(true)
+    const deal = (dealer: number) => ({ dealer, dealt: [five, [], [], []], thrown: [[five[0]], [], [], []] }) as unknown as DealRecord
+    const mine = throwLoss(deal(2), 0, 4, true), other = throwLoss(deal(1), 0, 4, true)
+    expect(throwLoss(deal(2), 0, 4, true)).toBe(throwLoss(deal(0), 0, 4, true))
+    expect(mine).toBeLessThan(other)
+    // Without pairs the partner's deal is just another player's.
+    expect(throwLoss(deal(2), 0, 4)).toBe(other)
+  })
+
+  it('give nothing to throw from a four-card hand', () => {
+    for (const p of [2, 3, 4, 5, 6] as const) expect(rankThrows(parseCards('5S 9H JC QD'), true, p)).toEqual([])
   })
 })

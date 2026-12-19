@@ -16,6 +16,10 @@
   --peg-0: #e5534b;
   --peg-1: #4f9cf0;
   --peg-2: #f0b23e;
+  /* Seats four to six: deep violet, ice cyan and cream. Chosen for lightness as well as hue (dark, light, lightest), so they still part when red and green blur. */
+  --peg-3: #7a45c9;
+  --peg-4: #5fd8e8;
+  --peg-5: #f4f1ec;
   --felt: #2f5d43;
   --felt-deep: #234834;
   --card: #fffdf8;

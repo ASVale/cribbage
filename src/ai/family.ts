@@ -1,3 +1,4 @@
+import { sameSide } from '../engine/sides'
 import type { BotLevel, GameRecord, SeatInfo } from '../engine/types'
 
 /**
@@ -83,11 +84,15 @@ export function opponentSeat(id: OpponentId): SeatInfo {
   return { id: `bot-family-${id}`, name: o.name, avatar: `preset:${id}`, kind: 'bot', botLevel: o.style.level }
 }
 
-/** The opponents the owner of this record beat in it. Daily play-outs start from a set position and do not count. */
+/**
+ * The opponents the owner of this record beat in it: the computer players on the other sides when the owner's side won.
+ * A partner is never beaten, nor a mate sharing the owner's seat. Daily play-outs start from a set position and do not count.
+ */
 export function beatenIn(r: GameRecord): OpponentId[] {
-  if (r.mode === 'daily' || r.winner !== r.mySeat) return []
-  return r.seats.flatMap((s, i) => {
-    const o = i === r.mySeat ? null : opponentOf(s)
-    return o ? [o.id] : []
+  if (r.mode === 'daily' || !sameSide(r.config, r.winner, r.mySeat)) return []
+  const ids = r.seats.flatMap((s, i) => {
+    if (sameSide(r.config, i, r.mySeat)) return []
+    return [opponentOf(s), opponentOf(s.mate)].flatMap(o => (o ? [o.id] : []))
   })
+  return [...new Set(ids)]
 }

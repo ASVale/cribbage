@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
-import type { PlayerProfile } from '../engine/types'
+import type { PlayerProfile, Players } from '../engine/types'
 import { whenIdle } from './idle'
 import { Avatar, Icon, Sheet, type IconName } from './kit'
 import { getActive, netDeps, onActiveChange, setActive } from './screens/active'
@@ -89,7 +89,7 @@ function TabBar({ current, dailyDot }: { current: string; dailyDot: boolean }) {
   )
 }
 
-interface Invite { from: PlayerProfile; code: string; players: 2 | 3; target: 121 | 61; reply: (accepted: boolean) => void }
+interface Invite { from: PlayerProfile; code: string; players: Players; target: 121 | 61; reply: (accepted: boolean) => void }
 
 export function App() {
   const data = useAppData()
@@ -199,7 +199,7 @@ export function App() {
           <div className="stack" style={{ alignItems: 'center', textAlign: 'center' }}>
             <Avatar profile={invite.from} size={72} ring="var(--green)" />
             <p><b>{invite.from.name}</b> wants to play.</p>
-            <p className="dim small">A game to {invite.target} points</p>
+            <p className="dim small">A game to {invite.target} points, with room for up to six players</p>
             <button className="btn primary big wide" onClick={() => answer(true)}>Join game</button>
             <button className="btn wide" onClick={() => answer(false)}>Not now</button>
           </div>

@@ -43,3 +43,41 @@ test('family, badges, looks, trophy and best hand fit a 320 px phone', async ({ 
   }
   expect(p.errors).toEqual([])
 })
+
+/** Every game screen for four to six players, and for pairs, on the smallest phone and a usual one. On the development gallery. */
+const TABLES = [
+  'cut4p', 'cut6', 'cut5p', 'discard4p', 'discard5', 'discard6', 'discard6p', 'discard6pZero', 'discard5p',
+  'play4', 'play4p', 'play5', 'play5p', 'play6', 'play6p', 'count6', 'count6p', 'crib4p', 'count5p', 'muggins6p',
+  'lost6', 'pass4p', 'pass5p', 'over4p', 'over4pSkunk', 'over5p', 'over6', 'over6p', 'over6pSkunk',
+]
+for (const [w, h] of [[320, 568], [390, 844]] as const)
+  test(`four to six at the table, and pairs, fit ${w} by ${h}: nothing off the side, no name cut short`, async ({ browser, baseURL }) => {
+    test.skip(!!process.env.BASE_URL, 'uses the development gallery')
+    test.setTimeout(240_000)
+    const page = await browser.newPage({ baseURL, viewport: { width: w, height: h }, hasTouch: true, isMobile: true })
+    const errors: string[] = []
+    page.on('pageerror', e => errors.push(String(e)))
+    const bad: unknown[] = []
+    for (const f of TABLES) {
+      await page.goto(`/src/ui/game/gallery.html?f=${f}`)
+      await expect(page.locator('.gs').first()).toBeVisible()
+      // The result screen waits for its last words; the rest settle at once.
+      await page.waitForTimeout(f.startsWith('over') ? 1500 : 700)
+      const found = await page.evaluate(() => {
+        const limit = document.documentElement.clientWidth
+        const off = [...document.querySelectorAll<HTMLElement>('#root *')].filter(e => {
+          if (e.closest('svg, .moment, .skunk-walk, .d3-scene, .cut-table')) return false
+          const r = e.getBoundingClientRect()
+          return r.width > 0 && (r.right > limit + 1 || r.left < -1)
+        }).map(e => `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 30)}`)
+        const cut = [...document.querySelectorAll<HTMLElement>('.seat-name, .me-name, .bar-main, .count-step > span, .cut-who, .table-label, .count-title-text, .side-score, .over-names, .stats-who > span, .pile-last')]
+          .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => `${e.className}: ${e.textContent}`)
+        const scroll = (document.querySelector('.gs:not(.gs-over)')?.scrollWidth ?? 0) > limit + 1 || document.documentElement.scrollWidth > limit + 1
+        return { off: off.slice(0, 4), cut, scroll }
+      })
+      if (found.off.length || found.cut.length || found.scroll) bad.push({ f, ...found })
+      await page.screenshot({ path: test.info().outputPath(`${f}-${w}.png`) })
+    }
+    expect(bad).toEqual([])
+    expect(errors).toEqual([])
+  })

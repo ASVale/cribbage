@@ -125,4 +125,27 @@ describe('the family as opponents', () => {
     expect(beatenIn({ ...base, mode: 'daily' })).toEqual([])
     expect(beatenIn({ ...base, seats: [base.seats[0], { ...base.seats[1], kind: 'human' }] })).toEqual([])
   })
+
+  it('counts the other side in pairs, never a partner or a mate', () => {
+    const me = { id: 'me', name: 'Me', avatar: 'preset:rachel', kind: 'human' as const }
+    const base = {
+      id: 'g', mode: 'bot' as const, startedAt: 0, endedAt: 1, config: { players: 4 as const, target: 121 as const, scoring: 'warn' as const, pairs: true },
+      seats: [me, opponentSeat('jack'), opponentSeat('adam'), opponentSeat('simon')],
+      mySeat: 0, scores: [121, 90, 121, 90], winner: 0, skunks: [0, 0, 0, 0] as (0 | 1 | 2)[], history: [],
+    }
+    // Seat 2 is my partner, so Adam is not beaten; Jack and Simon are.
+    expect(beatenIn(base).sort()).toEqual(['jack', 'simon'])
+    // The partner winning is my win too.
+    expect(beatenIn({ ...base, winner: 2 }).sort()).toEqual(['jack', 'simon'])
+    expect(beatenIn({ ...base, winner: 1 })).toEqual([])
+    expect(beatenIn({ ...base, winner: 3 })).toEqual([])
+    // Five in pairs: three seats, a mate on each of two.
+    const five = {
+      ...base, config: { players: 3 as const, target: 121 as const, scoring: 'warn' as const },
+      seats: [{ ...me, mate: opponentSeat('rachel') }, { ...opponentSeat('jack'), mate: opponentSeat('helena') }, opponentSeat('simon')],
+      scores: [121, 90, 80], winner: 0,
+    }
+    expect(beatenIn(five).sort()).toEqual(['helena', 'jack', 'simon'])
+    expect(beatenIn({ ...five, winner: 2 })).toEqual([])
+  })
 })

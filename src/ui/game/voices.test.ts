@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { SeatInfo } from '../../engine/types'
 import { TRIO_ENDS, TRIOS } from './trios'
-import { AFTER, BANTER, closingLines, openingLines } from './talk'
+import { AFTER, BANTER, closingLines, openingLines, WITHOUT_BEANS } from './talk'
 import {
-  bigHandLine, CAST, DOUBLE_SKUNKED_LINES, HELLO_LINES, LOST_LINES, pick, SKUNKED_LINES, voiceOf, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES,
+  bigHandLine, CAST, DOUBLE_SKUNKED_LINES, HELLO_LINES, LOST_LINES, NO_BEANS, pick, sayable, SKUNKED_LINES, voiceOf, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES,
   type CastId,
 } from './voices'
 
@@ -222,5 +222,49 @@ describe('lines for every pair and every three', () => {
     for (const id of [...CAST, 'santa' as const]) {
       expect(new Set([...WIN_LINES[id], WIN_SKUNK_LINES[id], WIN_DOUBLE_LINES[id], LOST_LINES[id], SKUNKED_LINES[id], DOUBLE_SKUNKED_LINES[id]]).size, id).toBe(7)
     }
+  })
+})
+
+describe('lines about beans, which belong to the bean hat', () => {
+  const strings = (x: unknown): string[] =>
+    typeof x === 'string' ? [x] : Array.isArray(x) ? x.flatMap(strings) : x && typeof x === 'object' ? Object.values(x).flatMap(strings) : []
+  const every = strings([BANTER, AFTER, TRIOS, TRIO_ENDS, HELLO_LINES, WIN_LINES, WIN_SKUNK_LINES, WIN_DOUBLE_LINES, LOST_LINES, SKUNKED_LINES, DOUBLE_SKUNKED_LINES])
+  const beany = (t: string) => /bean/i.test(t)
+
+  it('every line that mentions beans has one to say instead, with no beans in it, short, and unlike any other line', () => {
+    const lines = new Set(every)
+    for (const t of lines) if (beany(t)) expect(WITHOUT_BEANS[t], t).toBeTruthy()
+    for (const [from, to] of Object.entries(WITHOUT_BEANS)) {
+      expect(lines.has(from), `"${from}" is not a line any more`).toBe(true)
+      expect(beany(to), to).toBe(false)
+      expect(to.length, to).toBeLessThan(50)
+      expect(lines.has(to), `"${to}" is already a line`).toBe(false)
+    }
+    const news = Object.values(WITHOUT_BEANS)
+    expect(new Set(news.map(t => t.toLowerCase().replace(/[^a-z]/g, ''))).size).toBe(news.length)
+    for (const [from, to] of Object.entries(NO_BEANS)) expect(WITHOUT_BEANS[from]).toBe(to)
+  })
+
+  it('with the bean hat off nobody mentions beans, before or after any game for two or three; with it on the lines are as written', () => {
+    const tables = [...PAIRS, ...THREES].filter(t => t.includes('alex')).map(t => t.map(id => seat(id)))
+    let swaps = 0
+    for (const seats of tables) for (const g of ids.slice(0, 12)) {
+      const scenes: [on: { text: string }[], off: { text: string }[]][] = [[openingLines(seats, g)!, openingLines(seats, g, false)!]]
+      for (let w = 0; w < seats.length; w++) for (const level of [0, 1, 2]) {
+        const skunks = seats.map((_, s) => (s === w ? 0 : level))
+        scenes.push([closingLines(seats, w, skunks, g), closingLines(seats, w, skunks, g, false)])
+      }
+      for (const [on, off] of scenes) {
+        expect(off).toHaveLength(on.length)
+        for (const l of off) expect(beany(l.text) || l.text === 'Dinner.', l.text).toBe(false)
+        on.forEach((l, i) => { if (l.text !== off[i].text) swaps++ })
+      }
+    }
+    expect(swaps).toBeGreaterThan(50)
+    // Alex alone against a computer opponent, greeting and winning.
+    expect(sayable(WIN_LINES.alex[0], true)).toBe('Full of beans!')
+    expect(sayable(WIN_LINES.alex[0], false)).toBe('That one felt good!')
+    expect(closingLines([seat('alex', 'bot'), seat('fox')], 0, [0, 2], 'g', false)[0].text).toBe('A double skunk, fox! Tea all round.')
+    expect(closingLines([seat('alex', 'bot'), seat('fox')], 0, [0, 2], 'g')[0].text).toBe('A double skunk, fox! Beans all round.')
   })
 })

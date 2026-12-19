@@ -55,3 +55,36 @@ describe('opening a room while the online code is still loading', () => {
     expect(blocked).toHaveBeenCalledOnce()
   })
 })
+
+const lib = vi.hoisted(() => ({ joins: [] as string[], leaves: [] as (() => void)[] }))
+vi.mock('trystero', () => ({
+  joinRoom: (_config: unknown, id: string) => {
+    lib.joins.push(id)
+    return {
+      makeAction: () => ({ send: () => Promise.resolve(), onMessage: () => {} }),
+      onError: () => {}, onPeerJoin: () => {}, onPeerLeave: () => {},
+      leave: () => new Promise<void>(r => lib.leaves.push(r)),
+    }
+  },
+}))
+
+describe('joining a room this page is still leaving', () => {
+  it('waits for the leave to finish, and only for that room', async () => {
+    const { openRoom } = await import('./room')
+    const first = openRoom('game:BCDFG', null)
+    expect(lib.joins).toEqual(['crib-game:BCDFG'])
+    first.close()
+    // Try again straight away: the old room is not gone yet, so nothing is joined.
+    const again = openRoom('game:BCDFG', null)
+    openRoom('game:QRTVW', null)
+    expect(lib.joins).toEqual(['crib-game:BCDFG', 'crib-game:QRTVW'])
+    lib.leaves[0]()
+    await vi.waitFor(() => expect(lib.joins).toEqual(['crib-game:BCDFG', 'crib-game:QRTVW', 'crib-game:BCDFG']))
+    // Once it is gone, the next join is immediate.
+    again.close()
+    lib.leaves[1]()
+    await new Promise(r => setTimeout(r, 0))
+    openRoom('game:BCDFG', null)
+    expect(lib.joins).toHaveLength(4)
+  })
+})

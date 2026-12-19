@@ -1,12 +1,15 @@
 import { chooseAction } from '../ai/bot'
 import { headStart } from '../ai/family'
 import { createGame, createPosition, reduce, toRecord, viewFor, waitingFor } from '../engine/game'
-import type { Action, BotLevel, Card, GameConfig, GameMode, GameRecord, GameState, GameView, PlayerProfile, SeatInfo, ShuffleStyle } from '../engine/types'
+import { seatTable } from '../engine/table'
+import type {
+  Action, BotLevel, Card, GameConfig, GameMode, GameRecord, GameState, GameView, Mate, PlayerProfile, Players, SeatInfo, ShuffleStyle,
+} from '../engine/types'
 import type { Settings } from '../store/types'
 import { normalizeCode, randomCode, randomId, randomSeed, secureDice } from './codes'
 import { setInGame } from './invites'
 import { deviceLock, type SessionLock } from './lock'
-import { claimRecord, deviceKV, discardIf, isLive, readSaved, writeSaved, type KV } from './saved'
+import { claimRecord, deviceKV, discardIf, isLive, readSaved, seatLabel, writeSaved, type KV } from './saved'
 import { trysteroConnect, type Connect } from './transport'
 import {
   PROTOCOL, type DailyPicks, type Emote, type GameSession, type LobbyState, type SessionError, type SessionSnapshot,
@@ -45,6 +48,8 @@ const TICK_MS = 1_000
 const PING_MS = 4_000
 const LOST_MS = 12_000
 const FIND_MS = 15_000
+/** While finding the host, a fresh join at these times after the first if nobody has answered. */
+const FIND_RETRY_MS = [4_000, 9_000]
 /** A guest stops waiting for a silent host after this long online. Offline time does not count. */
 const GIVE_UP_MS = 600_000
 const BLOCKED_GRACE_MS = 4_000
@@ -73,13 +78,15 @@ const BOT_NAMES: Record<BotLevel, string> = { easy: 'Easy bot', medium: 'Medium 
 const ERRORS: SessionError[] = ['no-host', 'blocked', 'full', 'started', 'version', 'kicked', 'host-left', 'offline', 'taken', 'other-tab']
 
 /**
- * Natural pace: quick for acknowledgements, a beat for Can't go, a moment's thought for anything else. Done at the end
- * of a count waits long enough for the last combination scored to be seen held up.
+ * Natural pace: quick for acknowledgements, a beat for Can't go, a moment's thought for anything else. Each combination
+ * a computer player scores in a count is held up long enough for the others to read which cards made it and what it
+ * came to, and Done at the end waits as long for the last one.
  */
 export const naturalPause: BotPause = a =>
   a.type === 'ack' ? 250 + Math.random() * 250
-    : a.type === 'finish' ? 850 + Math.random() * 300
-      : a.type === 'go' || a.type === 'last' ? 700 + Math.random() * 400 : 600 + Math.random() * 600
+    : a.type === 'claim' ? 1500 + Math.random() * 400
+      : a.type === 'finish' ? 1500 + Math.random() * 300
+        : a.type === 'go' || a.type === 'last' ? 700 + Math.random() * 400 : 600 + Math.random() * 600
 
 const gameRoom = (code: string) => `game:${code}`
 const range = (n: number) => Array.from({ length: n }, (_, i) => i)
@@ -156,6 +163,12 @@ function botDriver(o: {
     if (timer) return
     const s = o.state()
     if (!s || s.phase === 'gameOver') return
+    // His heels are given at the cut now. A game saved before that can come back still waiting for the dealer to
+    // take them: they are given here, whoever deals, so nobody has to tap for them.
+    if (s.phase === 'heels' && s.starter !== null && !failed.has(`${s.rev}:heels`)) {
+      if (o.apply(s.dealer, { type: 'claim', cards: [s.starter] })) return schedule()
+      failed.add(`${s.rev}:heels`)
+    }
     for (const seat of waitingFor(s)) {
       const level = o.level(seat)
       if (!level || failed.has(`${s.rev}:${seat}`)) continue
@@ -180,6 +193,13 @@ function botDriver(o: {
     },
   }
 }
+
+/**
+ * The level a computer plays a seat at, or null when a person plays it. A seat shared with a person (`mate`) waits
+ * for the person; two computers on one seat play as one, at the main one's level.
+ */
+const botLevelOf = (s: SeatInfo): BotLevel | null =>
+  s.kind === 'bot' && (!s.mate || s.mate.kind === 'bot') ? s.botLevel ?? 'medium' : null
 
 /** Calls `fn` when the phone wakes up or comes back online. */
 function onWake(fn: () => void): () => void {
@@ -234,7 +254,7 @@ function runLocal(o: {
 
   const bots = botDriver({
     state: () => (closed || !started ? null : state),
-    level: seat => (state.seats[seat].kind === 'bot' ? state.seats[seat].botLevel ?? 'medium' : null),
+    level: seat => botLevelOf(state.seats[seat]),
     apply: (seat, action) => update(seat, action) === null,
     pause: o.botPause ?? naturalPause,
   })
@@ -300,6 +320,7 @@ function runLocal(o: {
     setConfig() {},
     addBot() {},
     removeSeat() {},
+    swapSeats() {},
     start() {},
     substituteBot() {},
     /** Stops the bots. The save stays, so the game can be continued from the home screen; discardSaved() abandons it. */
@@ -314,9 +335,22 @@ function runLocal(o: {
 
 // ---------------------------------------------------------------------------------------------
 // Host: runs the game, the only place the full state exists
+//
+// A place is a person in the room (an index into lobby.seats); a seat is a seat in the game. Before the game they are
+// the same. Once it starts the places hold the people in table order, and the person in place i plays seat
+// i % state.config.players: the same number everywhere except five in pairs, where places 3 and 4 share seats 0 and 1
+// with places 0 and 1. Connections, ready marks and who moved last are kept per place; the game, bot cover, rematch
+// wishes, links and emotes per seat, so the game screen can line them up with the view's seats.
+
+/** The seat with its mate as the main player and the main player as the mate. */
+const swapMate = ({ mate, ...main }: SeatInfo): SeatInfo => (mate ? { ...mate, mate: main } : main)
+
+/** Shown to the second person on a shared seat whose move came after their partner's. */
+const PARTNER_FIRST = 'Your partner moved first'
 
 interface HostPeer {
-  seat: number | null
+  /** The place this connection speaks for. */
+  place: number | null
   /** Verified device identity behind this connection. */
   user: string
   lastSeen: number
@@ -346,8 +380,13 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     : { code, config: initialConfig, seats: [me, ...range(initialConfig.players - 1).map(() => null)], ready: range(initialConfig.players).map(i => i === 0) }
   let state: GameState | null = resume?.state ?? null
   let endedAt = resume?.endedAt ?? null
+  const firstSeats = state?.config.players ?? lobby.config.players
   /** Per seat: the game rev just before the last action taken for that seat, by anyone. Older acts are stale. */
-  let lastActRev: number[] = resume?.lastActRev ?? range(lobby.config.players).map(() => -1)
+  let lastActRev: number[] = resume?.lastActRev ?? range(firstSeats).map(() => -1)
+  /** Per seat: the place that took that action (null for a bot), and per place the rev of its own last one. Not saved. */
+  let actedBy: (number | null)[] = range(firstSeats).map(() => null)
+  let placeActRev: number[] = range(lobby.config.players).map(() => -1)
+  /** Seats a bot covers for while their people are away. */
   const subs = new Set<number>(resume?.subs ?? [])
   /** Player id -> the verified device identity that holds that seat. Bound on first join; the id alone is public. */
   let users: Record<string, string> = { ...resume?.users }
@@ -357,8 +396,10 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
    * the room full. Someone who asks to join again is let in: being removed is not a ban.
    */
   const removed = new Set<string>()
-  let rematch: boolean[] = range(lobby.config.players).map(() => false)
-  let seatPeer: (string | null)[] = range(lobby.config.players).map(() => null)
+  /** Per seat. */
+  let rematch: boolean[] = range(firstSeats).map(() => false)
+  /** Per place: the connection of the person there. */
+  let placePeer: (string | null)[] = range(lobby.config.players).map(() => null)
   const peers = new Map<string, HostPeer>()
   let closed = false
   let started = false
@@ -381,18 +422,30 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   const startedAt = Date.now()
   const probeId = `probe-${String(startedAt).padStart(15, '0')}-${randomId()}`
 
-  const snap = snapshotStore({ ...blankSnapshot('online', true, lobby.config.players, code), mySeats: [0], lobby })
+  const snap = snapshotStore({ ...blankSnapshot('online', true, firstSeats, code), mySeats: [0], lobby })
+  /** Places in the room: people, once the game is on. */
   const players = () => lobby.config.players
+  const seatCount = () => (state ? state.config.players : players())
   const pause = deps.botPause ?? naturalPause
 
-  const seatsNow = (): (SeatInfo | null)[] => (state ? state.seats : lobby.seats)
-  const linkOf = (seat: number): 'ok' | 'lost' => {
-    const info = seatsNow()[seat]
-    if (seat === 0 || !info || info.kind === 'bot') return 'ok'
-    const p = seatPeer[seat]
-    return p && peers.get(p)?.alive ? 'ok' : 'lost'
+  /** The game seat played from a place; in the room, the place itself. */
+  const seatOf = (place: number) => (state ? place % state.config.players : place)
+  /** The places playing a seat: one, or two on a shared seat. */
+  const placesOf = (seat: number) => (state ? range(players()).filter(p => seatOf(p) === seat) : [seat])
+  /** The second person on a shared seat: their phone is shown the seat the other way round. */
+  const isMate = (place: number) => !!state && place >= state.config.players
+  /** The people on a seat who are not computer players: only they can be lost, or covered for. */
+  const humansOf = (seat: number) => placesOf(seat).filter(p => lobby.seats[p]?.kind === 'human')
+  const connected = (place: number) => {
+    const p = placePeer[place]
+    return place === 0 || (!!p && !!peers.get(p)?.alive)
   }
-  const links = () => range(players()).map(linkOf)
+  /** A seat is lost only when every person on it is: a partner still here keeps it going. */
+  const linkOf = (seat: number): 'ok' | 'lost' => {
+    const humans = humansOf(seat)
+    return humans.length === 0 || humans.some(connected) ? 'ok' : 'lost'
+  }
+  const links = () => range(seatCount()).map(linkOf)
   const send = (m: WireMessage, peer: string) => transport?.send(m, peer)
 
   function publish() {
@@ -416,28 +469,39 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
 
   // ---- outgoing
 
-  const recordFor = (seat: number) => toRecord(state!, 'online', seat, endedAt ?? Date.now())
+  /** On a shared seat each phone shows its own person as the seat's main player and the partner as the mate. */
+  const ownerFirst = (place: number, seats: SeatInfo[]) => seats.map((s, i) => (i === seatOf(place) ? swapMate(s) : s))
 
-  function sendView(seat: number) {
-    const p = seatPeer[seat]
-    if (!state || !p) return
-    // `acted` tells the guest which of its actions are in, so it neither loses nor repeats one after a reconnect.
-    send({ t: 'view', view: viewFor(state, seat), links: links(), rematch, acted: lastActRev[seat] }, p)
+  function recordFor(place: number): GameRecord {
+    const r = toRecord(state!, 'online', seatOf(place), endedAt ?? Date.now())
+    return isMate(place) ? { ...r, seats: ownerFirst(place, r.seats) } : r
   }
 
-  function sendEnd(seat: number) {
-    const p = seatPeer[seat]
-    if (state?.phase === 'gameOver' && p) send({ t: 'end', record: recordFor(seat) }, p)
+  function viewOf(place: number): GameView {
+    const v = viewFor(state!, seatOf(place))
+    return isMate(place) ? { ...v, seats: ownerFirst(place, v.seats) } : v
+  }
+
+  function sendView(place: number) {
+    const p = placePeer[place]
+    if (!state || !p) return
+    // `acted` tells the guest which of its actions are in, so it neither loses nor repeats one after a reconnect.
+    send({ t: 'view', view: viewOf(place), links: links(), rematch, acted: lastActRev[seatOf(place)] }, p)
+  }
+
+  function sendEnd(place: number) {
+    const p = placePeer[place]
+    if (state?.phase === 'gameOver' && p) send({ t: 'end', record: recordFor(place) }, p)
   }
 
   function broadcastViews() {
-    for (let s = 1; s < players(); s++) sendView(s)
+    for (let i = 1; i < players(); i++) sendView(i)
   }
 
   function broadcastLobby() {
-    for (let s = 1; s < players(); s++) {
-      const p = seatPeer[s]
-      if (p) send({ t: 'lobby', lobby, yourSeat: s }, p)
+    for (let i = 1; i < players(); i++) {
+      const p = placePeer[i]
+      if (p) send({ t: 'lobby', lobby, yourSeat: i }, p)
     }
   }
 
@@ -448,7 +512,8 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   const subLevel = (seat: number): BotLevel | null => {
     const info = state?.seats[seat]
     if (!info || seat === 0) return null
-    if (info.kind === 'bot') return info.botLevel ?? 'medium'
+    // Two computer players on one seat play as one, at the main one's level. One sharing a person's seat never plays.
+    if (humansOf(seat).length === 0) return info.botLevel ?? 'medium'
     return subs.has(seat) ? 'medium' : null
   }
 
@@ -459,12 +524,14 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     pause,
   })
 
-  /** Applies an action for a seat, whoever sent it. */
-  function applyFor(seat: number, action: Action): string | null {
+  /** Applies an action for a seat, whoever sent it: `by` is the place it came from, or null for a bot. */
+  function applyFor(seat: number, action: Action, by: number | null = null): string | null {
     if (!state) return 'The game has not started'
     const r = reduce(state, seat, action, secureDice)
     if (!r.ok) return r.error
     lastActRev = lastActRev.map((x, i) => (i === seat ? Math.max(x, state!.rev) : x))
+    actedBy[seat] = by
+    if (by !== null) placeActRev[by] = state.rev
     setState(r.state)
     return null
   }
@@ -480,18 +547,23 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     }
     save()
     broadcastViews()
-    if (ended) for (let s = 1; s < players(); s++) sendEnd(s)
+    if (ended) for (let i = 1; i < players(); i++) sendEnd(i)
     publish()
     bots.schedule()
   }
 
-  function newGame(seats: SeatInfo[]) {
-    state = createGame(lobby.config, seats, randomSeed(), { id: randomId(), now: Date.now(), dice: secureDice })
+  /** `config` and `seats` are the table (engine/table.ts): a rematch passes the last game's, so nobody moves. */
+  function newGame(config: GameConfig, seats: SeatInfo[]) {
+    state = createGame(config, seats, randomSeed(), { id: randomId(), now: Date.now(), dice: secureDice })
     endedAt = null
-    lastActRev = range(players()).map(() => -1)
-    rematch = range(players()).map(() => false)
+    const n = config.players
+    lastActRev = range(n).map(() => -1)
+    actedBy = range(n).map(() => null)
+    placeActRev = range(players()).map(() => -1)
+    rematch = range(n).map(() => false)
     subs.clear()
-    snap.set({ record: null })
+    const emotes = snap.get().emotes
+    snap.set({ record: null, emotes: emotes.length === n ? emotes : range(n).map(() => null) })
     save()
     broadcastViews()
     publish()
@@ -500,7 +572,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
 
   function checkRematch() {
     if (!state || state.phase !== 'gameOver') return
-    if (state.seats.every((s, i) => s.kind === 'bot' || rematch[i])) newGame(state.seats)
+    if (state.seats.every((_, i) => humansOf(i).length === 0 || rematch[i])) newGame(state.config, state.seats)
     else {
       broadcastViews()
       publish()
@@ -512,15 +584,18 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
    * A person's shuffle, kept on their seat in the room and in a game under way: every phone draws it when they deal.
    * It only changes what is shown, so it is put straight on the seat and is not a move in the game. True if it changed.
    */
-  function setShuffle(seat: number, shuffle: ShuffleStyle) {
-    const put = <T extends SeatInfo | null>(s: T, i: number): T =>
-      (i === seat && s && s.kind === 'human' && s.shuffle !== shuffle ? { ...s, shuffle } : s)
-    const inRoom = lobby.seats.map(put)
-    const inGame = state ? state.seats.map(put) : null
-    const roomChanged = inRoom.some((s, i) => s !== lobby.seats[i])
-    const gameChanged = !!state && inGame!.some((s, i) => s !== state!.seats[i])
-    if (roomChanged) lobby = { ...lobby, seats: inRoom }
-    if (gameChanged) state = { ...state!, seats: inGame! }
+  function setShuffle(place: number, shuffle: ShuffleStyle) {
+    const put = <T extends Mate | null>(s: T): T => (s && s.kind === 'human' && s.shuffle !== shuffle ? { ...s, shuffle } : s)
+    const inRoom = put(lobby.seats[place])
+    const roomChanged = inRoom !== lobby.seats[place]
+    if (roomChanged) lobby = { ...lobby, seats: lobby.seats.map((s, i) => (i === place ? inRoom : s)) }
+    if (!state) return roomChanged
+    // In the game the person is their seat's main player, or the mate on a shared seat.
+    const seat = seatOf(place)
+    const was = state.seats[seat]
+    const now = !isMate(place) ? put(was) : was.mate ? { ...was, mate: put(was.mate) } : was
+    const gameChanged = isMate(place) ? now.mate !== was.mate : now !== was
+    if (gameChanged) state = { ...state, seats: state.seats.map((s, i) => (i === seat ? now : s)) }
     return roomChanged || gameChanged
   }
 
@@ -534,14 +609,15 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
 
   // ---- incoming
 
-  function seatOf(id: string) {
-    return seatsNow().findIndex((s, i) => i > 0 && s?.kind === 'human' && s.id === id)
+  /** The place of a guest by player id, or -1. Places hold everyone, in the room and in the game. */
+  function placeOfId(id: string) {
+    return lobby.seats.findIndex((s, i) => i > 0 && s?.kind === 'human' && s.id === id)
   }
 
-  /** A lobby seat that empties releases its player id, so the seat can be taken afresh. */
-  function unbind(seat: number, byHost = false) {
-    const id = lobby.seats[seat]?.id
-    if (byHost && id && lobby.seats[seat]?.kind === 'human') {
+  /** A lobby place that empties releases its player id, so it can be taken afresh. */
+  function unbind(place: number, byHost = false) {
+    const id = lobby.seats[place]?.id
+    if (byHost && id && lobby.seats[place]?.kind === 'human') {
       removed.add(id)
       if (users[id]) removed.add(users[id])
     }
@@ -552,20 +628,20 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   function unseat(peerId: string, lost = true) {
     const p = peers.get(peerId)
     peers.delete(peerId)
-    if (!p || p.seat === null || seatPeer[p.seat] !== peerId) return
-    const seat = p.seat
-    seatPeer[seat] = null
+    if (!p || p.place === null || placePeer[p.place] !== peerId) return
+    const place = p.place
+    placePeer[place] = null
     if (!state) {
       if (lost) lobbyLostAt = Date.now()
-      unbind(seat)
-      lobby = { ...lobby, seats: lobby.seats.map((s, i) => (i === seat ? null : s)), ready: lobby.ready.map((r, i) => (i === seat ? false : r)) }
+      unbind(place)
+      lobby = { ...lobby, seats: lobby.seats.map((s, i) => (i === place ? null : s)), ready: lobby.ready.map((r, i) => (i === place ? false : r)) }
     }
     broadcast()
     publish()
     save()
   }
 
-  /** The player is back: their own moves again. */
+  /** The player is back (either one, on a shared seat): their own moves again. */
   function giveBack(seat: number) {
     if (subs.delete(seat)) save()
   }
@@ -583,44 +659,44 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
       removed.delete(profile.id)
       removed.delete(peer.user)
     }
-    let seat = seatOf(profile.id)
+    let place = placeOfId(profile.id)
     // Player ids are public (friend codes): a seated id belongs to the device that first joined with it.
     const bound = users[profile.id]
-    if (seat >= 0 && bound !== undefined && bound !== peer.user) return send({ t: 'refuse', error: 'taken' }, peerId)
-    // One device, one seat.
-    const other = Object.entries(users).find(([id, u]) => u === peer.user && id !== profile.id && seatOf(id) >= 0)
+    if (place >= 0 && bound !== undefined && bound !== peer.user) return send({ t: 'refuse', error: 'taken' }, peerId)
+    // One device, one place.
+    const other = Object.entries(users).find(([id, u]) => u === peer.user && id !== profile.id && placeOfId(id) >= 0)
     if (other) return send({ t: 'refuse', error: 'taken' }, peerId)
-    if (state && seat < 0) return send({ t: 'refuse', error: 'started' }, peerId)
+    if (state && place < 0) return send({ t: 'refuse', error: 'started' }, peerId)
     if (!state) {
-      if (seat < 0) seat = lobby.seats.indexOf(null)
-      if (seat < 0) return send({ t: 'refuse', error: 'full' }, peerId)
+      if (place < 0) place = lobby.seats.indexOf(null)
+      if (place < 0) return send({ t: 'refuse', error: 'full' }, peerId)
       const info: SeatInfo = { ...profile, kind: 'human', ...(shuffle && { shuffle }) }
       lobby = {
         ...lobby,
-        seats: lobby.seats.map((s, i) => (i === seat ? info : s)),
-        ready: lobby.ready.map((r, i) => (i === seat ? (lobby.seats[seat] ? r : false) : r)),
+        seats: lobby.seats.map((s, i) => (i === place ? info : s)),
+        ready: lobby.ready.map((r, i) => (i === place ? (lobby.seats[place] ? r : false) : r)),
       }
     }
-    // The newest connection of the same device takes the seat: that is how a reloaded phone gets back in.
-    const old = seatPeer[seat]
+    // The newest connection of the same device takes the place: that is how a reloaded phone gets back in.
+    const old = placePeer[place]
     if (old && old !== peerId) {
       const o = peers.get(old)
-      if (o) o.seat = null
+      if (o) o.place = null
     }
-    seatPeer[seat] = peerId
-    peer.seat = seat
+    placePeer[place] = peerId
+    peer.place = place
     users = { ...users, [profile.id]: peer.user }
     probing = false
     lastJoin = 0
-    giveBack(seat)
-    if (state && shuffle) setShuffle(seat, shuffle)
+    giveBack(seatOf(place))
+    if (state && shuffle) setShuffle(place, shuffle)
     deps.onPeer(profile, cleanDaily(m.daily) ?? {})
     if (state) {
-      sendView(seat)
-      sendEnd(seat)
+      sendView(place)
+      sendEnd(place)
       broadcastViews()
     } else {
-      send({ t: 'lobby', lobby, yourSeat: seat, daily: deps.dailyPicks() }, peerId)
+      send({ t: 'lobby', lobby, yourSeat: place, daily: deps.dailyPicks() }, peerId)
       broadcastLobby()
     }
     save()
@@ -628,16 +704,25 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     bots.schedule()
   }
 
-  function act(peerId: string, seat: number, m: Record<string, unknown>) {
+  function act(peerId: string, place: number, m: Record<string, unknown>) {
     if (!state) return
     const action = cleanAction(m.action)
     const rev = m.rev
     if (!action || typeof rev !== 'number' || !Number.isInteger(rev) || rev < 0) return
-    // From a future the host never sent, or older than the seat's last action (a repeat, or overtaken by a bot):
-    // just bring the guest up to date.
-    if (rev > state.rev || rev <= lastActRev[seat]) return sendView(seat)
+    // The seat comes from who sent it, never from the message: a guest can act only for its own seat.
+    const seat = seatOf(place)
+    // From a future the host never sent: just bring the guest up to date.
+    if (rev > state.rev) return sendView(place)
+    if (rev <= lastActRev[seat]) {
+      // Older than the seat's last action. A repeat of this phone's own, or overtaken by a bot, only needs the guest
+      // brought up to date. On a shared seat the partner may have moved first from the same view: say so, so the
+      // second phone knows its move was not taken.
+      const by = actedBy[seat]
+      if (by !== null && by !== place && rev > placeActRev[place]) send({ t: 'nack', error: PARTNER_FIRST, rev }, peerId)
+      return sendView(place)
+    }
     giveBack(seat)
-    const error = applyFor(seat, action)
+    const error = applyFor(seat, action, place)
     if (error) send({ t: 'nack', error, rev }, peerId)
   }
 
@@ -646,7 +731,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     const now = Date.now()
     let peer = peers.get(peerId)
     if (!peer) {
-      peer = { seat: null, user, lastSeen: now, alive: true, emoteAt: 0, window: now, count: 0 }
+      peer = { place: null, user, lastSeen: now, alive: true, emoteAt: 0, window: now, count: 0 }
       peers.set(peerId, peer)
     }
     if (now - peer.window >= 1_000) {
@@ -657,8 +742,8 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     peer.lastSeen = now
     if (!peer.alive) {
       peer.alive = true
-      if (peer.seat !== null && seatPeer[peer.seat] === peerId) {
-        giveBack(peer.seat)
+      if (peer.place !== null && placePeer[peer.place] === peerId) {
+        giveBack(seatOf(peer.place))
         broadcastViews()
         publish()
         bots.schedule()
@@ -671,33 +756,34 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     }
     if (raw.t === 'hello') return hello(peerId, peer, raw)
     if (raw.t === 'ping') return send({ t: 'pong' }, peerId)
-    const seat = peer.seat
-    if (seat === null || seatPeer[seat] !== peerId) return
+    const place = peer.place
+    if (place === null || placePeer[place] !== peerId) return
 
     switch (raw.t) {
       case 'act':
-        return act(peerId, seat, raw)
+        return act(peerId, place, raw)
       case 'ready':
         if (state || typeof raw.ready !== 'boolean') return
-        lobby = { ...lobby, ready: lobby.ready.map((r, i) => (i === seat ? raw.ready as boolean : r)) }
+        lobby = { ...lobby, ready: lobby.ready.map((r, i) => (i === place ? raw.ready as boolean : r)) }
         broadcastLobby()
         save()
         return publish()
       case 'emote': {
         const emote = cleanEmote(raw.emote)
+        const seat = seatOf(place)
         if (!emote || raw.seat !== seat || now - peer.emoteAt < EMOTE_GAP_MS) return
         peer.emoteAt = now
         snap.set({ emotes: bumpEmote(snap.get().emotes, seat, emote) })
-        for (const [id, p] of peers) if (id !== peerId && p.seat !== null) send({ t: 'emote', seat, emote }, id)
+        for (const [id, p] of peers) if (id !== peerId && p.place !== null) send({ t: 'emote', seat, emote }, id)
         return
       }
       case 'rematch':
         if (state?.phase !== 'gameOver') return
-        rematch = rematch.map((r, i) => r || i === seat)
+        rematch = rematch.map((r, i) => r || i === seatOf(place))
         return checkRematch()
       case 'style': {
         const shuffle = cleanShuffle(raw.shuffle)
-        if (shuffle && setShuffle(seat, shuffle)) restyled()
+        if (shuffle && setShuffle(place, shuffle)) restyled()
         return
       }
       case 'bye':
@@ -749,16 +835,16 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
    * dead, and nothing says so; then only leaving and joining the room again (fresh sockets, fresh announcements) works.
    */
   function stranded(now: number) {
-    const humans = range(players()).filter(s => s > 0 && seatsNow()[s]?.kind === 'human')
-    if (state) return state.phase !== 'gameOver' && humans.length > 0 && humans.every(s => linkOf(s) === 'lost')
-    return lobbyLostAt !== null && now - lobbyLostAt < LOBBY_REJOIN_MS && !humans.some(s => linkOf(s) === 'ok')
+    const humans = range(players()).filter(p => p > 0 && lobby.seats[p]?.kind === 'human')
+    if (state) return state.phase !== 'gameOver' && humans.length > 0 && !humans.some(connected)
+    return lobbyLostAt !== null && now - lobbyLostAt < LOBBY_REJOIN_MS && !humans.some(connected)
   }
 
   function reopen() {
     transport?.close()
     transport = null
     peers.clear()
-    seatPeer = seatPeer.map(() => null)
+    placePeer = placePeer.map(() => null)
     try {
       open()
     } catch {
@@ -781,7 +867,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
       if (p.alive && now - p.lastSeen > LOST_MS) {
         p.alive = false
         changed = true
-        if (!state && p.seat !== null) unseat(id)
+        if (!state && p.place !== null) unseat(id)
       }
     }
     if (probing && now - startedAt > PROBE_MS) probing = false
@@ -816,7 +902,13 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     bots.schedule()
   })
 
-  /** A different number of seats: everyone who still fits stays, people before bots, in their current order. */
+  /** Each connection's place, after the places were moved about. */
+  function movePeers(next: (string | null)[]) {
+    placePeer = next
+    for (const [id, p] of peers) p.place = next.indexOf(id) > 0 ? next.indexOf(id) : null
+  }
+
+  /** A different number of places: everyone who still fits stays, people before bots, in their current order. */
   function resize(c: GameConfig) {
     const n = c.players
     const taken = range(lobby.config.players).filter(i => i > 0 && lobby.seats[i])
@@ -826,20 +918,14 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     for (const i of taken) {
       if (keep.has(i)) continue
       unbind(i, true)
-      if (!seatPeer[i]) continue
-      send({ t: 'refuse', error: 'kicked' }, seatPeer[i]!)
-      peers.delete(seatPeer[i]!)
+      if (!placePeer[i]) continue
+      send({ t: 'refuse', error: 'kicked' }, placePeer[i]!)
+      peers.delete(placePeer[i]!)
     }
     const seats: (SeatInfo | null)[] = [lobby.seats[0], ...range(n - 1).map(k => (kept[k] !== undefined ? lobby.seats[kept[k]] : null))]
     const ready = [true, ...range(n - 1).map(k => (kept[k] !== undefined ? lobby.ready[kept[k]] : false))]
-    const sp = [null, ...range(n - 1).map(k => (kept[k] !== undefined ? seatPeer[kept[k]] : null))]
-    seatPeer = sp
-    for (const [id, p] of peers) p.seat = sp.indexOf(id) > 0 ? sp.indexOf(id) : null
+    movePeers([null, ...range(n - 1).map(k => (kept[k] !== undefined ? placePeer[kept[k]] : null))])
     lobby = { ...lobby, config: c, seats, ready }
-    reset(n)
-  }
-
-  const reset = (n: number) => {
     rematch = range(n).map(() => false)
     lastActRev = range(n).map(() => -1)
     snap.set({ emotes: range(n).map(() => null) })
@@ -851,12 +937,12 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     act(seat, action) {
       if (seat !== 0) return 'Not your seat'
       if (!started || closed) return 'Not connected'
-      return applyFor(0, action)
+      return applyFor(0, action, 0)
     },
     emote(seat, emote) {
       if (seat !== 0 || !cleanEmote(emote) || !started) return
       snap.set({ emotes: bumpEmote(snap.get().emotes, 0, emote) })
-      for (const [id, p] of peers) if (p.seat !== null) send({ t: 'emote', seat: 0, emote }, id)
+      for (const [id, p] of peers) if (p.place !== null) send({ t: 'emote', seat: 0, emote }, id)
     },
     setReady() {},
     requestRematch() {
@@ -888,29 +974,50 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     removeSeat(seat) {
       if (state || closed || seat < 1 || seat >= players() || !lobby.seats[seat]) return
       unbind(seat, true)
-      const p = seatPeer[seat]
+      const p = placePeer[seat]
       if (p) {
         send({ t: 'refuse', error: 'kicked' }, p)
         peers.delete(p)
-        seatPeer[seat] = null
+        placePeer[seat] = null
       }
       lobby = { ...lobby, seats: lobby.seats.map((s, i) => (i === seat ? null : s)), ready: lobby.ready.map((r, i) => (i === seat ? false : r)) }
       broadcastLobby()
       publish()
       save()
     },
+    swapSeats(a, b) {
+      const ok = (x: number) => Number.isInteger(x) && x >= 1 && x < players()
+      if (state || closed || !ok(a) || !ok(b) || a === b) return
+      // A person takes their ready mark and connection with them; each guest is told its new place.
+      const swap = <T>(xs: T[]) => xs.map((x, i) => (i === a ? xs[b] : i === b ? xs[a] : x))
+      lobby = { ...lobby, seats: swap(lobby.seats), ready: swap(lobby.ready) }
+      movePeers(swap(placePeer))
+      snap.set({ emotes: swap(snap.get().emotes) })
+      broadcastLobby()
+      publish()
+      save()
+    },
     start() {
       if (state || closed || !started) return
-      // Two at the table are enough. A seat nobody took is closed, and the game is for those who are here.
+      // Two to six at the table. A place nobody took is closed, and the game is for those who are here.
       const taken = range(players()).filter(i => lobby.seats[i])
       if (taken.length < 2 || !taken.every(i => lobby.ready[i])) return
       if (taken.some(s => linkOf(s) === 'lost')) return
-      if (taken.length < players()) resize({ ...lobby.config, players: taken.length as 2 | 3 })
+      // Seat them, in pairs if chosen, and keep the places in table order from now on: place i plays seat i % players.
+      const { players: _, ...setup } = lobby.config
+      const table = seatTable(setup, taken.map(i => lobby.seats[i]!))
+      const from = table.order.map(k => taken[k])
+      lobby = {
+        ...lobby, config: { ...lobby.config, players: from.length as Players }, seats: from.map(i => lobby.seats[i]), ready: from.map(i => lobby.ready[i]),
+      }
+      movePeers(from.map(i => placePeer[i]))
       probing = false
-      newGame(lobby.seats as SeatInfo[])
+      broadcastLobby()
+      newGame(table.config, table.seats)
     },
     substituteBot(seat) {
-      if (!state || seat < 1 || seat >= players() || state.seats[seat].kind !== 'human' || linkOf(seat) !== 'lost') return
+      // Only when everyone on the seat is away: a partner who is here plays it.
+      if (!state || seat < 1 || seat >= state.config.players || humansOf(seat).length === 0 || linkOf(seat) !== 'lost') return
       subs.add(seat)
       save()
       bots.schedule()
@@ -918,7 +1025,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     leave() {
       if (closed) return
       if (started) {
-        for (const [id, p] of peers) if (p.seat !== null) send({ t: 'refuse', error: 'host-left' }, id)
+        for (const [id, p] of peers) if (p.place !== null) send({ t: 'refuse', error: 'host-left' }, id)
         discardIf(kv, s => s.kind === 'host' && s.code === code)
         setInGame(false)
       }
@@ -966,6 +1073,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   let gaveDaily = false
   let endMsg: unknown = null
   let findTimer: ReturnType<typeof setTimeout> | null = null
+  let findRetry: ReturnType<typeof setTimeout> | null = null
   let tick: ReturnType<typeof setInterval> | null = null
   let stopWake = () => {}
 
@@ -994,19 +1102,23 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
 
   function fail(error: SessionError) {
     if (closed) return
-    stop()
+    // Nothing is left to send, so the room is left at once: "Try again" can then join it afresh without delay.
+    stop(false)
     snap.set({ status: 'failed', error })
     if (error !== 'no-host' && error !== 'blocked' && error !== 'offline' && error !== 'other-tab') dropSave()
   }
 
-  function stop() {
+  /** `linger`: give a last message (bye) time to leave before the room is closed. */
+  function stop(linger: boolean) {
     closed = true
     if (findTimer) clearTimeout(findTimer)
+    if (findRetry) clearTimeout(findRetry)
     if (retry) clearTimeout(retry)
     if (tick) clearInterval(tick)
     stopWake()
     const t = transport
-    if (t) setTimeout(() => t.close(), CLOSE_DELAY_MS)
+    if (t && linger) setTimeout(() => t.close(), CLOSE_DELAY_MS)
+    else t?.close()
     if (started) setInGame(false)
     release?.()
   }
@@ -1016,6 +1128,21 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     findTimer = setTimeout(() => {
       if (!found) fail(isOffline() ? 'offline' : blocked ? 'blocked' : 'no-host')
     }, ms)
+  }
+
+  /**
+   * While no host has answered, join the room afresh a couple of times before the verdict. A first join can meet a
+   * host that still holds this page's previous connection (Trystero reuses one peer id per page, as after being
+   * removed and tapping Try again), and then nothing ever answers that join. Stops as soon as a host answers.
+   */
+  function retryFinding(i = 0) {
+    if (i >= FIND_RETRY_MS.length) return
+    findRetry = setTimeout(() => {
+      findRetry = null
+      if (closed || found) return
+      freshRoom()
+      retryFinding(i + 1)
+    }, FIND_RETRY_MS[i] - (FIND_RETRY_MS[i - 1] ?? 0))
   }
 
   function open() {
@@ -1037,8 +1164,9 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     t.onMessage((m, p, u) => t === transport && onMessage(m, p, u))
     t.onBlocked(() => {
       if (t !== transport) return
+      // Only the first time: a fresh room opened while finding must not push the verdict back.
+      if (!found && !blocked) startFindTimer(BLOCKED_GRACE_MS)
       blocked = true
-      if (!found) startFindTimer(BLOCKED_GRACE_MS)
     })
   }
 
@@ -1079,6 +1207,8 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     if (retry) clearTimeout(retry)
     retry = null
     if (findTimer) clearTimeout(findTimer)
+    if (findRetry) clearTimeout(findRetry)
+    findRetry = null
     found = true
   }
 
@@ -1152,7 +1282,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
           else sendPending()
         } else if (pending && wasLost) sendPending()
         // The save stays until the result has arrived, so a phone that reloads at the end still gets it.
-        if (!record || !over) saveGuest(view.seats.map(s => s.name), [...view.scores], 'game')
+        if (!record || !over) saveGuest(view.seats.map(seatLabel), [...view.scores], 'game')
         takeEnd()
         return
       }
@@ -1266,6 +1396,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     setInGame(true)
     open()
     startFindTimer(FIND_MS)
+    retryFinding()
   })
 
   return {
@@ -1298,13 +1429,14 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     setConfig() {},
     addBot() {},
     removeSeat() {},
+    swapSeats() {},
     start() {},
     substituteBot() {},
     leave() {
       if (closed) return
       toHost({ t: 'bye' })
       const wasStarted = started
-      stop()
+      stop(true)
       if (wasStarted) dropSave()
     },
   }

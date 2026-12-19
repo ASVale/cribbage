@@ -1,7 +1,10 @@
 import { useMemo, useState, type FormEvent } from 'react'
-import type { PlayerProfile } from '../../engine/types'
+import { sameSide } from '../../engine/sides'
+import type { GameRecord, PlayerProfile } from '../../engine/types'
+import { iWon, opponentsOf, partnersOf } from '../../store/mine'
 import { trophyHolder } from '../../store/league'
 import type { Friend } from '../../store/types'
+import { useCribName } from '../cribName'
 import { Avatar, Icon, Sheet } from '../kit'
 import {
   addFriend, quickStats, friendCode, friendUrl, parseFriendCode, removeFriend, useAppData,
@@ -129,14 +132,17 @@ function AddSheet({ open, onClose, onFound }: { open: boolean; onClose: () => vo
 
 export function FriendPage({ id }: { id: string }) {
   const data = useAppData()
+  const cn = useCribName()
   const friend = data.friends.find(f => f.id === id)
   const [confirm, setConfirm] = useState(false)
   const s = useMemo(() => quickStats(data.records, { ...ALL, opponentId: id }), [data.records, id])
-  const together = useMemo(() => data.records.filter(r => r.seats.some((x, i) => x.id === id && i !== r.mySeat))
+  // Head to head is only games where they were on another side. Games as partners are counted apart.
+  const together = useMemo(() => data.records.filter(r => opponentsOf(r).some(x => x.id === id))
     .sort((a, b) => b.endedAt - a.endedAt), [data.records, id])
+  const partnered = useMemo(() => data.records.filter(r => partnersOf(r).some(x => x.id === id)).length, [data.records, id])
   const games = together.slice(0, 10)
-  const myWins = together.filter(r => r.winner === r.mySeat).length
-  const theirWins = together.filter(r => r.seats[r.winner]?.id === id).length
+  const myWins = together.filter(iWon).length
+  const theirWins = together.filter(r => winsFor(r, id)).length
 
   if (!friend) return (
     <Page><TopBar title="Friend" back="#/friends" />
@@ -152,7 +158,7 @@ export function FriendPage({ id }: { id: string }) {
         <p className="dim small">Friends since {new Date(friend.addedAt).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</p>
       </div>
 
-      <H2H me={data.profile!} friend={friend} wins={myWins} losses={theirWins} />
+      <H2H me={data.profile!} friend={friend} wins={myWins} losses={theirWins} partnered={partnered} />
       <button className="btn primary big wide" onClick={() => challenge(friend.id)}><Icon name="swords" size={22} />Challenge</button>
 
       {s.games > 0 ? (
@@ -165,7 +171,7 @@ export function FriendPage({ id }: { id: string }) {
           <Section title="Averages">
             <div className="kv">
               <div><span>Hand</span><span>{fixed(s.avgHand)}</span></div>
-              <div><span>Crib</span><span>{fixed(s.avgCrib)}</span></div>
+              <div><span>{cn('Crib')}</span><span>{fixed(s.avgCrib)}</span></div>
               <div><span>Pegging a deal</span><span>{fixed(s.avgPeg)}</span></div>
               <div><span>Skunks given / taken</span><span>{s.skunksGiven} / {s.skunksTaken}</span></div>
               <div><span>Biggest win</span><span>{s.biggestWin ?? '–'}</span></div>
@@ -191,7 +197,11 @@ export function FriendPage({ id }: { id: string }) {
   )
 }
 
-function H2H({ me, friend, wins, losses }: { me: PlayerProfile; friend: Friend; wins: number; losses: number }) {
+/** Whether the side that won includes this person (on a seat or sharing one). */
+const winsFor = (r: GameRecord, id: string) =>
+  r.seats.some((s, i) => (s.id === id || s.mate?.id === id) && sameSide(r.config, i, r.winner))
+
+function H2H({ me, friend, wins, losses, partnered }: { me: PlayerProfile; friend: Friend; wins: number; losses: number; partnered: number }) {
   return (
     <div className="panel stack">
       <div className="h2h">
@@ -205,6 +215,7 @@ function H2H({ me, friend, wins, losses }: { me: PlayerProfile; friend: Friend; 
         </div>
       )}
       <p className="dim small" style={{ textAlign: 'center' }}>Head to head, games won</p>
+      {partnered > 0 && <p className="dim small" style={{ textAlign: 'center' }}>Played together: {partnered}</p>}
     </div>
   )
 }

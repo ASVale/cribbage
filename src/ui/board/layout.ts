@@ -30,10 +30,13 @@ export interface BoardLayout {
 
 export const BOARD_W = 400
 
+/** How many tracks a board can have: one per side, so up to six. */
+export type Tracks = 2 | 3 | 4 | 5 | 6
+
 const cache = new Map<string, BoardLayout>()
 
 /** `tall`: wider row spacing, larger holes and pegs, for tall phones where the board can be about 200px high. */
-export function boardLayout(target: 121 | 61, tracks: 2 | 3, tall = false): BoardLayout {
+export function boardLayout(target: 121 | 61, tracks: Tracks, tall = false): BoardLayout {
   const key = `${target}:${tracks}:${tall}`
   const hit = cache.get(key)
   if (hit) return hit
@@ -42,8 +45,13 @@ export function boardLayout(target: 121 | 61, tracks: 2 | 3, tall = false): Boar
   const lane = long ? 35 : 15          // holes out, back, and up the middle
   const far = 10                       // holes on the far turn
   const home = lane
-  const ts = long ? (tracks === 3 ? (tall ? 12 : 9.5) : (tall ? 17 : 14)) : (tracks === 3 ? (tall ? 15 : 12) : (tall ? 20 : 16))   // track spacing
-  const rIn = long ? (tall ? 13 : 10) : (tall ? 16 : 13)   // inside radius of the tight turn
+  // Two and three tracks keep the spacing they have always had. From four, the lanes pack tighter and the turn is
+  // a little smaller, so that six tracks still fit a board no taller than a phone can spare.
+  const many = tracks > 3
+  const ts = many
+    ? (long ? (tall ? [10.4, 9.6, 9] : [8.6, 8, 7.5]) : (tall ? [11.4, 10.4, 9.6] : [9.4, 8.8, 8.2]))[tracks - 4]
+    : long ? (tracks === 3 ? (tall ? 12 : 9.5) : (tall ? 17 : 14)) : (tracks === 3 ? (tall ? 15 : 12) : (tall ? 20 : 16))   // track spacing
+  const rIn = many ? (long ? (tall ? 11 : 10) : (tall ? 11.5 : 10.5)) : long ? (tall ? 13 : 10) : (tall ? 16 : 13)   // inside radius of the tight turn
   const span = (tracks - 1) * ts
   const edge = 9
   const margin = long ? 13 : 15
@@ -117,7 +125,7 @@ export function boardLayout(target: 121 | 61, tracks: 2 | 3, tall = false): Boar
   const layout: BoardLayout = {
     w: W, h, holes, start, finish, paths, marks,
     holeR: tall ? Math.min(2.45, p * 0.24) : Math.min(2.1, p * 0.22),
-    pegR: tall ? Math.min(4.3, ts * 0.38, p * 0.43) : Math.min(3.6, ts * 0.38, p * 0.41),
+    pegR: tall ? Math.min(4.3, ts * (many ? 0.4 : 0.38), p * 0.43) : Math.min(3.6, ts * (many ? 0.4 : 0.38), p * 0.41),
   }
   cache.set(key, layout)
   return layout
@@ -125,9 +133,11 @@ export function boardLayout(target: 121 | 61, tracks: 2 | 3, tall = false): Boar
 
 /** Where a peg sits for a score. Score 0 is a start hole (one per peg). */
 export function holeFor(layout: BoardLayout, track: number, score: number, peg: 0 | 1, target: number): Pt {
-  if (score <= 0) return layout.start[track][peg]
+  // A track the board does not have (a stale score list for a moment) reads as the last one, never past the end.
+  const t = Math.max(0, Math.min(track, layout.holes.length - 1))
+  if (score <= 0) return layout.start[t][peg]
   if (score >= target) return layout.finish
-  return layout.holes[track][score - 1]
+  return layout.holes[t][Math.min(score, target - 1) - 1]
 }
 
 /** Every hole a peg passes on its way from one score to another, the destination included. */

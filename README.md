@@ -15,7 +15,8 @@ A cribbage game for phones. Play friends online, pass one phone round, or play t
 1. One player opens Online and creates a room. Their phone runs the game, so it must stay on and open.
 2. They share the link, the QR code or the five-letter room code.
 3. The others join. On an iPhone, links open in Safari, so type the code if you use the home screen app.
-4. The host starts as soon as one other player is in and ready, for a two-player game, or waits for a third. Nobody chooses a number of players.
+4. The host starts as soon as one other player is in and ready, or waits for more: a room holds up to six. Nobody chooses a number of players.
+5. With four or more in the room the host can switch on pairs, tap two people to swap them, or mix the pairs. Four or six play as partners with a hand each and one score. With five, each pair shares one hand and the fifth player plays alone.
 
 If the host takes someone out of the room, that phone is told and the seat is free for the next person. It is not a ban: Try again on that phone goes back to the same room.
 
@@ -76,7 +77,9 @@ From 1 December to 5 January the app dresses up by itself, going by the phone's 
 - To cut the deck, hold it, slide along it and let go.
 - The daily hand has an Explain button: it shows why the best throw beats yours, by fifteens, pairs, runs, flush and nobs, in the hand and in the crib.
 - Aces are low: they count 1 and run with 2 and 3, never with a king.
-- Hands and cribs do not count themselves. Tap the cards that score, then Score, then Done.
+- Two to six can play, on one phone, against the computer or online, alone or in pairs from four.
+- Hands and cribs do not count themselves. Tap the cards that score, then Score, then Done. His heels are the exception: the dealer's two are pegged as the jack is turned.
+- Call it the crib or the box: choose under Profile, Play. It changes the words on that phone only.
 - The host picks what happens to points missed in the count: a warning, points lost, or muggins.
 - Games, friends and stats are stored on each phone. Profile has backup and restore.
 - There is no game server. Free public relays help phones find each other, then they talk directly.

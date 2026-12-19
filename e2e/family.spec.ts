@@ -61,7 +61,7 @@ test('play the family: a real game against one of them, and what a win saves', a
 
   await playOut(p)
   const scores = await scoresOf(p)
-  const won = scores[0] === 61
+  const won = (await p.page.locator('.over-hero h1').innerText()).startsWith('You')
   console.log('against Jack:', scores, won ? 'won' : 'lost')
   await expect(page.locator('.last-words')).toBeVisible({ timeout: 15_000 })
   const words = await page.locator('.last-words .quip-text').allInnerTexts()
@@ -145,7 +145,7 @@ test('the ladder: youngest first, only the next one can be played, and a win ope
   await expect(page.locator('.me-score')).toHaveText('0')
   await playOut(p)
   const scores = await scoresOf(p)
-  const won = scores[0] === 61
+  const won = (await p.page.locator('.over-hero h1').innerText()).startsWith('You')
   console.log('ladder, against Jack:', scores, won ? 'won' : 'lost')
   await expect(page.locator('.last-words')).toBeVisible({ timeout: 15_000 })
   const news = page.locator('[data-news="step-up"]')

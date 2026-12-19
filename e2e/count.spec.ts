@@ -196,3 +196,14 @@ test('on a short screen a row somebody else has just scored is brought into view
   }
   await page.close()
 })
+
+test('with the setting on box, the crib count and its tray say box', async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })
+  await page.goto('/src/ui/game/gallery.html?f=crib2&crib=box')
+  await expect(page.locator('.count-panel[data-count="crib"]')).toBeVisible()
+  await expect(page.locator('.count-title')).toHaveText('Your box')
+  await expect(page.locator('.count-tray-cap')).toHaveText('Box')
+  await expect(page.locator('.count-step').last()).toHaveText('Box')
+  expect(await page.locator('.count-panel').innerText()).not.toMatch(/crib/i)
+  await page.close()
+})

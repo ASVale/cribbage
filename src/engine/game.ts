@@ -4,6 +4,7 @@ import type {
 } from './types'
 import { byRank, handCombos, JACK, matchSelection, pegCombos, rankOf, remaining, sumPoints, valueOf } from './score'
 import { shuffled, shuffledWith, type Dice } from './rng'
+import { dealtTo, sameSide, sideOf, sideSeats, throwsOf } from './sides'
 
 const FULL_DECK: Card[] = Array.from({ length: 52 }, (_, i) => i)
 const STATE_EVENTS = 200
@@ -74,13 +75,15 @@ function emit(s: GameState, e: EventBody) {
   if (s.events.length > STATE_EVENTS) s.events.splice(0, s.events.length - STATE_EVENTS)
 }
 
-/** Peg points, capped at the target. Reaching the target ends the game at once. */
+/** Peg points, capped at the target. Reaching the target ends the game at once. Partners share a score, kept on both seats. */
 function peg(s: GameState, seat: number, points: number, reason: 'heels' | 'peg' | 'hand' | 'crib' | 'muggins') {
   if (points <= 0 || s.winner !== null) return
   const from = s.scores[seat]
   const to = Math.min(s.config.target, from + points)
-  s.prevScores[seat] = from
-  s.scores[seat] = to
+  for (const x of sideSeats(s.config, sideOf(s.config, seat))) {
+    s.prevScores[x] = from
+    s.scores[x] = to
+  }
   emit(s, { type: 'points', seat, points, from, to, reason })
   if (s.history.length) current(s).scoresAfter = [...s.scores]
   if (to >= s.config.target) {
@@ -117,21 +120,21 @@ function blank(config: GameConfig, seats: SeatInfo[], seed: number, opts: { id?:
 
 function startDeal(s: GameState, dealer: number, dice?: Dice, seat0?: Card[]) {
   const p = s.config.players
-  const size = p === 2 ? 6 : 5
+  const size = (seat: number) => dealtTo(s.config, dealer, seat)
   const [deck, rng] = shuffle(FULL_DECK.filter(c => !seat0?.includes(c)), s.rng, dice)
   s.rng = rng
   s.dealer = dealer
   s.dealNo++
   s.hands = range(p).map(() => [])
-  for (let i = 0; i < size; i++)
+  for (let i = 0; i < 6; i++)
     for (let k = 1; k <= p; k++) {
       const seat = (dealer + k) % p
-      s.hands[seat].push(seat === 0 && seat0 ? seat0[i] : deck.pop()!)
+      if (i < size(seat)) s.hands[seat].push(seat === 0 && seat0 ? seat0[i] : deck.pop()!)
     }
   s.crib = p === 3 ? [deck.pop()!] : []
   s.deck = deck
   Object.assign(s, {
-    phase: 'discard', discarded: range(p).map(() => false), starter: null, played: [], series: 0, count: 0,
+    phase: 'discard', discarded: range(p).map(x => size(x) === 4), starter: null, played: [], series: 0, count: 0,
     turn: nextSeat(s, dealer), gone: range(p).map(() => false), claim: null,
   })
   s.history.push({
@@ -160,13 +163,14 @@ export function createPosition(p: {
   config: GameConfig; seats: SeatInfo[]; seed: number; dealer: number; scores: number[]; seat0Cards: Card[]; id?: string; now?: number; dice?: Dice
 }): GameState {
   const s = blank(p.config, p.seats, p.seed, p)
-  const size = p.config.players === 2 ? 6 : 5
+  const dealer = clamp(p.dealer, 0, p.config.players - 1)
+  const size = dealtTo(p.config, dealer, 0)
   if (cardList(p.seat0Cards, 6)?.length !== size) throw new Error(`createPosition: seat 0 needs ${size} distinct cards`)
   s.cuts = s.cuts.map(() => null)
   s.cutPending = []
   s.scores = p.scores.map(x => clamp(x, 0, p.config.target - 1))
   s.prevScores = [...s.scores]
-  startDeal(s, clamp(p.dealer, 0, p.config.players - 1), p.dice, [...p.seat0Cards])
+  startDeal(s, dealer, p.dice, [...p.seat0Cards])
   return s
 }
 
@@ -310,7 +314,7 @@ function apply(s: GameState, seat: number, a: Action, dice?: Dice): string | nul
     case 'discard': {
       if (a.type !== 'discard') return 'Expected a discard'
       const cards = cardList(a.cards)
-      if (!cards || cards.length !== (s.config.players === 2 ? 2 : 1)) return 'Wrong number of cards'
+      if (!cards || cards.length !== throwsOf(s.config, s.dealer, seat)) return 'Wrong number of cards'
       if (!cards.every(c => s.hands[seat].includes(c))) return 'Card not held'
       s.hands[seat] = s.hands[seat].filter(c => !cards.includes(c))
       s.crib = [...s.crib, ...cards].sort(byRank)
@@ -328,10 +332,17 @@ function apply(s: GameState, seat: number, a: Action, dice?: Dice): string | nul
       const [starter] = s.deck.splice(clamp(a.index, 0, s.deck.length - 1), 1)
       s.starter = rec.starter = starter
       emit(s, { type: 'starter', card: starter })
-      if (rankOf(starter) === JACK) s.phase = 'heels'
-      else startPlay(s)
+      if (rankOf(starter) === JACK) {
+        // His heels: two for the dealer, given at once. Nobody has to tap for them, so nobody can miss them.
+        emit(s, { type: 'claimed', seat: s.dealer, combos: [{ kind: 'heels', cards: [starter], points: 2 }] })
+        rec.heels = true
+        peg(s, s.dealer, 2, 'heels')
+        if (s.winner !== null) return null
+      }
+      startPlay(s)
       return null
     }
+    // Only a game saved before heels were given at the cut can still be waiting here.
     case 'heels': {
       if (a.type === 'finish') return 'Take his heels first'
       if (a.type !== 'claim') return 'Expected a claim'
@@ -393,7 +404,7 @@ function apply(s: GameState, seat: number, a: Action, dice?: Dice): string | nul
       if (s.winner !== null) return null
       if (s.config.scoring === 'muggins') {
         s.phase = 'muggins'
-        c.pending = range(s.config.players - 1).map(k => nextSeat(s, seat, k + 1))
+        c.pending = range(s.config.players - 1).map(k => nextSeat(s, seat, k + 1)).filter(x => !sameSide(s.config, x, seat))
       } else toReveal(s)
       return null
     }
@@ -537,7 +548,7 @@ export function toRecord(s: GameState, mode: GameMode, mySeat: number, endedAt: 
   return {
     id: s.id, mode, startedAt: s.startedAt, endedAt, config: { ...s.config }, seats: s.seats.map(x => ({ ...x })), mySeat,
     scores: [...s.scores], winner,
-    skunks: s.scores.map((x, i) => (i === winner ? 0 : skunkLevel(x, s.config.target))),
+    skunks: s.scores.map((x, i) => (winner >= 0 && sameSide(s.config, i, winner) ? 0 : skunkLevel(x, s.config.target))),
     history: s.history.map(cloneRecord),
   }
 }

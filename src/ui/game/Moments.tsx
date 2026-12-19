@@ -1,21 +1,27 @@
 import { present, snowflake, sprout } from '../kit/festive'
 import { Fragment, useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { sameSide, sideOf } from '../../engine/sides'
 import type { GameEvent, GameView, PlayerProfile, SeatInfo } from '../../engine/types'
 import { hush, speak } from '../feedback'
 import { Avatar } from '../kit'
 import { bean } from '../kit/people'
+import { useCribName } from '../cribName'
 import { possessive } from './model'
 import { bigHandLine, VOICE_STYLE, type Line } from './voices'
 import './moments.css'
 
-/** A line with its speaker's picture. `aloud` is set on the phone that should read it out. */
-export interface SpokenLine extends Line { profile: PlayerProfile; aloud: boolean }
+/** A line with its speaker's picture. `aloud` is set on the phone that should read it out. `side` colours it (else the seat). */
+export interface SpokenLine extends Line { profile: PlayerProfile; aloud: boolean; side?: number }
+
+/** One side at a table of four or more: one person, or the two of a pair. */
+export interface VsSide { side: number; people: { profile: PlayerProfile; seat: number }[] }
 
 /** A short scene over the game. The versus screen and the perfect hand take taps: one tap closes them. */
 export type Moment =
-  | { kind: 'versus'; lines: SpokenLine[] }
-  | { kind: 'hand'; seat: number; profile: PlayerProfile; points: number; whose: string; quip: SpokenLine | null }
-  | { kind: 'perfect'; seat: number; profile: PlayerProfile; whose: string; quip: SpokenLine | null; beans?: boolean; fall?: Fall }
+  /** `sides`: a table of four or more, or pairs. Everybody is shown by side, and `lines` holds only those who speak. */
+  | { kind: 'versus'; lines: SpokenLine[]; sides?: VsSide[] }
+  | { kind: 'hand'; seat: number; side?: number; profile: PlayerProfile; points: number; whose: string; quip: SpokenLine | null }
+  | { kind: 'perfect'; seat: number; side?: number; profile: PlayerProfile; whose: string; quip: SpokenLine | null; beans?: boolean; fall?: Fall }
   /** Something falls down the screen at the end of a game. Beans win over everything else. */
   | { kind: 'win'; beans?: boolean; fall?: Fall }
 
@@ -39,12 +45,16 @@ export const spoken = (l: Line, seats: SeatInfo[], mySeats: number[]): SpokenLin
 /** Reads lines out one after another, each after its delay. Stops when the scene goes away. */
 export function useSpoken(lines: SpokenLine[], delays: number[]) {
   const said = useRef(lines)
+  const t = useCribName()
   useEffect(() => {
-    const timers = said.current.map((l, i) => (l.aloud && l.text ? window.setTimeout(() => speak(l.text, VOICE_STYLE[l.id]), delays[i]) : 0))
+    const timers = said.current.map((l, i) => (l.aloud && l.text ? window.setTimeout(() => speak(t(l.text), VOICE_STYLE[l.id]), delays[i]) : 0))
     return () => timers.forEach(t => clearTimeout(t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 }
+
+/** The side a seat is on, only where that is not simply the seat, so two and three player games are unchanged. */
+const side = (view: GameView, seat: number) => (sideOf(view.config, seat) === seat ? {} : { side: sideOf(view.config, seat) })
 
 /** What is worth celebrating in these events, in order. */
 export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[], festive = false): Moment[] {
@@ -54,13 +64,14 @@ export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[]
     if (e.type === 'points' && (e.reason === 'hand' || e.reason === 'crib') && e.points >= BIG_HAND) {
       const whose = `${possessive(view, e.seat, mySeats.length === 1 ? mySeats[0] : -1)} ${e.reason}`
       const line = bigHandLine(view.seats, e.seat)
-      const quip = line && spoken(line, view.seats, mySeats)
-      const base = { seat: e.seat, profile: view.seats[e.seat], whose: whose[0].toUpperCase() + whose.slice(1), quip }
+      // A partner's hand is their own side's: the word on it comes from the other side, or nobody.
+      const quip = line && !sameSide(view.config, line.seat, e.seat) ? { ...spoken(line, view.seats, mySeats), ...side(view, line.seat) } : null
+      const base = { seat: e.seat, ...side(view, e.seat), profile: view.seats[e.seat], whose: whose[0].toUpperCase() + whose.slice(1), quip }
       out.push(e.points === PERFECT_HAND ? { kind: 'perfect', ...base, beans, ...(festive ? { fall: 'snow' as const } : {}) } : { kind: 'hand', points: e.points, ...base })
     }
     // Nothing rains on the player who just lost.
     if (e.type === 'gameOver') {
-      if (mySeats.includes(e.winner)) out.push({ kind: 'win', beans, ...(festive ? { fall: 'snow' as const } : {}) })
+      if (mySeats.some(s => sameSide(view.config, e.winner, s))) out.push({ kind: 'win', beans, ...(festive ? { fall: 'snow' as const } : {}) })
       // At Christmas the phone that lost gets sprouts. The rest of the year nothing rains on it.
       else if (festive && mySeats.length > 0) out.push({ kind: 'win', fall: 'sprouts' })
     }
@@ -69,7 +80,7 @@ export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[]
 }
 
 /** A versus screen stays for its last line to be read: three lines take longer than two. */
-const momentMs = (m: Moment) => (m.kind === 'versus' ? (m.lines.filter(l => l.text).length > 2 ? 7800 : 5600) : m.kind === 'hand' ? (m.quip ? 3600 : 2600) : m.kind === 'perfect' ? 7000 : 5200)
+const momentMs = (m: Moment) => (m.kind === 'versus' ? (m.sides && !m.lines.length ? 3600 : m.lines.filter(l => l.text).length > 2 ? 7800 : 5600) : m.kind === 'hand' ? (m.quip ? 3600 : 2600) : m.kind === 'perfect' ? 7000 : 5200)
 
 const praise = (points: number) => (points >= 28 ? 'One point off perfect!' : points >= 24 ? 'Monster hand!' : 'Big hand!')
 
@@ -120,10 +131,11 @@ function Burst({ count }: { count: number }) {
 
 /** Speech bubble with a small face, for a line under something else. */
 export function Quip({ line }: { line: SpokenLine }) {
+  const t = useCribName()
   return (
     <span className="quip" data-quip={line.id}>
-      <Avatar profile={line.profile} size={34} ring={`var(--peg-${line.seat})`} />
-      <span className="quip-text">{line.text}</span>
+      <Avatar profile={line.profile} size={34} ring={`var(--peg-${line.side ?? line.seat})`} />
+      <span className="quip-text">{t(line.text)}</span>
     </span>
   )
 }
@@ -134,6 +146,7 @@ const VERSUS_AT = [500, 2500, 4500]
 /** Everybody at the table, one under the other, with a VS between each two. Three faces are drawn smaller so they all fit. */
 function Versus({ lines }: { lines: SpokenLine[] }) {
   useSpoken(lines, VERSUS_AT)
+  const t = useCribName()
   const three = lines.length > 2
   return (
     <div className={`versus${three ? ' is-three' : ''}`} data-faces={lines.length}>
@@ -144,11 +157,69 @@ function Versus({ lines }: { lines: SpokenLine[] }) {
             <Avatar profile={l.profile} size={three ? 100 : 132} ring={`var(--peg-${l.seat})`} mood="lucky" />
             <div className="vs-words">
               <b className="vs-name">{l.profile.name}</b>
-              {l.text && <span className="vs-line">{l.text}</span>}
+              {l.text && <span className="vs-line">{t(l.text)}</span>}
             </div>
           </div>
         </Fragment>
       ))}
+    </div>
+  )
+}
+
+/**
+ * A table of four or more, or pairs. Pairs and threes of sides stand one under the other with a VS between, a pair's two
+ * faces side by side over both names. Four to six people each on their own sit round a VS like players round a table.
+ * The two who speak, if any, say their lines underneath.
+ */
+function TableVersus({ sides, lines }: { sides: VsSide[]; lines: SpokenLine[] }) {
+  useSpoken(lines, VERSUS_AT)
+  const t = useCribName()
+  const ring = sides.every(s => s.people.length === 1)
+  const n = sides.reduce((k, s) => k + s.people.length, 0)
+  const talk = lines.length > 0 && (
+    <div className="vs-talk">
+      {lines.map((l, i) => (
+        <div key={i} className="vs-say" style={{ '--at': `${VERSUS_AT[i]}ms` } as CSSProperties} data-speaker={l.id}>
+          <Avatar profile={l.profile} size={32} ring={`var(--peg-${l.side ?? l.seat})`} />
+          <span className="vs-line">{t(l.text)}</span>
+        </div>
+      ))}
+    </div>
+  )
+  if (ring) return (
+    <div className={`versus is-ring${lines.length ? ' has-talk' : ''}`} data-faces={n}>
+      <div className="vs-ring" style={{ '--n': n } as CSSProperties}>
+        <b className="vs-mark">VS</b>
+        {sides.map((s, i) => {
+          const p = s.people[0]
+          // Round the table from the top, clockwise, the way play goes.
+          const a = (i / n) * Math.PI * 2 - Math.PI / 2
+          return (
+            <div key={i} className="vs-seat" data-seat={p.seat} style={{ '--x': Math.cos(a).toFixed(3), '--y': Math.sin(a).toFixed(3), '--d': `${120 + i * 90}ms`, '--c': `var(--peg-${s.side})` } as CSSProperties}>
+              <Avatar profile={p.profile} size={n > 5 ? 56 : 64} ring={`var(--peg-${s.side})`} mood="lucky" />
+              <b className="vs-name">{p.profile.name}</b>
+            </div>
+          )
+        })}
+      </div>
+      {talk}
+    </div>
+  )
+  const size = sides.length > 2 ? (lines.length ? 54 : 66) : lines.length ? 76 : 92
+  return (
+    <div className={`versus is-teams${lines.length ? ' has-talk' : ''}`} data-faces={n} data-sides={sides.length}>
+      {sides.map((s, i) => (
+        <Fragment key={i}>
+          {i > 0 && <b className="vs-mark" style={{ '--pop': `${260 + (i - 1) * 140}ms` } as CSSProperties}>VS</b>}
+          <div className={`vs-team vs-${i % 2}`} data-side={s.side} style={{ '--c': `var(--peg-${s.side})` } as CSSProperties}>
+            <div className="vs-faces">
+              {s.people.map(p => <Avatar key={`${p.seat}:${p.profile.id}`} profile={p.profile} size={size} ring={`var(--peg-${s.side})`} mood="lucky" />)}
+            </div>
+            <b className="vs-name">{s.people.map(p => p.profile.name).join(' and ')}</b>
+          </div>
+        </Fragment>
+      ))}
+      {talk}
     </div>
   )
 }
@@ -159,6 +230,7 @@ function SaidQuip({ line }: { line: SpokenLine }) {
 }
 
 export function MomentLayer({ moment, onDone }: { moment: Moment | null; onDone: () => void }) {
+  const t = useCribName()
   useEffect(() => {
     if (!moment) return
     const t = window.setTimeout(onDone, momentMs(moment))
@@ -168,14 +240,14 @@ export function MomentLayer({ moment, onDone }: { moment: Moment | null; onDone:
 
   let body: ReactNode
   if (moment.kind === 'win') body = <Rain count={moment.fall === 'sprouts' ? 30 : 46} beans={moment.beans} fall={moment.fall} />
-  else if (moment.kind === 'versus') body = <Versus lines={moment.lines} />
+  else if (moment.kind === 'versus') body = moment.sides ? <TableVersus sides={moment.sides} lines={moment.lines} /> : <Versus lines={moment.lines} />
   else if (moment.kind === 'hand') body = (
     <div className="moment-card">
       <Burst count={18} />
-      <Avatar profile={moment.profile} size={84} ring={`var(--peg-${moment.seat})`} mood="gg" />
+      <Avatar profile={moment.profile} size={84} ring={`var(--peg-${moment.side ?? moment.seat})`} mood="gg" />
       <b className="moment-num num">{moment.points}</b>
       <span className="moment-title">{praise(moment.points)}</span>
-      <span className="moment-sub">{moment.whose}</span>
+      <span className="moment-sub">{t(moment.whose)}</span>
       {moment.quip && <SaidQuip line={moment.quip} />}
     </div>
   )
@@ -187,7 +259,7 @@ export function MomentLayer({ moment, onDone }: { moment: Moment | null; onDone:
       <Avatar profile={moment.profile} size={120} ring="#ffd27a" mood="gg" />
       <b className="moment-num num">29</b>
       <span className="moment-title">The perfect hand!</span>
-      <span className="moment-sub">{moment.whose}. Most players never see one.</span>
+      <span className="moment-sub">{t(moment.whose)}. Most players never see one.</span>
       {moment.quip && <SaidQuip line={moment.quip} />}
     </div>
   </>

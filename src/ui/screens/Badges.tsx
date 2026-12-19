@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { BADGES, evaluateBadges, unlockedBy, type BadgeDef } from '../../store/badges'
+import { useCribName } from '../cribName'
 import { Medal } from '../kit/Medal'
 import { useAppData } from './deps'
 import { Page, Section, TopBar } from './parts'
@@ -8,6 +9,7 @@ import './extras.css'
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 
 function BadgeRow({ b, at, progress }: { b: BadgeDef; at: number | undefined; progress?: [number, number] }) {
+  const cn = useCribName()
   const earned = at !== undefined
   const hidden = b.secret && !earned
   const opens = unlockedBy(b.id)
@@ -15,8 +17,8 @@ function BadgeRow({ b, at, progress }: { b: BadgeDef; at: number | undefined; pr
     <li className={`badge-row${earned ? ' earned' : ''}`}>
       <Medal earned={earned} />
       <span className="grow">
-        <span className="row-title">{hidden ? 'A secret' : b.title}</span>
-        <span className="badge-how">{hidden ? 'Keep winning to find out.' : b.how}</span>
+        <span className="row-title">{hidden ? 'A secret' : cn(b.title)}</span>
+        <span className="badge-how">{hidden ? 'Keep winning to find out.' : cn(b.how)}</span>
         {opens && !hidden && <span className="badge-how">{earned ? 'Unlocked' : 'Unlocks'} {opens}.</span>}
         {!earned && progress && progress[0] > 0 && (
           <span className="badge-bar" role="img" aria-label={`${Math.min(progress[0], progress[1])} of ${progress[1]}`}>

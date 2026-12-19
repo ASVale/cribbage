@@ -243,7 +243,7 @@ function openMatch(cup: Cup, x: number, y: number): CupMatch | null {
 
 /** A saved game between two of the cup's players, for a game they still have to play. */
 export function matchFromRecord(cup: Cup, record: GameRecord): { matchId: string; winner: number; skunk: 0 | 1 | 2 } | null {
-  if (cup.finishedAt !== null || record.seats.length !== 2 || record.seats.some(s => s.kind !== 'human')) return null
+  if (cup.finishedAt !== null || record.seats.length !== 2 || record.config.pairs || record.seats.some(s => s.kind !== 'human' || s.mate)) return null
   if (!(record.endedAt >= cup.startedAt) || cup.seen.includes(record.id)) return null
   if (record.winner !== 0 && record.winner !== 1) return null
   const who = record.seats.map(s => {

@@ -43,7 +43,7 @@
 .sb-player-field { border: 0; margin: 0; padding: 0; min-width: 0; }
 .sb-colours { display: flex; justify-content: space-between; margin-top: 6px; }
 /* The button is a full finger wide; the coloured disc inside it is smaller. */
-.sb-colour { flex: none; width: 40px; height: 44px; padding: 0; border: 0; border-radius: 22px; background-clip: content-box; position: relative; }
+.sb-colour { flex: 1 1 0; min-width: 30px; max-width: 40px; height: 44px; padding: 0; border: 0; border-radius: 22px; background-clip: content-box; position: relative; }
 .sb-colour { padding: 6px 4px; }
 .sb-colour[aria-pressed="true"]::after { content: ''; position: absolute; inset: 2px 0; border: 3px solid #fff; border-radius: 22px; }
 
@@ -54,5 +54,24 @@
   .sb-keys .btn { min-height: 46px; }
 }
 @media (max-width: 374px) {
-  .sb-players:has(:nth-child(3)) .sb-name > :first-child { display: none; }
+  .sb-players:not(.many):has(:nth-child(3)) .sb-name > :first-child { display: none; }
 }
+
+/* Four to six players: a grid of three across, so every name and total stays a full finger wide and the board keeps its height. */
+.sb-players.many { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 6px 8px calc(var(--safe-b) + 8px); }
+.sb-players.many .sb-player { grid-column: span 2; min-height: 56px; padding: 6px 4px 4px; border-radius: 14px; }
+.sb-players[data-n="4"] .sb-player, .sb-players[data-n="5"] .sb-player:nth-child(n+4) { grid-column: span 3; }
+.sb-players.many .sb-name { font-size: 13px; gap: 5px; }
+.sb-players.many .sb-player > b { font-size: 30px; }
+.sb-players.many .sb-to-go { display: none; }
+
+/* Four or more names and pegs: one line each. The disc opens the colours for that player only. */
+.sb-folded { display: flex; flex-direction: column; gap: 8px; }
+.sb-fold-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sb-fold-row .field { flex: 1; min-width: 0; }
+.sb-fold-row .sb-colours { flex: 0 0 100%; margin-top: 0; justify-content: space-between; }
+.sb-disc {
+  flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; position: relative;
+}
+.sb-disc::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px rgb(255 255 255 / .3); }
+.sb-disc[aria-expanded="true"]::before { box-shadow: 0 0 0 3px #fff; }

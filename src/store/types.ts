@@ -21,6 +21,8 @@ export interface Settings {
   festive: boolean
   /** Wear the Santa hat all year. Won by beating Father Christmas. Shown on this phone only. */
   hat: boolean
+  /** What this phone calls the crib. Display only: nothing is sent and no rule changes. */
+  cribName: 'crib' | 'box'
   /** Optional relay for networks that block direct connections. */
   turn: { url: string; username: string; credential: string } | null
   lastConfig: GameConfig
@@ -71,7 +73,8 @@ export interface AppData {
 
 export interface StatsFilter {
   mode: 'all' | 'friends' | 'bots'
-  players: 'all' | 2 | 3
+  /** By number of people at the table (partners count): 4 means four or more. */
+  players: 'all' | 2 | 3 | 4
   days: 'all' | 7 | 30 | 90
   /** Only games that include this player. */
   opponentId?: string
@@ -89,7 +92,7 @@ export interface Stats {
   doubleSkunksGiven: number
   skunksTaken: number
   doubleSkunksTaken: number
-  /** My score minus the best opponent's, averaged. */
+  /** My side's score minus the best other side's, averaged. */
   avgMargin: number | null
   biggestWin: number | null
   avgHand: number | null

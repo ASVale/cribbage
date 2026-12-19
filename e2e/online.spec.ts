@@ -38,7 +38,7 @@ async function playOnline(phones: Phone[], onTick?: (tick: number) => Promise<vo
   throw new Error('The game did not finish')
 }
 
-/** A room has a seat for a third player from the start: nothing to set. The host starts with whoever is in. */
+/** A room has space for six from the start: nothing to set. The host starts with whoever is in. */
 async function openRoom(host: Phone) {
   await host.page.goto('./#/online')
   await host.page.getByRole('button', { name: 'Create a room' }).click()
@@ -47,7 +47,7 @@ async function openRoom(host: Phone) {
   const letters = (await code.innerText()).replace(/\s/g, '')
   expect(letters).toMatch(/^[A-Z]{5}$/)
   // Nobody is asked how many will play, and nobody can start alone.
-  await expect(host.page.locator('.seat-row.open')).toHaveCount(2)
+  await expect(host.page.getByText('Room for 5 more')).toBeVisible()
   await expect(host.page.getByRole('button', { name: 'Start game' })).toBeDisabled()
   await expect(host.page.getByText('3 players', { exact: true })).toHaveCount(0)
   return letters
@@ -72,7 +72,7 @@ for (const players of [2, 3] as const) {
     await expect(start).toBeEnabled({ timeout: 20_000 })
     // With two in, the host may start or wait for a third. With three, the room is full.
     await expect(start).toHaveText(`Start with ${players} players`)
-    await expect(host.page.locator('#start-why')).toHaveText(players === 2 ? 'Start now, or wait for a third player.' : 'Everyone is here.')
+    await expect(host.page.locator('#start-why')).toHaveText('Start now, or wait for more players.')
     await start.click()
     const phones = [host, ...guests]
     const resume = async (p: Phone, what: string) => {
@@ -206,25 +206,25 @@ test('the host takes someone out of the room: the next person gets the seat, and
   const code = await openRoom(host)
   const first = await newPhone(browser, 'Firsty', link(code), 'Jack')
   await expect(first.page.getByRole('button', { name: /ready/i }).first()).toBeVisible({ timeout: 40_000 })
-  await expect(host.page.locator('.seat-row').filter({ hasText: 'Firsty' })).toBeVisible({ timeout: 20_000 })
+  await expect(host.page.locator('.who-row').filter({ hasText: 'Firsty' })).toBeVisible({ timeout: 20_000 })
 
   await host.page.getByRole('button', { name: 'Remove Firsty' }).click()
-  await expect(host.page.locator('.seat-row').filter({ hasText: 'Firsty' })).toHaveCount(0)
+  await expect(host.page.locator('.who-row').filter({ hasText: 'Firsty' })).toHaveCount(0)
   await expect(first.page.getByText('Removed from the room')).toBeVisible({ timeout: 20_000 })
 
   // The person who was meant to have the seat joins, and gets it.
   const second = await newPhone(browser, 'Secondy', link(code), 'Rachel')
   await expect(second.page.getByRole('button', { name: /ready/i }).first()).toBeVisible({ timeout: 40_000 })
-  await expect(host.page.locator('.seat-row').filter({ hasText: 'Secondy' })).toBeVisible({ timeout: 20_000 })
+  await expect(host.page.locator('.who-row').filter({ hasText: 'Secondy' })).toBeVisible({ timeout: 20_000 })
   // The removed phone has not crept back in meanwhile.
   await first.page.waitForTimeout(4000)
-  await expect(host.page.locator('.seat-row').filter({ hasText: 'Firsty' })).toHaveCount(0)
+  await expect(host.page.locator('.who-row').filter({ hasText: 'Firsty' })).toHaveCount(0)
   await expect(first.page.getByText('Removed from the room')).toBeVisible()
 
   // Being removed is not a ban: Try again goes straight back to the same room, with nothing to type.
   await first.page.getByRole('button', { name: 'Try again' }).click()
   await expect(first.page.getByRole('button', { name: /ready/i }).first()).toBeVisible({ timeout: 40_000 })
-  await expect(host.page.locator('.seat-row').filter({ hasText: 'Firsty' })).toBeVisible({ timeout: 20_000 })
-  await expect(host.page.locator('.seat-row.open')).toHaveCount(0)
+  await expect(host.page.locator('.who-row').filter({ hasText: 'Firsty' })).toBeVisible({ timeout: 20_000 })
+  await expect(host.page.getByText('Room for 3 more')).toBeVisible()
   for (const p of [host, first, second]) expect(p.errors).toEqual([])
 })

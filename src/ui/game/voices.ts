@@ -159,3 +159,16 @@ export function bigHandLine(seats: SeatInfo[], seat: number): Line | null {
   }
   return null
 }
+
+/**
+ * Lines about beans belong to Alex's bean hat. While his picture wears something else (a Santa hat at Christmas, a
+ * paper crown), the line on the right is said instead. These are the general lines; the ones people say to each other
+ * are in talk.ts.
+ */
+export const NO_BEANS: Record<string, string> = {
+  'Full of beans!': 'That one felt good!',
+  "I'm feeling full of beans.": "I'm feeling lucky today.",
+  'A double skunk, {name}! Beans all round.': 'A double skunk, {name}! Tea all round.',
+}
+/** A general line as it is said: as written while the bean hat is on (`beans`), otherwise its line without beans. */
+export const sayable = (text: string, beans: boolean) => (beans ? text : NO_BEANS[text] ?? text)

@@ -3,7 +3,9 @@ import { cardName, sumPoints } from '../../engine/score'
 import type { Card, Combo, GameView } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
 import { Avatar } from '../kit'
-import { countAt, countSteps, missedCombos, possessive } from './model'
+import { useCribName } from '../cribName'
+import { sameSide } from '../../engine/sides'
+import { countAt, countSteps, missedCombos, possessive, seatName, seatShort, sideColour } from './model'
 import { TallyList } from './parts'
 import { tallyPhrase, tallyRows } from './speech'
 
@@ -97,6 +99,7 @@ function useScrollingList(key: string, rows: number) {
  * arrives, and the strip along the top shows where in the count the table is.
  */
 export function CountPanel({ view, me, width, height, selected, onPick, message, unscored = false }: CountPanelProps) {
+  const t = useCribName()
   const c = view.claim!
   const owner = c.seat
   const cards = (c.item === 'crib' ? view.crib : view.shownHands[owner]) ?? []
@@ -112,7 +115,12 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
   const held = useJustScored(`${view.id}:${view.dealNo}:${owner}:${c.item}`, c.claimed, view.phase === 'count' && !mine)
   const up = (x: Card) => selected.includes(x) || held.includes(x)
   const rows = tallyRows(c.claimed)
-  const title = `${possessive(view, owner, me)} ${c.item}`
+  const title = t(`${possessive(view, owner, me)} ${c.item}`)
+  // My partner's hand or crib: what they score is ours.
+  const ours = !mine && sameSide(view.config, owner, me)
+  const who = seatName(view, owner)
+  // Six hands and the crib do not fit along the strip by name: then only the step now being counted is named.
+  const faces = steps.length > 5
   const phrase = tallyPhrase(rows)
   // On a short screen a long count would push the list out of sight. The list has every row, so the spoken line keeps
   // only where the count has got to.
@@ -135,39 +143,45 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
   if (view.phase === 'count') {
     if (mine && unscored) hint = c.warned ? `There are points in ${title} and you have scored none. Tap the cards, then Score.` : `Nothing scored for ${title} yet. Tap the cards, then Score. Or tap Score nothing.`
     else if (mine) hint = c.warned ? 'There is more to find. Keep looking, or finish.' : rows.length ? 'Keep going, or tap Done.' : 'Tap the cards of a combination, then Score.'
-    else hint = `${view.seats[owner].name} is counting`
+    else hint = ours ? `${who} is counting for you both` : `${who} ${view.seats[owner].mate ? 'are' : 'is'} counting`
   } else if (view.phase === 'muggins') {
     hint = c.pending.includes(me)
-      ? `Missed points? Tap any combination ${mine ? 'you' : view.seats[owner].name} missed, then Score.`
-      : mine ? 'Others are looking for points you missed.' : 'Looking for missed points'
+      ? `Missed points? Tap any combination ${mine ? 'you' : who} missed, then Score.`
+      : mine ? 'Others are looking for points you missed.' : ours ? `Others are looking for points ${who} missed.` : 'Looking for missed points'
   } else if (nineteen) {
     hint = 'The only way to score nineteen in cribbage is to score nothing.'
   } else {
     const avail = sumPoints(c.available ?? [])
     hint = missed.length || stolen.length
-      ? `${mine ? 'You' : view.seats[owner].name} pegged ${total} of ${avail}.`
-      : `${mine ? 'You' : view.seats[owner].name} found everything: ${total}.`
+      ? `${mine ? 'You' : who} pegged ${total} of ${avail}${ours ? ' for you both' : ''}.`
+      : `${mine ? 'You' : who} found everything: ${total}${ours ? ' for you both' : ''}.`
   }
 
   return (
     <section className={`count-panel is-${c.item}${tight ? ' is-tight' : ''}`} aria-label={title} data-count={c.item}>
-      <ol className="count-steps" aria-label="Order of the count">
-        {steps.map((s, i) => (
-          <li key={i} className={`count-step is-${s.item}${i === at ? ' is-now' : i < at ? ' is-done' : ''}`} aria-current={i === at ? 'step' : undefined}>
-            {s.item === 'hand' && <Avatar profile={view.seats[s.seat]} size={18} />}
-            <span>{s.item === 'crib' ? 'Crib' : s.seat === me ? 'You' : view.seats[s.seat].name}</span>
-          </li>
-        ))}
+      <ol className={`count-steps${faces ? ' is-faces' : ''}`} aria-label="Order of the count">
+        {steps.map((s, i) => {
+          const name = s.item === 'crib' ? t('Crib') : s.seat === me ? 'You' : seatShort(view, s.seat)
+          const named = !faces || i === at || s.item === 'crib'
+          return (
+            <li key={i} className={`count-step is-${s.item}${i === at ? ' is-now' : i < at ? ' is-done' : ''}${named ? '' : ' is-face'}`}
+              aria-current={i === at ? 'step' : undefined} aria-label={named ? undefined : name}>
+              {s.item === 'hand' && <Avatar profile={view.seats[s.seat]} size={18} ring={faces ? sideColour(view, s.seat) : undefined} />}
+              {named && <span>{name}</span>}
+            </li>
+          )
+        })}
       </ol>
       <header className="count-head">
         <h2 className="count-title">
-          <span className="peg-dot" style={{ background: `var(--peg-${owner})` }} aria-hidden />
-          {title[0].toUpperCase() + title.slice(1)}
+          <span className="peg-dot" style={{ background: sideColour(view, owner) }} aria-hidden />
+          <span className="count-title-text">{title[0].toUpperCase() + title.slice(1)}</span>
+          {ours && <span className="seat-tag" style={{ ['--c' as string]: sideColour(view, owner) }}>Partner</span>}
         </h2>
         <span className="count-total num" aria-label={`${total} points`}>{total}</span>
       </header>
       <div className="count-tray" key={`${view.dealNo}:${owner}:${c.item}`}>
-      {crib && <span className="count-tray-cap" aria-hidden>Crib</span>}
+      {crib && <span className="count-tray-cap" aria-hidden>{t('Crib')}</span>}
       <div className="count-cards">
         {cards.map(x => (
           <PlayingCard key={x} card={x} width={cw} selected={up(x)} onTap={picking ? onPick : undefined} />
@@ -194,7 +208,7 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
         <TallyList rows={rows} fresh={held.length > 0} />
         {stolen.map(s => (
           <div key={s.seat}>
-            <h3 className="count-sub">Taken by {s.seat === me ? 'you' : view.seats[s.seat].name}</h3>
+            <h3 className="count-sub">Taken by {s.seat === me ? 'you' : seatName(view, s.seat)}</h3>
             <TallyList rows={s.rows} tone="stolen" />
           </div>
         ))}

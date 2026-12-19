@@ -66,8 +66,8 @@ export const Avatar = memo(function Avatar({ profile, size, ring, label, mood }:
       <span className={`avatar${moodDrawing ? ` has-mood mood-${mood}` : ''}`} style={style} {...a11y}>
         <svg viewBox="0 0 64 64" width={size} height={size}>
           <circle cx="32" cy="32" r="32" fill={preset.bg} />
-          {moodDrawing ? <g className="fx-face">{moodDrawing}</g> : bare ?? preset.art}
-          {worn}
+          {/* The hat or crown is inside the part that moves, so it laughs, winces and hops with the head. */}
+          {moodDrawing ? <g className="fx-face">{moodDrawing}{worn}</g> : <>{bare ?? preset.art}{worn}</>}
         </svg>
       </span>
     )

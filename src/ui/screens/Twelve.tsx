@@ -1,5 +1,6 @@
 import { today } from '../../store/season'
 import { TWELVE, twelveView } from '../../store/twelve'
+import { useCribName } from '../cribName'
 import { useAppData } from './deps'
 import { Page, TopBar } from './parts'
 import './twelve.css'
@@ -73,6 +74,7 @@ function Head({ done, children }: { done: ReadonlySet<number>; children?: string
 /** The twelve days of cribbage: one small challenge a day from Christmas Day, hung on a tree. */
 export function Twelve() {
   const { twelve } = useAppData()
+  const cn = useCribName()
   const now = today()
   const view = twelveView(twelve, now)
   const doneDays = (year: number) => new Set(TWELVE.filter(t => twelve[`${year}-${t.day}`] !== undefined).map(t => t.day))
@@ -120,7 +122,7 @@ export function Twelve() {
             <span className="tw-num num">{d.state === 'done' ? '\u2713' : d.day}</span>
             <span className="grow">
               <span className="row-title">{d.title}</span>
-              <span className="row-sub">{d.how}</span>
+              <span className="row-sub">{cn(d.how)}</span>
             </span>
             <span className="tw-end small">
               {d.state === 'done' && d.at !== null ? date(new Date(d.at)) : d.state === 'open' ? 'Open' : `Opens ${date(d.opens)}`}

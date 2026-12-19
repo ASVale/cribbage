@@ -3,8 +3,11 @@ import { createGame, viewFor } from '../engine/game'
 import type { SeatInfo } from '../engine/types'
 import { memoryNet, type MemoryNet } from './memory'
 import { createLocalSession, hostSession, joinSession, resumeSaved, savedGame } from './session'
-import { autoplay, CONFIG2, finished, helloFrom, lobbyFrom, lobbyOf, phone, tick, until, view } from './testkit'
-import { PROTOCOL, type Transport, type WireMessage } from './types'
+import {
+  autoplay, CONFIG2, CONFIG3, CONFIG6, finished, helloFrom, lobbyFrom, lobbyOf, phone, roomOf, tick, until, view,
+} from './testkit'
+import { PROTOCOL, type GameSession, type Transport, type WireMessage } from './types'
+import { cleanConfig, cleanLobby, cleanSeat, cleanView } from './validate'
 
 let net: MemoryNet
 
@@ -335,5 +338,84 @@ describe('new-host check', () => {
     // Still a working room.
     const guest = joinSession(phone(net, 2).deps, second!)
     await until(() => guest.getSnapshot().status === 'lobby' || guest.getSnapshot().status === 'failed')
+  })
+})
+
+describe('pairs and shared seats from the wire', () => {
+  const person = { id: 'player2', name: 'Player 2', avatar: 'preset:fox', kind: 'human' }
+  const mate = { id: 'player4', name: 'Player 4', avatar: 'preset:fox', kind: 'human' }
+  const ids = (s: GameSession) => s.getSnapshot().lobby!.seats.map(x => x?.id ?? null)
+  const all = (people: (GameSession | null)[]) => people.filter((p): p is GameSession => p !== null)
+  const playing = (...s: GameSession[]) => () => s.every(x => x.getSnapshot().status === 'playing')
+
+  it('configs: two to six players, pairs a true or false or nothing', () => {
+    for (const players of [2, 3, 4, 5, 6]) expect(cleanConfig({ ...CONFIG6, players })).toEqual({ ...CONFIG6, players })
+    for (const players of [1, 7, 4.5, '4']) expect(cleanConfig({ ...CONFIG6, players })).toBeNull()
+    expect(cleanConfig({ ...CONFIG6, pairs: true })).toEqual({ ...CONFIG6, pairs: true })
+    expect(cleanConfig({ ...CONFIG6, pairs: false })).toEqual({ ...CONFIG6, pairs: false })
+    for (const pairs of ['yes', 1, null, {}]) expect(cleanConfig({ ...CONFIG6, pairs })).toBeNull()
+  })
+
+  it('a mate is checked like a seat, never nested, and never in the room', () => {
+    expect(cleanSeat({ ...person, mate })).toEqual({ ...person, mate })
+    expect(cleanSeat({ ...person, mate: { ...mate, mate: person } })).toEqual({ ...person, mate })
+    expect(cleanSeat({ ...person, mate: { ...mate, id: '../x' } })).toBeNull()
+    expect(cleanSeat({ ...person, mate: null })).toBeNull()
+    expect(cleanSeat({ ...person, mate: { ...mate, kind: 'god' } })).toBeNull()
+    expect(cleanSeat({ ...person, mate }, false)).toEqual(person)
+    const lobby = { code: 'BCDFG', config: CONFIG3, seats: [{ ...person, id: 'h' }, { ...person, mate }, null], ready: [true, true, false] }
+    expect(cleanLobby(lobby, 1)!.seats[1]).toEqual(person)
+  })
+
+  it('a view of more than six people, or with too many cards played, is refused', async () => {
+    const { host, people } = await roomOf(net, ['g', 'b', 'g', 'b', 'g'])
+    host.start()
+    await until(playing(...all(people)))
+    const v = view(people[1]!)
+    expect(cleanView(v)).not.toBeNull()
+    const crowded = { ...v, seats: v.seats.map((s, i) => (i === 0 ? { ...s, mate } : s)) }
+    expect(cleanView(crowded)).toBeNull()
+    expect(cleanView({ ...v, played: Array.from({ length: 25 }, (_, i) => ({ card: i, seat: 0, series: 0 })) })).toBeNull()
+  })
+
+  it('a mate cannot act for another pair\'s seat, whatever the message says', async () => {
+    // Five in pairs: the host shares seat 0 with player 2, players 3 and 4 share seat 1, player 5 plays seat 2.
+    const { host, people, code } = await roomOf(net, ['g', 'g', 'g', 'g'])
+    host.setConfig({ ...CONFIG6, pairs: true })
+    host.start()
+    await until(playing(...all(people)))
+    const [, , g3, g4, g5] = people as GameSession[]
+    const p = autoplay([host, g3, g5], v => v.phase === 'discard' && v.seat !== 1)
+    await until(() => view(host).phase === 'discard' && view(host).discarded[1])
+    p.stop()
+    await tick(100)
+    const rev = view(host).rev
+    const card = view(host).hand[0]
+    expect(g4.act(0, { type: 'discard', cards: [card] })).toBe('Not your seat')
+    // Player 4's phone names seat 0 and a card from seat 0's hand.
+    net.inject(`game:${code}`, helloFrom(net, 4), lobbyFrom(net), { t: 'act', seat: 0, action: { type: 'discard', cards: [card] }, rev })
+    await tick(300)
+    expect(view(host).rev).toBe(rev)
+    expect(view(host).discarded[0]).toBe(false)
+    // Nor did player 5, alone on seat 2, ever see seat 0's or seat 1's hand.
+    expect(view(g5).hand.some(c => view(host).hand.includes(c) || view(g3).hand.includes(c))).toBe(false)
+  })
+
+  it('a guest cannot swap places, or set pairs, and the host ignores a bad config', async () => {
+    const { host, people, code } = await roomOf(net, ['g', 'g'])
+    const before = ids(host)
+    const guestPeer = helloFrom(net, 2)
+    const hostPeer = lobbyFrom(net)
+    for (const m of [
+      { t: 'swapSeats', a: 1, b: 2 }, { t: 'swap', a: 1, b: 2 }, { t: 'config', config: { ...CONFIG6, pairs: true } },
+      { t: 'lobby', lobby: { ...host.getSnapshot().lobby!, seats: [...before].reverse() }, yourSeat: 1 },
+    ]) net.inject(`game:${code}`, guestPeer, hostPeer, m)
+    people[1]!.swapSeats(1, 2)
+    people[1]!.setConfig({ ...CONFIG6, pairs: true })
+    await tick(300)
+    expect(ids(host)).toEqual(before)
+    expect(host.getSnapshot().lobby!.config.pairs).toBeUndefined()
+    host.setConfig({ ...CONFIG6, pairs: 'yes' } as unknown as typeof CONFIG6)
+    expect(host.getSnapshot().lobby!.config.pairs).toBeUndefined()
   })
 })

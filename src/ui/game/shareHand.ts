@@ -1,6 +1,7 @@
 import { RANKS, SUITS, rankOf, suitOf } from '../../engine/score'
 import type { Card } from '../../engine/types'
 import type { BestHand } from './handOfGame'
+import { cribNamed } from '../cribName'
 import { tallyRows } from './speech'
 
 interface HandPicture { best: BestHand; name: string; fourColour: boolean }
@@ -10,7 +11,7 @@ const FONT = "'Nunito Variable', system-ui, sans-serif"
 const CREAM = '#fffdf8'
 const MAX_LINES = 8
 
-const owner = (o: HandPicture) => `${o.name}'s ${o.best.item}`
+const owner = (o: HandPicture) => cribNamed(`${o.name}'s ${o.best.item}`)
 
 function inkFor(card: Card, fourColour: boolean) {
   const suit = suitOf(card)

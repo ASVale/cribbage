@@ -59,6 +59,9 @@ export function Profile() {
         <div className="panel stack">
           <Segmented label="Animation speed" value={st.speed} onChange={speed => updateSettings({ speed })}
             options={[{ value: 'normal', label: 'Normal' }, { value: 'fast', label: 'Fast' }]} />
+          <Segmented label="Dealer's extra hand" value={st.cribName} onChange={cribName => updateSettings({ cribName })}
+            options={[{ value: 'crib', label: 'Crib' }, { value: 'box', label: 'Box' }]} />
+          <p className="dim small">What this phone calls it. Some call the crib the box.</p>
           <BoardStyles value={st.board} onChange={board => updateSettings({ board })} />
           <CardBackPicker value={st.cardBack} badges={data.badges} onChange={cardBack => updateSettings({ cardBack })} />
           <PegPicker value={st.peg} badges={data.badges} onChange={peg => updateSettings({ peg })} />

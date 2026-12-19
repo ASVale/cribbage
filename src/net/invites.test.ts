@@ -53,7 +53,9 @@ describe('invites', () => {
     const target = net.peers('inbox:friendA')[0]
     const bad: unknown[] = [
       { t: 'invite', from: them, code: 'AEIOU', players: 2, target: 121 },
-      { t: 'invite', from: them, code: 'BCDFG', players: 4, target: 121 },
+      { t: 'invite', from: them, code: 'BCDFG', players: 7, target: 121 },
+      { t: 'invite', from: them, code: 'BCDFG', players: 1, target: 121 },
+      { t: 'invite', from: them, code: 'BCDFG', players: 4.5, target: 121 },
       { t: 'invite', from: { id: 'x', name: '', avatar: '' }, code: 'BCDFG', players: 2, target: 121 },
       { t: 'invite', from: me, code: 'BCDFG', players: 2, target: 121 },
       { t: 'invite', from: them, code: 'BCDFG', players: 2, target: 61, extra: 'x'.repeat(100_000) },

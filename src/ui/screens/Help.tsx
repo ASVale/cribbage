@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { parseCards } from '../../engine/score'
+import { useCribName } from '../cribName'
 import { Icon } from '../kit'
 import { PlayingCard } from './deps'
 import { canPrompt, dismissInstallHint, isIOS, isStandalone, onInstallChange, promptInstall } from './install'
@@ -21,14 +22,33 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function Rules() {
+  const t = useCribName()
   return (
     <Page>
       <TopBar title="How to play" back="#/profile" />
       <Block title="The aim">
-        <p>Be first to move your pegs round the board to 121, or 61 in a short game. Points come from the cards you play and the hand you keep.</p>
+        <p>Be first to move your pegs round the board to 121, or 61 in a short game. Points come from the cards you play and the hand you keep. Up to six can play, on their own or in pairs.</p>
       </Block>
       <Block title="1. Deal and throw">
-        <p>The dealer shuffles: shake the phone for as long as you like, or tap the deck. With 2 players you get six cards and throw two face down to the crib. With 3 players you get five and throw one. The crib belongs to the dealer and is counted last.</p>
+        <p>{t('The dealer shuffles: shake the phone for as long as you like, or tap the deck. Everyone throws cards face down to the crib. The crib belongs to the dealer and is counted last.')}</p>
+        <ul>
+          <li>{t('2 players: six cards each, throw two to the crib.')}</li>
+          <li>{t('3 players: five each, throw one. One card from the deck goes to the crib as well.')}</li>
+          <li>{t('4 players: five each, throw one.')}</li>
+          <li>{t('5 players: five each, throw one. The dealer gets four cards and throws none.')}</li>
+          <li>{t('6 players: as with five, and one more player gets four and throws none: the player on the dealer\'s right, or the dealer\'s partner in pairs.')}</li>
+        </ul>
+        <p>{t('Everyone ends with four cards, and the crib always has four. Some players call the crib the box. You can change the name in your profile settings.')}</p>
+      </Block>
+      <Block title="Playing in pairs">
+        <p>With 4, 5 or 6 players you can play in pairs. Partners share one score and one set of pegs, and the first pair to peg out wins.</p>
+        <ul>
+          <li><b>4 or 6 players</b>: two or three pairs. Partners sit opposite each other and play their own hands.</li>
+          <li><b>5 players</b>: two pairs and one player on their own. Each pair shares one hand, and either partner can play it. It is dealt like a three-player game, so the player on their own is not outnumbered.</li>
+          <li>Turns go round the table, so the pairs take turns: pair 1, pair 2, pair 1, pair 2.</li>
+          <li>Nobody takes muggins from their partner.</li>
+        </ul>
+        <p>On the setup screen, tap one player and then another to swap them, or press Mix the pairs.</p>
       </Block>
       <Block title="2. The cut">
         <p>The player after the dealer cuts the deck and the top card is turned up. It counts with every hand. If it is a jack, the dealer pegs 2 for his heels.</p>
@@ -47,19 +67,19 @@ export function Rules() {
         <p>Each hand is counted with the cut card, starting after the dealer.</p>
         <Fig cards="4H 5S 5C 6D JH" caption="Four fifteens 8, a pair 2, two runs 6: 16 in all" />
         <ul>
-          <li>Four cards of one suit in your hand: 4, or 5 with the cut card. The crib needs all five.</li>
-          <li>The jack of the cut card's suit in your hand: 1, his nobs.</li>
+          <li>{t('Four cards of one suit in your hand: 4, or 5 with the cut card. The crib needs all five.')}</li>
+          <li>The jack of the cut card's suit in your hand: one for his nob.</li>
         </ul>
       </Block>
       <Block title="Counting by tapping">
-        <p>Hands and cribs do not count themselves. You find the points, like at a real table.</p>
+        <p>{t('Hands and cribs do not count themselves. You find the points, like at a real table.')}</p>
         <Fig cards="7S 8H 9D 2C" picked={[0, 1]} caption="Tap 7 and 8, then Score: fifteen for 2" />
         <ol>
           <li>Tap the cards of one combination. Tap again to put a card back.</li>
           <li>Press Score. A wrong choice costs nothing.</li>
           <li>Repeat for each combination, then press Done.</li>
         </ol>
-        <p>Hands are counted in turn, starting after the dealer. The dealer counts their hand and then their crib, which is shown in an amber box marked Crib. The row at the top shows whose turn it is to count. When someone else counts, the cards of each combination lift as it is scored.</p>
+        <p>{t('Hands are counted in turn, starting after the dealer. The dealer counts their hand and then their crib, which is shown in an amber panel marked Crib. The row at the top shows whose turn it is to count. When someone else counts, the cards of each combination lift as it is scored.')}</p>
         <p>One choice can count twice: 4, 5, 6 is a run and a fifteen, and scores both. Three or four of a kind can be taken in one go. A double run is counted as its two runs plus the pair.</p>
       </Block>
       <Block title="Missed points">

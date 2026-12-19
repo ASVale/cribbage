@@ -57,7 +57,7 @@ export function comboLabel(c: Combo): string {
     case 'pair': return 'a pair'
     case 'run': return `a run of ${numberWord(c.cards.length)}`
     case 'flush': return `a flush of ${numberWord(c.cards.length)}`
-    case 'nobs': return 'his nobs'
+    case 'nobs': return 'one for his nob'
     case 'heels': return 'his heels'
     case 'thirtyone': return 'thirty-one'
     case 'go': return 'the go'
@@ -71,7 +71,7 @@ export function tallyPhrase(rows: TallyRow[]): string {
     const n = numberWord(r.total)
     let s: string
     if (r.kind === 'fifteen') s = `fifteen ${n}`
-    else if (r.kind === 'nobs') s = `one for his nobs is ${n}`
+    else if (r.kind === 'nobs') s = `one for his nob${rows.length > 1 ? ` is ${n}` : ''}`
     else if (r.kind === 'heels') s = `two for his heels`
     else if (r.kind === 'go') s = `one for the go${rows.length > 1 ? ` is ${n}` : ''}`
     else if (r.kind === 'last') s = `one for last card${rows.length > 1 ? ` is ${n}` : ''}`

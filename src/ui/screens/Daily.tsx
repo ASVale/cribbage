@@ -4,6 +4,7 @@ import type { Card } from '../../engine/types'
 import type { Friend } from '../../store/types'
 import { Avatar, Icon } from '../kit'
 import { dailyGameId, recordGame, setActive } from './active'
+import { useCribName } from '../cribName'
 import { DailyWhy } from './DailyWhy'
 import {
   createLocalSession, dailyHand, dailySummary, dateKey, FIRST_DAY, PlayingCard, rankThrows, saveDaily, useAppData,
@@ -39,18 +40,20 @@ export function Daily({ date }: { date?: string }) {
 type Hand = ReturnType<typeof dailyHand>
 
 function ScoreContext({ hand }: { hand: Hand }) {
+  const cn = useCribName()
   return (
     <div className="felt-head">
       <div className="score-ctx">
         <span>You<b className="num">{hand.scores[0]}{hand.isDealer ? '*' : ''}</b></span>
         <span>Opponent<b className="num">{hand.scores[1]}{hand.isDealer ? '' : '*'}</b></span>
       </div>
-      <span style={{ textAlign: 'right' }}>* dealer<br /><b style={{ color: '#fff' }}>{hand.isDealer ? 'Your crib' : "Opponent's crib"}</b></span>
+      <span style={{ textAlign: 'right' }}>* dealer<br /><b style={{ color: '#fff' }}>{cn(hand.isDealer ? 'Your crib' : "Opponent's crib")}</b></span>
     </div>
   )
 }
 
 function Choose({ day, hand }: { day: string; hand: Hand }) {
+  const cn = useCribName()
   const [picked, setPicked] = useState<Card[]>([])
   const [ref, width] = useWidth<HTMLDivElement>()
   const cardW = Math.max(36, Math.min(64, Math.floor((width - 5 * 4) / 6)))
@@ -80,13 +83,14 @@ function Choose({ day, hand }: { day: string; hand: Hand }) {
         {picked.length < 2 ? `Tap ${2 - picked.length === 2 ? 'two cards' : 'one more card'} to throw` : 'Ready to throw'}
       </p>
       <button className="btn primary big wide" disabled={picked.length !== 2} onClick={submit}>
-        {hand.isDealer ? 'To your crib' : "To opponent's crib"}
+        {cn(hand.isDealer ? 'To your crib' : "To opponent's crib")}
       </button>
     </div>
   )
 }
 
 function Results({ day, hand, thrown }: { day: string; hand: Hand; thrown: Card[] }) {
+  const cn = useCribName()
   const data = useAppData()
   const ranked = useMemo(() => rankThrows(hand.cards, hand.isDealer, 2), [hand])
   const mine = ranked.findIndex(t => sameSet(t.thrown, thrown))
@@ -123,7 +127,7 @@ function Results({ day, hand, thrown }: { day: string; hand: Hand; thrown: Card[
         <div style={{ textAlign: 'center' }}>
           <h2 style={{ color: '#fff' }}>{mine === 0 ? 'You found the best throw' : `Your throw ranked ${mine + 1} of 15`}</h2>
           <p style={{ color: '#dcebe1', fontSize: 14 }}>
-            {mine === 0 ? `Expected ${fixed(best.total)} points from hand and crib.` : `${fixed(best.total - ranked[mine].total, 2)} points behind the best, on average.`}
+            {mine === 0 ? cn(`Expected ${fixed(best.total)} points from hand and crib.`) : `${fixed(best.total - ranked[mine].total, 2)} points behind the best, on average.`}
           </p>
         </div>
         <div className="row" style={{ justifyContent: 'center' }}>
@@ -141,7 +145,7 @@ function Results({ day, hand, thrown }: { day: string; hand: Hand; thrown: Card[
       )}
 
       <Section title="All 15 throws">
-        <p className="dim small" style={{ marginTop: -4 }}>Expected points: hand average {hand.isDealer ? 'plus' : 'minus'} crib average. Range is the hand's lowest and highest. Tap Why? on a throw to see why the best one beats it.</p>
+        <p className="dim small" style={{ marginTop: -4 }}>{cn(`Expected points: hand average ${hand.isDealer ? 'plus' : 'minus'} crib average. Range is the hand's lowest and highest. Tap Why? on a throw to see why the best one beats it.`)}</p>
         <ol className="list" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
           {ranked.map((t, i) => {
             const friends = picksByRow(t)
@@ -165,7 +169,7 @@ function Results({ day, hand, thrown }: { day: string; hand: Hand; thrown: Card[
                   <span style={{ width: `${hi > lo ? 8 + 92 * (t.total - lo) / (hi - lo) : 100}%` }} />
                 </span>
                 <span className="small dim throw-foot" style={{ gridColumn: '2 / -1', marginTop: -4 }}>
-                  <span>Hand {fixed(t.handAvg, 2)} · Crib {hand.isDealer ? '+' : '−'}{fixed(t.cribAvg, 2)}</span>
+                  <span>Hand {fixed(t.handAvg, 2)} · {cn('Crib')} {hand.isDealer ? '+' : '−'}{fixed(t.cribAvg, 2)}</span>
                   <button className="why-link" onClick={() => explain(i)} aria-label={i === 0 ? 'Why is this the best throw?' : `Why is the best throw better than number ${i + 1}?`}>Why?</button>
                 </span>
               </li>

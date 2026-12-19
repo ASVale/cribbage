@@ -1,4 +1,5 @@
-import type { GameMode, GameState } from '../engine/types'
+import { sideName } from '../engine/table'
+import type { GameMode, GameState, SeatInfo } from '../engine/types'
 import type { LobbyState } from './types'
 import { isObj } from './validate'
 
@@ -55,7 +56,9 @@ const GUEST_MS = 24 * 3_600_000
 
 export type Saved =
   | {
+    /** Once the game is on, `lobby.seats` holds the people in table order: the one in place i plays seat i % players. */
     v: 1; kind: 'host'; at: number; code: string; profileId: string; lobby: LobbyState; state: GameState | null
+    /** By game seat. */
     subs: number[]; lastActRev: number[]; endedAt: number | null
     /** Player id -> verified device identity that holds the seat. */
     users: Record<string, string>
@@ -104,10 +107,13 @@ export function savedGame(kv: KV = deviceKV): {
   if (!s || !isLive(s)) return null
   const stage = savedStage(s)
   if (s.kind === 'guest') return { kind: s.kind, code: s.code, players: s.players, scores: s.scores, at: s.at, stage }
-  if (s.kind === 'local') return { kind: s.kind, players: s.state.seats.map(x => x.name), scores: s.state.scores, at: s.at, stage }
+  if (s.kind === 'local') return { kind: s.kind, players: s.state.seats.map(seatLabel), scores: s.state.scores, at: s.at, stage }
   const seats = s.state ? s.state.seats : s.lobby.seats.flatMap(x => (x ? [x] : []))
-  return { kind: s.kind, code: s.code, players: seats.map(x => x.name), scores: s.state ? s.state.scores : seats.map(() => 0), at: s.at, stage }
+  return { kind: s.kind, code: s.code, players: seats.map(seatLabel), scores: s.state ? s.state.scores : seats.map(() => 0), at: s.at, stage }
 }
+
+/** A seat's name in a saved game's summary, with the partner on a shared seat: "Alex and Rachel". Lines up with scores. */
+export const seatLabel = (s: SeatInfo) => sideName(s.mate ? [s, s.mate] : [s])
 
 export const discardSaved = (kv: KV = deviceKV) => kv.removeItem(SAVE_KEY)
 

@@ -257,14 +257,9 @@ describe('muggins', () => {
 
 describe('winning', () => {
   it('his heels can win the game', () => {
-    let s = toPlay(rig({ hands: HANDS, starter: 'JD', scores: [100, 119] }), THROWS)
-    expect(s.phase).toBe('heels')
-    expect(waitingFor(s)).toEqual([1])
-    expect(reduce(s, 1, { type: 'finish' }).ok).toBe(false)
-    expect(reduce(s, 0, { type: 'claim', cards: [parseCard('JD')] }).ok).toBe(false)
-    s = claim(s, 1, '9H')
-    expect(last(s)).toMatchObject({ type: 'badClaim', seat: 1 })
-    s = claim(s, 1, 'JD')
+    // Given at the cut: the dealer does not have to tap the jack.
+    const s = toPlay(rig({ hands: HANDS, starter: 'JD', scores: [100, 119] }), THROWS)
+    expect(s.events.some(e => e.type === 'claimed' && e.seat === 1 && e.combos[0].kind === 'heels')).toBe(true)
     expect(s.phase).toBe('gameOver')
     expect(s.winner).toBe(1)
     expect(s.scores).toEqual([100, 121])
@@ -274,7 +269,17 @@ describe('winning', () => {
     expect(toRecord(s, 'local', 0, 5)).toMatchObject({ winner: 1, skunks: [0, 0], endedAt: 5, mySeat: 0 })
   })
   it('heels without winning moves on to play', () => {
-    let s = toPlay(rig({ hands: HANDS, starter: 'JD' }), THROWS)
+    const s = toPlay(rig({ hands: HANDS, starter: 'JD' }), THROWS)
+    expect(s.phase).toBe('play')
+    expect(s.scores).toEqual([0, 2])
+    expect(s.history[0].heels).toBe(true)
+  })
+  it('a game saved while waiting for his heels still takes the dealer\'s tap', () => {
+    const cut = toPlay(rig({ hands: HANDS, starter: 'JD' }), THROWS)
+    let s: typeof cut = { ...cut, phase: 'heels', scores: [0, 0], turn: 1 }
+    expect(waitingFor(s)).toEqual([1])
+    expect(reduce(s, 1, { type: 'finish' }).ok).toBe(false)
+    expect(reduce(s, 0, { type: 'claim', cards: [parseCard('JD')] }).ok).toBe(false)
     s = claim(s, 1, 'JD')
     expect(s.phase).toBe('play')
     expect(s.scores).toEqual([0, 2])

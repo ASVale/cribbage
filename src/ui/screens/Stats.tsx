@@ -3,6 +3,7 @@ import type { GameRecord } from '../../engine/types'
 import type { StatsFilter } from '../../store/types'
 import { HandChart, WinRateChart } from './charts'
 import { BadgesLink } from './Badges'
+import { useCribName } from '../cribName'
 import { analyseThrows, computeStats, throwsAnalysed, useAppData } from './deps'
 import { Empty, fixed, Page, pct, Section, signed, Tile, TopBar } from './parts'
 import { RecordRow } from './records'
@@ -35,6 +36,7 @@ function useThrows(records: GameRecord[]) {
 
 export function Stats() {
   const data = useAppData()
+  const cn = useCribName()
   const [filter, setFilter] = useState<StatsFilter>({ mode: 'all', players: 'all', days: 'all' })
   const ready = useThrows(data.records)
   const s = useMemo(() => computeStats(data.records, filter, Date.now(), ready), [data.records, filter, ready])
@@ -59,7 +61,7 @@ export function Stats() {
             <Select label="Opponents" value={filter.mode} onChange={mode => set({ mode })}
               options={[['all', 'Everyone'], ['friends', 'People'], ['bots', 'Computer']]} />
             <Select label="Players" value={filter.players} onChange={players => set({ players })}
-              options={[['all', '2 and 3 players'], [2, '2 players'], [3, '3 players']]} />
+              options={[['all', 'All players'], [2, '2 players'], [3, '3 players'], [4, '4 or more']]} />
             <Select label="Period" value={filter.days} onChange={days => set({ days })}
               options={[['all', 'All time'], [7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']]} />
           </div>
@@ -101,7 +103,7 @@ export function Stats() {
                   <Row k="Hand" v={fixed(s.avgHand)} />
                   <Row k="Hand as dealer" v={fixed(s.avgHandDealer)} />
                   <Row k="Hand as non-dealer" v={fixed(s.avgHandPone)} />
-                  <Row k="Crib" v={fixed(s.avgCrib)} />
+                  <Row k={cn('Crib')} v={fixed(s.avgCrib)} />
                   <Row k="Pegging a deal" v={fixed(s.avgPeg)} />
                   <Row k="Pegging as dealer" v={fixed(s.avgPegDealer)} />
                   <Row k="Pegging as non-dealer" v={fixed(s.avgPegPone)} />
@@ -128,7 +130,7 @@ export function Stats() {
               <Section title="Bests">
                 <div className="tiles two">
                   <Tile label="Best hand" value={s.bestHand ?? '–'} />
-                  <Tile label="Best crib" value={s.bestCrib ?? '–'} />
+                  <Tile label={cn('Best crib')} value={s.bestCrib ?? '–'} />
                   <Tile label="20+ hands" value={s.hands20Plus} />
                   <Tile label="His heels" value={s.heels} sub={`in ${s.deals} deals`} />
                 </div>

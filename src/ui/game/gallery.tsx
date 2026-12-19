@@ -4,12 +4,13 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/nunito'
 import '../tokens.css'
 import { handCombos, pegCombos } from '../../engine/score'
+import { seatTable } from '../../engine/table'
 import { createLocalSession } from '../../net/session'
 import { updateSettings, useAppData } from '../../store/store'
 import type { Settings } from '../../store/types'
 import { Board } from '../board/Board'
 import { PlayingCard } from '../cards/PlayingCard'
-import { FIXTURES, fixtureSession, SEATS } from './fixtures'
+import { FIXTURES, fixtureSession, SEATS, SIX_SEATS } from './fixtures'
 import { GameScreen } from './GameScreen'
 import { ShufflePanel } from './ShufflePanel'
 
@@ -20,6 +21,7 @@ if (params.get('board')) updateSettings({ board: params.get('board') as Settings
 if (params.get('four')) updateSettings({ fourColour: params.get('four') === '1' })
 if (params.get('family')) updateSettings({ familyDeck: params.get('family') === '1' })
 if (params.get('shuffle')) updateSettings({ shuffleStyle: params.get('shuffle') as Settings['shuffleStyle'] })
+if (params.get('crib')) updateSettings({ cribName: params.get('crib') === 'box' ? 'box' : 'crib' })
 if (params.get('cut')) updateSettings({ cutStyle: params.get('cut') as Settings['cutStyle'] })
 
 function Cards() {
@@ -73,6 +75,11 @@ function Boards() {
       <Board scores={[88, 120, 91]} prevScores={[80, 116, 85]} seats={SEATS} target={121} theme="slate" />
       <Board scores={[22, 61]} prevScores={[14, 55]} seats={SEATS.slice(0, 2)} target={61} theme="walnut" />
       <Board scores={[12, 30, 44]} prevScores={[6, 28, 40]} seats={SEATS} target={61} theme="maple" />
+      <Board scores={[88, 120, 91, 14]} prevScores={[80, 116, 85, 10]} seats={SIX_SEATS.slice(0, 4)} target={121} theme="walnut" />
+      <Board scores={[88, 120, 91, 14, 57]} prevScores={[80, 116, 85, 10, 50]} seats={SIX_SEATS.slice(0, 5)} target={121} theme="walnut" />
+      <Board scores={[88, 120, 91, 14, 57, 103]} prevScores={[80, 116, 85, 10, 50, 99]} seats={SIX_SEATS} target={121} theme="walnut" />
+      <Board scores={[88, 120, 91, 88, 120, 91]} prevScores={[80, 116, 85, 80, 116, 85]} seats={SIX_SEATS} target={121} theme="maple" pairs />
+      <Board scores={[12, 30, 44, 8, 51, 23]} prevScores={[6, 28, 40, 2, 48, 20]} seats={SIX_SEATS} target={61} theme="slate" />
     </div>
   )
 }
@@ -85,6 +92,7 @@ function Index() {
         <li><a href="?f=cards">cards</a></li>
         <li><a href="?f=boards">boards</a></li>
         <li><a href="?f=live2">live 2 players vs bot</a> · <a href="?f=live3">live 3</a> · <a href="?f=livepp">pass and play</a></li>
+        <li>{['live4', 'live4p', 'live5', 'live5p', 'live6', 'live6p'].map(x => <a key={x} href={`?f=${x}`} style={{ marginRight: 10 }}>{x}</a>)}</li>
         {Object.keys(FIXTURES).map(k => <li key={k}><a href={`?f=${k}`}>{k}</a></li>)}
       </ul>
     </div>
@@ -95,12 +103,15 @@ function Game() {
   const [session] = useState(() => {
     const pause = params.get('pause') ? Number(params.get('pause')) : undefined
     if (f.startsWith('live')) {
-      const players = f === 'live3' ? 3 : 2
+      // live2 to live6 against the computer, live4p, live5p and live6p in pairs, livepp two on one phone.
+      const m = /^live(\d)(p?)$/.exec(f)
+      const people = m ? Number(m[1]) : 2
       const pp = f === 'livepp'
-      const seats = SEATS.slice(0, players).map((x, i) => (i === 0 || pp ? { ...x, kind: 'human' as const } : { ...x, kind: 'bot' as const, botLevel: 'medium' as const }))
+      const all = SEATS.slice(0, people).map((x, i) => (i === 0 || pp ? { ...x, kind: 'human' as const } : { ...x, kind: 'bot' as const, botLevel: 'medium' as const }))
       const scoring = (params.get('scoring') ?? 'lost') as 'lost'
+      const table = seatTable({ target: params.get('short') ? 61 : 121, scoring, pairs: m?.[2] === 'p' }, all)
       return createLocalSession({
-        mode: pp ? 'local' : 'bot', config: { players, target: params.get('short') ? 61 : 121, scoring }, seats,
+        mode: pp ? 'local' : 'bot', config: table.config, seats: table.seats,
         mySeats: pp ? [0, 1] : [0], onRecord: () => {}, ...(pause !== undefined ? { botPause: () => pause } : {}),
       } as Parameters<typeof createLocalSession>[0])
     }

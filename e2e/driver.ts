@@ -1,6 +1,6 @@
 import type { Browser, Page } from '@playwright/test'
 import { handCombos, matchSelection, pegCombos, comboKey } from '../src/engine/score'
-import type { Combo } from '../src/engine/types'
+import type { Combo, Players } from '../src/engine/types'
 import { rankThrows } from '../src/ai/discard'
 
 /** A phone-sized player in its own browser profile, driven only through what is on screen. */
@@ -43,7 +43,8 @@ export async function step(p: Phone): Promise<boolean> {
   const quick = { timeout: 1500 }
   const tap = async (loc: ReturnType<Page['locator']>) => { await loc.click(quick); p.taps++ }
   try {
-    const cover = page.getByRole('button', { name: /^I am / })
+    // Pass and play hands the phone on: "I am Sam", or "We are Jo and Nell" for two sharing a seat.
+    const cover = page.getByRole('button', { name: /^(I am|We are) / })
     if (await cover.isVisible()) { await tap(cover); return true }
     const phase = await page.locator('.gs').first().getAttribute('data-phase', quick).catch(() => null)
     if (!phase) return false
@@ -84,8 +85,11 @@ export async function step(p: Phone): Promise<boolean> {
       const main = page.locator('.bar-main')
       if (!(await main.isVisible())) return false
       const held = await cardsOf(page, '.gs-hand button[data-card]')
-      const need = held.length === 6 ? 2 : 1
-      const out = p.smart ? rankThrows(held, false, need === 2 ? 2 : 3)[0].thrown : held.slice(0, need)
+      // Every hand is four once the crib is made: six held throws two, five one, four (five or six at the table) none.
+      const need = held.length - 4
+      if (need <= 0) return false
+      const players = Number(/gs-p(\d)/.exec(await page.locator('.gs').first().getAttribute('class', quick) ?? '')?.[1] ?? 2) as Players
+      const out = p.smart ? rankThrows(held, false, players)[0].thrown : held.slice(0, need)
       for (const c of out) await tap(page.locator(`.gs-hand button[data-card="${c}"]`))
       await tap(main)
       return true
@@ -122,7 +126,7 @@ export async function step(p: Phone): Promise<boolean> {
       const root = '.count-cards'
       const cards = await cardsOf(page, `${root} button[data-card]`)
       const starter = (await cardsOf(page, '.count-starter button[data-card]'))[0]
-      const crib = /crib/i.test(await page.locator('.count-title').innerText())
+      const crib = await page.locator('.count-panel').getAttribute('data-count', quick) === 'crib'
       const all = handCombos(cards.filter(c => c !== starter), starter, crib)
       for (const sel of selections(all)) {
         // Cards may overlap, so tap near the left edge, where a person would.
@@ -150,4 +154,4 @@ export async function step(p: Phone): Promise<boolean> {
 
 export const isOver = (p: Phone) => p.page.locator('.gs-over').isVisible()
 export const scoresOf = async (p: Phone) =>
-  (await p.page.locator('.over-score').allInnerTexts()).map(t => Number(t.trim().match(/(\d+)$/)![1]))
+  (await p.page.locator('.over-score .over-pts').allInnerTexts()).map(t => Number(t.trim()))

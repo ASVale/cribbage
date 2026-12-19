@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { viewFor } from '../../engine/game'
+import { updateSettings } from '../../store/store'
 import { CountPanel } from './CountPanel'
 import { FIXTURES } from './fixtures'
 
@@ -69,5 +70,18 @@ describe('the count on a short screen', () => {
     if (short === null || tall === null) return   // the card does not say its width in this environment
     expect(short).toBeLessThan(tall)
     expect(short).toBeGreaterThanOrEqual(46)
+  })
+})
+
+describe('the box', () => {
+  afterEach(() => updateSettings({ cribName: 'crib' }))
+  it('with the setting on box, the crib count says box in its heading, tray and strip, and not crib', () => {
+    updateSettings({ cribName: 'box' })
+    show('crib2', 390, 780)
+    expect(host.querySelector('.count-title')!.textContent).toBe('Your box')
+    expect(host.querySelector('.count-tray-cap')!.textContent).toBe('Box')
+    expect(host.querySelector('.count-panel')!.getAttribute('aria-label')).toBe('your box')
+    expect(host.querySelector('.count-step.is-crib')!.textContent).toBe('Box')
+    expect(host.textContent).not.toMatch(/crib/i)
   })
 })

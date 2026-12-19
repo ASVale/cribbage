@@ -1,5 +1,6 @@
 import { handCombos, rankOf } from '../engine/score'
 import type { Card, DealRecord, GameRecord } from '../engine/types'
+import { bestOther, iWon, otherSeats } from './mine'
 import { seasonOf, seasonYear, twelfthDay, twelfthStart } from './season'
 
 /** Twelve days of cribbage: one small challenge a day from 25 December to 5 January, done by a finished game. */
@@ -44,7 +45,7 @@ function holds(d: DealRecord, me: number, kind: 'pair' | 'run'): boolean {
 export function dayDone(day: number, r: GameRecord): boolean {
   const me = r.mySeat
   const deals = r.history ?? []
-  const others = (a: number[] | undefined) => (a ?? []).filter((_, i) => i !== me)
+  const others = otherSeats(r)
   switch (day) {
     case 1: return true
     case 2: return deals.some(d => holds(d, me, 'pair'))
@@ -55,7 +56,7 @@ export function dayDone(day: number, r: GameRecord): boolean {
       return !!hand && (d.hands?.[me]?.available ?? 0) >= 8 && hand.some(c => rankOf(c) === FIVE)
     })
     case 6: return deals.some(d => d.dealer === me && (d.crib?.available ?? 0) >= 6)
-    case 7: return r.winner === me && r.scores[me] - Math.max(...others(r.scores)) >= 7
+    case 7: return iWon(r) && r.scores[me] - bestOther(r) >= 7
     case 8: return deals.some(d => (d.pegged?.[me] ?? 0) >= 8)
     case 9: {
       if (deals.length < 3) return false
@@ -70,7 +71,7 @@ export function dayDone(day: number, r: GameRecord): boolean {
     }
     case 10: return deals.some(d => {
       const s = d.scoresAfter
-      return !!s && s.length === r.seats.length && s[me] - Math.max(...others(s)) >= 10
+      return !!s && s.length === r.seats.length && s[me] - Math.max(...others.map(i => s[i])) >= 10
     })
     case 11: return deals.some(d => (d.hands?.[me]?.available ?? 0) >= 11)
     case 12: return deals.some(d => (d.hands?.[me]?.available ?? 0) >= 12 || (d.dealer === me && (d.crib?.available ?? 0) >= 12))

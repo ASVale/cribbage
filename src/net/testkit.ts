@@ -4,8 +4,9 @@ import type { Card, GameConfig, GameRecord, GameView, PlayerProfile } from '../e
 import { memoryLock } from './lock'
 import type { MemoryNet } from './memory'
 import { memoryKV, type KV } from './saved'
-import type { NetDeps } from './session'
+import { hostSession, joinSession, type NetDeps } from './session'
 import type { GameSession } from './types'
+import { cleanView } from './validate'
 
 /** Shared helpers for the net tests: simulated phones over the in-memory network, with fake timers. */
 
@@ -153,5 +154,58 @@ export async function lobbyOf(host: GameSession, guests: GameSession[]) {
   await until(() => guests.every(g => g.getSnapshot().status === 'lobby'))
   for (const g of guests) g.setReady(true)
   await until(() => host.getSnapshot().lobby!.ready.every(Boolean))
+}
+
+export const CONFIG6: GameConfig = { players: 6, target: 61, scoring: 'warn' }
+
+export interface Room {
+  host: GameSession
+  code: string
+  /** By place in the room as filled: the host first, null for a computer player. Player n + 1 is in place n. */
+  people: (GameSession | null)[]
+  phones: Phone[]
+  /** The guests' sessions, in place order. */
+  guests: GameSession[]
+}
+
+/**
+ * A room for six with the host in place 0 and then, place by place, a guest ('g') or an easy computer player ('b').
+ * Everyone is ready when it returns; the game is not started.
+ */
+export async function roomOf(net: MemoryNet, layout: ('g' | 'b')[], config: GameConfig = CONFIG6): Promise<Room> {
+  const phones = [phone(net, 1)]
+  const host = hostSession(phones[0].deps, config)
+  const code = host.getSnapshot().lobby!.code
+  const people: (GameSession | null)[] = [host]
+  for (const [k, kind] of layout.entries()) {
+    const place = k + 1
+    if (kind === 'b') {
+      host.addBot(place, 'easy')
+      people.push(null)
+      continue
+    }
+    const ph = phone(net, place + 1)
+    phones.push(ph)
+    const g = joinSession(ph.deps, code)
+    people.push(g)
+    await until(() => g.getSnapshot().status === 'lobby' && g.getSnapshot().mySeats[0] === place)
+  }
+  const guests = people.slice(1).filter((g): g is GameSession => g !== null)
+  for (const g of guests) g.setReady(true)
+  await until(() => everyoneReady(host))
+  return { host, code, people, phones, guests }
+}
+
+/** Every taken place is ready; open ones never are. */
+export const everyoneReady = (host: GameSession) => {
+  const l = host.getSnapshot().lobby!
+  return l.ready.every((r, i) => r || !l.seats[i])
+}
+
+/** Every view the host sent is one a phone accepts. */
+export function checkViewsValid(net: MemoryNet) {
+  const views = net.log.filter(m => m.message.t === 'view')
+  expect(views.length).toBeGreaterThan(0)
+  for (const { message } of views) if (message.t === 'view') expect(cleanView(message.view)).not.toBeNull()
 }
 

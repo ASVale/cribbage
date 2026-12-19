@@ -1,6 +1,6 @@
 import { joinRoom } from 'trystero'
 import type { JsonValue, TurnServerConfig } from 'trystero'
-import { APP_ID, MAX_RECEIVE_BYTES, roomKeys, type Connect } from './transport'
+import { APP_ID, MAX_RECEIVE_BYTES, openLater, roomKeys, type Connect } from './transport'
 import type { WireMessage } from './types'
 
 /** Loaded on its own by transport.ts: the peer-to-peer library is as large as the rest of the app's own code. */
@@ -8,10 +8,22 @@ import type { WireMessage } from './types'
 const randomId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('')
 
 /**
+ * Rooms this page is still leaving. Trystero keeps one room per id in a page, so joining again before the leave has
+ * finished hands back the room that is going, and the new session dies with it.
+ */
+const leaving = new Map<string, Promise<void>>()
+
+/** Opens a room, after any earlier leave of the same room by this page has finished. */
+export const openRoom: Connect = (room, turn) => {
+  const wait = leaving.get(roomKeys(room).id)
+  return wait ? openLater(room, turn, () => wait.then(() => ({ openRoom: joinNow }))) : joinNow(room, turn)
+}
+
+/**
  * Transport over Trystero's Nostr strategy. Default STUN servers are kept; a TURN server from settings is added after them.
  * identity 'local' gives each device a persistent signed userId (key pair in IndexedDB) that peers verify on connecting.
  */
-export const openRoom: Connect = (room, turn) => {
+const joinNow: Connect = (room, turn) => {
   const keys = roomKeys(room)
   const turnConfig: TurnServerConfig[] | undefined = turn?.url
     ? [{ urls: turn.url, username: turn.username || undefined, credential: turn.credential || undefined }]
@@ -55,7 +67,10 @@ export const openRoom: Connect = (room, turn) => {
     close() {
       if (closed) return
       closed = true
-      r.leave().catch(() => {})
+      const done: Promise<void> = r.leave().catch(() => {}).then(() => {
+        if (leaving.get(keys.id) === done) leaving.delete(keys.id)
+      })
+      leaving.set(keys.id, done)
     },
   }
 }

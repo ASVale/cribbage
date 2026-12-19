@@ -271,9 +271,9 @@ function capPhotos(d: AppData, rec: GameRecord): GameRecord {
   if (d.profile?.avatar.startsWith('data:')) known.add(d.profile.avatar)
   for (const f of d.friends) if (f.avatar.startsWith('data:')) known.add(f.avatar)
   const inRecords = new Set<string>()
-  for (const x of d.records) for (const s of x.seats) if (s.avatar.startsWith('data:')) inRecords.add(s.avatar)
+  for (const x of d.records) for (const s of x.seats) for (const p of s.mate ? [s, s.mate] : [s]) if (p.avatar.startsWith('data:')) inRecords.add(p.avatar)
   let room = MAX_RECORD_PHOTOS - inRecords.size
-  const seats = rec.seats.map(s => {
+  const cap = <T extends { id: string; avatar: string }>(s: T): T => {
     if (!s.avatar.startsWith('data:') || known.has(s.avatar) || inRecords.has(s.avatar)) return s
     if (room > 0) {
       room--
@@ -281,6 +281,11 @@ function capPhotos(d: AppData, rec: GameRecord): GameRecord {
       return s
     }
     return { ...s, avatar: presetFor(s.id) }
+  }
+  const seats = rec.seats.map(s => {
+    const out = cap(s)
+    const mate = s.mate && cap(s.mate)
+    return mate === s.mate ? out : { ...out, mate }
   })
   return seats.every((s, i) => s === rec.seats[i]) ? rec : { ...rec, seats }
 }

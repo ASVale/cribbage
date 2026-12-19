@@ -31,7 +31,7 @@ export function FamilyGame() {
   const done = (id: OpponentId) => (id === BOSS_ID ? boss !== null : beaten[id] !== undefined)
   const next = nextRung(data.family)
   const count = LADDER.filter(done).length
-  const [config, setConfig] = useState<GameConfig>({ ...data.settings.lastConfig, players: 2 })
+  const [config, setConfig] = useState<GameConfig>(() => ({ players: 2, target: data.settings.lastConfig.target, scoring: data.settings.lastConfig.scoring }))
   // Start on whoever is next: the visitor first, while he is here and unbeaten.
   const [pick, setPick] = useState<OpponentId>(() => (festive && beaten[GUEST_ID] === undefined ? GUEST_ID : next ?? BOSS_ID))
   const vsBoss = pick === BOSS_ID
@@ -39,8 +39,8 @@ export function FamilyGame() {
   const step = STEPS.indexOf(pick)
 
   const start = () => guardStart(() => {
-    // The number of players is not this screen's to change.
-    if (!vsBoss) updateSettings({ lastConfig: { ...config, players: data.settings.lastConfig.players } })
+    // Only the length and the scoring are this screen's to change: the table size and pairs stay as the setup screen left them.
+    if (!vsBoss) updateSettings({ lastConfig: { ...data.settings.lastConfig, target: config.target, scoring: config.scoring } })
     setActive(createLocalSession({ mode: 'bot', config: shown, seats: [me, opponentSeat(pick)], mySeats: [0], onRecord: recordGame }))
     go('#/game')
   })

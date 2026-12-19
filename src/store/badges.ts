@@ -1,6 +1,7 @@
 import { GUEST_ID, LADDER } from '../ai/family'
 import { seasonOf } from './season'
 import type { GameRecord } from '../engine/types'
+import { bestOther, iWon, otherSeats } from './mine'
 import { dailySummary } from './stats'
 import type { AppData, DailyResult, FamilyProgress, Settings } from './types'
 
@@ -65,7 +66,7 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
   let wins = 0, games = 0, streak = 0, bestStreak = 0, mugs = 0
   for (const r of list) {
     const me = r.mySeat, at = r.endedAt
-    const won = r.winner === me
+    const won = iWon(r)
     games++
     if (games >= 100) earn('games-100', at)
     streak = won ? streak + 1 : 0
@@ -74,6 +75,7 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
     if (seasonOf(new Date(at)) === 'christmas') earn('christmas', at)
 
     let missed = 0, behind = 0
+    const others = otherSeats(r)
     for (const d of r.history) {
       const mine = d.hands[me]
       if (mine) {
@@ -91,7 +93,7 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
       missed += d.pegMissed[me] ?? 0
       mugs += d.muggins[me] ?? 0
       if (mugs >= 10) earn('muggins', at)
-      if (d.scoresAfter.length === r.seats.length) behind = Math.max(behind, Math.max(...d.scoresAfter) - d.scoresAfter[me])
+      if (d.scoresAfter.length === r.seats.length) behind = Math.max(behind, Math.max(...others.map(i => d.scoresAfter[i])) - d.scoresAfter[me])
     }
 
     if (!won) continue
@@ -104,8 +106,8 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
     const worst = Math.max(...r.skunks)
     if (worst >= 1) earn('skunk', at)
     if (worst === 2) earn('double-skunk', at)
-    if (r.seats.length === 3) earn('three', at)
-    if (r.scores.some((s, i) => i !== me && s >= r.config.target - 3)) earn('whisker', at)
+    if (r.seats.length === 3 && !r.seats.some(s => s.mate)) earn('three', at)
+    if (bestOther(r) >= r.config.target - 3) earn('whisker', at)
     if (behind >= COMEBACK) earn('comeback', at)
     if (missed === 0 && r.history.length >= 5 && r.history.every(d => d.hands[me] !== null)) earn('sharp-eyes', at)
   }

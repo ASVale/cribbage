@@ -25,7 +25,7 @@ const mk = (o: Over = {}): DealRecord => ({
 })
 let n = 0
 const rec = (history: DealRecord[], o: Partial<GameRecord> = {}, endedAt = new Date(2026, 11, 25, 12).getTime()): GameRecord => ({
-  ...game({ id: `g${n++}`, mode: 'local', endedAt, seats: [me, ann], mySeat: 0, scores: [121, 118], winner: 0, history }),
+  ...game({ id: `g${n++}`, mode: 'local', endedAt, seats: o.seats ?? [me, ann], mySeat: 0, scores: [121, 118], winner: 0, history }),
   ...o,
 })
 const plain = (endedAt?: number) => rec([mk()], {}, endedAt)

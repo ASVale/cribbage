@@ -1,4 +1,4 @@
-import type { Action, Card, GameConfig, GameView, Phase, PlayerProfile, SeatInfo, ShuffleStyle } from '../engine/types'
+import type { Action, Card, GameConfig, GameView, Mate, Phase, PlayerProfile, Players, SeatInfo, ShuffleStyle } from '../engine/types'
 import type { DailyPicks, Emote, LobbyState } from './types'
 
 /**
@@ -84,11 +84,12 @@ export const cleanEmote = (v: unknown): Emote | null => (EMOTES as readonly unkn
 
 export function cleanConfig(v: unknown): GameConfig | null {
   if (!isObj(v)) return null
-  const { players, target, scoring } = v
-  if (players !== 2 && players !== 3) return null
+  const { players, target, scoring, pairs } = v
+  if (!isInt(players, 2, 6)) return null
   if (target !== 121 && target !== 61) return null
   if (scoring !== 'warn' && scoring !== 'lost' && scoring !== 'muggins') return null
-  return { players, target, scoring }
+  if (pairs !== undefined && typeof pairs !== 'boolean') return null
+  return { players: players as Players, target, scoring, ...(pairs !== undefined && { pairs }) }
 }
 
 /** Approximate size of a received value, without trusting its shape. */
@@ -109,10 +110,10 @@ const isArr = (v: unknown, n?: number, max = 100): v is unknown[] =>
 const ints = (v: unknown, n: number | undefined, min: number, max: number) => isArr(v, n) && v.every(x => isInt(x, min, max))
 const cardsOk = (v: unknown, max: number) => isArr(v, undefined, max) && v.every(isCard)
 
-export function cleanSeat(v: unknown): SeatInfo | null {
+function cleanPerson(v: unknown): Mate | null {
   const p = cleanProfile(v)
   if (!p || !isObj(v) || (v.kind !== 'human' && v.kind !== 'bot')) return null
-  const seat: SeatInfo = { ...p, kind: v.kind }
+  const seat: Mate = { ...p, kind: v.kind }
   if (v.kind === 'bot' && (v.botLevel === 'easy' || v.botLevel === 'medium' || v.botLevel === 'hard')) seat.botLevel = v.botLevel
   // A computer player's shuffle goes with who it is, so only a person's is taken from the wire.
   const shuffle = v.kind === 'human' ? cleanShuffle(v.shuffle) : null
@@ -120,10 +121,24 @@ export function cleanSeat(v: unknown): SeatInfo | null {
   return seat
 }
 
+/**
+ * A game seat, with the second person sharing it if `mate` is allowed (a game view). A mate is checked like any
+ * seat and never carries a mate of its own; a room's places never have one.
+ */
+export function cleanSeat(v: unknown, mate = true): SeatInfo | null {
+  const seat: SeatInfo | null = cleanPerson(v)
+  if (!seat || !isObj(v) || v.mate === undefined || !mate) return seat
+  const m = cleanPerson(v.mate)
+  return m ? { ...seat, mate: m } : null
+}
+
+const MAX_PEOPLE = 6
+
 function cleanSeats(v: unknown): SeatInfo[] | null {
-  if (!Array.isArray(v) || v.length < 2 || v.length > 3) return null
-  const seats = v.map(cleanSeat)
-  return seats.every(Boolean) ? seats as SeatInfo[] : null
+  if (!Array.isArray(v) || v.length < 2 || v.length > MAX_PEOPLE) return null
+  const seats = v.map(s => cleanSeat(s))
+  if (!seats.every(Boolean)) return null
+  return seats.length + seats.filter(s => s!.mate).length <= MAX_PEOPLE ? seats as SeatInfo[] : null
 }
 
 export function cleanLobby(v: unknown, yourSeat: unknown): LobbyState | null {
@@ -133,7 +148,7 @@ export function cleanLobby(v: unknown, yourSeat: unknown): LobbyState | null {
   const n = config.players
   const raw = v.seats
   if (!isArr(raw, n) || !isArr(v.ready, n) || !v.ready.every(r => typeof r === 'boolean')) return null
-  const seats = raw.map(s => (s === null ? null : cleanSeat(s)))
+  const seats = raw.map(s => (s === null ? null : cleanSeat(s, false)))
   if (!seats[0] || seats.some((s, i) => s === null && raw[i] !== null)) return null
   if (!isInt(yourSeat, 1, n - 1)) return null
   return { code: v.code, config, seats, ready: [...v.ready] as boolean[] }
@@ -154,9 +169,10 @@ export function cleanView(v: unknown): GameView | null {
     cardsOk(v.hand, 6) && isArr(v.shownHands, n) && v.shownHands.every(h => h === null || cardsOk(h, 5)) &&
     ints(v.handCounts, n, 0, 6) && isArr(v.discarded, n) && v.discarded.every(d => typeof d === 'boolean') &&
     isInt(v.cribCount, 0, 4) && (v.crib === null || cardsOk(v.crib, 4)) && (v.starter === null || isCard(v.starter)) &&
-    isInt(v.deckCount, 0, 52) && isArr(v.played, undefined, 18) &&
-    v.played.every(p => isObj(p) && isCard(p.card) && seat(p.seat) && isInt(p.series, 0, 20)) &&
-    isInt(v.series, 0, 20) && isInt(v.count, 0, 31) && seat(v.turn) && cardsOk(v.playable, 6) &&
+    // Six hands of four are played in a deal, and every series has at least one card.
+    isInt(v.deckCount, 0, 52) && isArr(v.played, undefined, 24) &&
+    v.played.every(p => isObj(p) && isCard(p.card) && seat(p.seat) && isInt(p.series, 0, 24)) &&
+    isInt(v.series, 0, 24) && isInt(v.count, 0, 31) && seat(v.turn) && cardsOk(v.playable, 6) &&
     (v.pegAction === null || v.pegAction === 'play' || v.pegAction === 'go' || v.pegAction === 'last') && ints(v.waitingFor, undefined, 0, n - 1) &&
     ints(v.scores, n, 0, 400) && ints(v.prevScores, n, 0, 400) && (v.winner === null || seat(v.winner)) &&
     isArr(v.events, undefined, 60) && v.events.every(e => isObj(e) && typeof e.type === 'string' && typeof e.n === 'number') &&

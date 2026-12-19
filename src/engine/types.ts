@@ -8,10 +8,15 @@ export type Card = number
 export type ScoringMode = 'warn' | 'lost' | 'muggins'
 export type BotLevel = 'easy' | 'medium' | 'hard'
 
+export type Players = 2 | 3 | 4 | 5 | 6
+
 export interface GameConfig {
-  players: 2 | 3
+  /** Seats at the table: hands dealt. See sides.ts for the deal at each size. */
+  players: Players
   target: 121 | 61
   scoring: ScoringMode
+  /** Four or six seats only: partners sit opposite and share one score. Ignored at any other size. */
+  pairs?: boolean
 }
 
 /** avatar: 'preset:<id>' or a small image data URL. */
@@ -29,7 +34,14 @@ export interface SeatInfo extends PlayerProfile {
   botLevel?: BotLevel
   /** A person's own shuffle, drawn on every phone when they deal. Missing for a phone that has not said. */
   shuffle?: ShuffleStyle
+  /**
+   * A second person who shares this seat: one hand and one score between the two, and either may play it.
+   * This is how five people play in pairs: three seats, two of them shared. The engine never looks at it.
+   */
+  mate?: Mate
 }
+
+export type Mate = Omit<SeatInfo, 'mate'>
 
 export type ComboKind =
   | 'fifteen' | 'pair' | 'run' | 'flush' | 'nobs'
@@ -44,7 +56,8 @@ export interface Combo {
 
 /**
  * cutForDeal  every seat taps the spread deck; lowest card deals, ties among the lowest recut
- * discard     every seat throws to the crib (2 cards with 2 players, 1 with 3), in any order
+ * discard     every seat throws to the crib, in any order: 2 cards with 2 players, else 1, and with 5 or 6
+ *             players the seats dealt only four cards throw none (see sides.ts)
  * cutStarter  the seat to the dealer's left cuts the starter
  * heels       only when the starter is a jack: the dealer taps it for 2
  * play        pegging; `turn` plays a card, says it can't go, or takes 1 for the go or last card.
@@ -166,9 +179,11 @@ export interface GameState {
   /** Seats that said go (can't go) in the current pegging series. Missing in games saved before it existed. */
   gone: boolean[]
   claim: ClaimState | null
+  /** By seat. Partners share a score, so both their entries always hold the same number. */
   scores: number[]
   /** Rear peg: the score before the most recent points. */
   prevScores: number[]
+  /** The seat that pegged out. In pairs their partner has won too: see sameSide. */
   winner: number | null
   events: GameEvent[]
   history: DealRecord[]
@@ -242,7 +257,7 @@ export interface GameRecord {
   mySeat: number
   scores: number[]
   winner: number
-  /** Per seat: 0 none, 1 skunked, 2 double skunked. Always 0 for the winner. */
+  /** Per seat: 0 none, 1 skunked, 2 double skunked. Always 0 for the winner and the winner's partner. */
   skunks: (0 | 1 | 2)[]
   history: DealRecord[]
 }

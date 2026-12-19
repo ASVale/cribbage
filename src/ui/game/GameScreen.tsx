@@ -1,23 +1,26 @@
 import { isFestive } from '../festive'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { byRank, cardName } from '../../engine/score'
+import { sameSide, sideCount, sideOf } from '../../engine/sides'
 import type { Action, Card, GameEvent, GameView, PlayerProfile } from '../../engine/types'
 import type { GameSession, SessionSnapshot } from '../../net/types'
 import { useAppData } from '../../store/store'
+import { cribNamed } from '../cribName'
 import { Board } from '../board/Board'
 import { PlayingCard } from '../cards/PlayingCard'
 import { buzz, hush, play } from '../feedback'
-import { Avatar } from '../kit'
 import { CountPanel } from './CountPanel'
 import { CutPanel } from './CutPanel'
 import { GameOver } from './GameOver'
 import {
-  afterCount, chooseSeat, emoteText, isPrivate, latestView, missedCombos, othersFrom, pegPrompt, shuffleOf, throwCount, waitText,
+  afterCount, chooseSeat, emoteText, isPrivate, latestView, missedCombos, myTeamName, othersFrom, pegPrompt, seatName, shuffleOf, sideColour,
+  throwCount, throwLabel, waitText,
 } from './model'
 import { MomentLayer, momentsIn, type Moment } from './Moments'
 import { versusMoment } from './talk'
+import { beanHatOn } from '../kit/decor'
 import { clearFlights, flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
-import { Bubble, IconButton, SeatChip, type BubbleData } from './parts'
+import { Bubble, Faces, IconButton, SeatChip, SideScores, type BubbleData, type SeatLayout } from './parts'
 import { EmoteSheet, MenuSheet } from './Sheets'
 import { ShufflePanel } from './ShufflePanel'
 import { BAD_CLAIM, describeEvent, tallyPhrase, tallyRows } from './speech'
@@ -140,6 +143,8 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   const origins = useRef(new Map<Card, DOMRect>())
   const throwClones = useRef<{ node: Element; rect: DOMRect }[]>([])
   const bubbleN = useRef(0)
+  /** When this phone last acted. A move on its seat that it did not make was made by the person sharing the seat. */
+  const actedAt = useRef(0)
   const timers = useRef(new Map<string, number>())
   // What a tap does changes with every step, but the cards are handed the same functions throughout, so that
   // selecting one card does not draw all the others again.
@@ -181,10 +186,11 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
     const seen = lastN.current
     // Banter before a new game, also after a rematch, but not when coming back to a game already under way.
     if (seen?.id !== latest.id && latest.phase === 'cutForDeal' && latest.cuts.every(c => c === null)) {
-      const versus = versusMoment(latest, snap.mySeats)
+      // Nobody mentions beans while Alex's picture wears another hat.
+      const versus = versusMoment(latest, snap.mySeats, beanHatOn(latest.seats.flatMap(s => (s.mate ? [s, s.mate] : [s]))))
       if (versus?.kind === 'versus') {
         onMoments([versus])
-        setSay(versus.lines.filter(l => l.text).map(l => `${l.profile.name}: ${l.text}`).join(' '))
+        setSay(cribNamed(versus.lines.filter(l => l.text).map(l => `${l.profile.name}: ${l.text}`).join(' ')))
       }
       if (wantShuffle) setShuf({ key: `${latest.id}:0`, dealer: null })
     }
@@ -199,7 +205,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
       if (t) words.push(t)
       handleEvent(e, i)
     })
-    if (words.length) setSay(words.slice(-3).join(' '))
+    if (words.length) setSay(cribNamed(words.slice(-3).join(' ')))
     const moments = momentsIn(fresh, latest, snap.mySeats, isFestive())
     if (moments.length) onMoments(moments)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -209,6 +215,14 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
     if (!view || !latest) return
     const v = snap.views[me] ?? latest
     const seatRect = (s: number) => seatEls.current.get(s)?.getBoundingClientRect()
+    // Two people share this seat and the other one moved: say who did what, on our own chip.
+    const mate = !multi && 'seat' in e && e.seat === me && Date.now() - actedAt.current > 2500 ? view.seats[me]?.mate : undefined
+    if (mate) {
+      const did = e.type === 'played' ? `${mate.name} played the ${cardName(e.card)}`
+        : e.type === 'discarded' ? `${mate.name} threw for you both`
+        : e.type === 'claimed' && latest.phase !== 'play' ? `${mate.name}: ${tallyPhrase(tallyRows(e.combos))}` : null
+      if (did) later(`mate${e.n}`, 40, () => bubble(me, did, 'say', 2800))
+    }
     switch (e.type) {
       case 'cutForDeal':
         play('card')
@@ -285,7 +299,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
         }
         break
       case 'gameOver':
-        play(snap.mySeats.includes(e.winner) ? 'win' : 'lose')
+        play(snap.mySeats.some(s => sameSide(latest.config, e.winner, s)) ? 'win' : 'lose')
         buzz('heavy')
         break
     }
@@ -353,6 +367,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
 
   // ---- Actions
   const act = (a: Action, s = me) => {
+    actedAt.current = Date.now()
     const err = session.act(s, a)
     if (err) showMsg(err)
     return err
@@ -379,12 +394,14 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
 
   if (cover) {
     const who = view.seats[seat]
+    const name = seatName(view, seat)
+    const partner = sideCount(view.config) < view.config.players
     return (
       <div className="gs gs-cover">
-        <Avatar profile={who} size={96} ring={`var(--peg-${seat})`} />
-        <h1>Pass to {who.name}</h1>
-        <p className="dim">Only {who.name} should look at the next screen.</p>
-        <button type="button" className="btn primary big" autoFocus onClick={() => { play('tap'); setPrivateSeat(seat) }}>I am {who.name}</button>
+        <Faces seat={who} size={96} ring={sideColour(view, seat)} />
+        <h1>Pass to {name}</h1>
+        <p className="dim">Only {name} should look at the next screen{partner ? ', not even a partner' : ''}.</p>
+        <button type="button" className="btn primary big" autoFocus onClick={() => { play('tap'); setPrivateSeat(seat) }}>{who.mate ? `We are ${name}` : `I am ${name}`}</button>
       </div>
     )
   }
@@ -407,12 +424,18 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   const pegAct = view.pegAction
   const canCut = phase === 'cutStarter' && waiting
   const canHeels = phase === 'heels' && waiting
-  const need = throwCount(view)
+  const need = throwCount(view, me)
+  // Two people share this seat: either of them may play it.
+  const mate = view.seats[me]?.mate
+  const pairs = sideCount(view.config) < view.config.players
 
   // Card sizes from the space available.
   const tableH = Math.max(120, mid.h - handSize.h)
   const roomy = mid.w >= 360 && tableH >= 300
-  const tw = Math.round(Math.max(42, Math.min(roomy ? 92 : 74, (tableH - 34) / 1.4 / 1.12, mid.w / (roomy ? 4.6 : 5.4))))
+  // With four or more at the table a line under the pile says who laid the last card: it needs room of its own, and the
+  // prompt over the pile must still clear the count.
+  const lastLine = view.config.players > 3 || !!view.seats.some(s => s.mate) ? 84 : 0
+  const tw = Math.round(Math.max(42, Math.min(roomy ? 92 : 74, (tableH - 34 - lastLine) / 1.4 / 1.12, mid.w / (roomy ? 4.6 : 5.4))))
   const handCards = [...view.hand].sort(byRank)
   const n = Math.max(handCards.length, 4)
   // Four cards always sit side by side; five or six overlap.
@@ -465,6 +488,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   let prompt: string | null = null
   if (canCut) prompt = 'Hold the deck and slide to cut the starter'
   else if (canHeels) prompt = 'His heels: tap the jack'
+  else if (phase === 'discard' && need === 0 && view.hand.length) prompt = 'You were dealt four this time. Nothing to throw.'
   else prompt = pegPrompt(view)
 
   const status = waitText(view, me)
@@ -476,7 +500,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
     if (shuf) return <span className={`bar-status${shufMine ? ' is-you' : ''}`}>{shufMine ? 'Your shuffle' : ''}</span>
     if (showCut) return <span className="bar-status">{phase === 'cutForDeal' ? (waiting ? 'Your cut' : status) : ''}</span>
     if (phase === 'discard' && waiting) {
-      const label = view!.dealer === me ? 'Throw to your crib' : `Throw to ${view!.seats[view!.dealer].name}'s crib`
+      const label = cribNamed(throwLabel(view!, me))
       return (
         <button type="button" className="btn primary bar-main" disabled={sel.length !== need} onClick={throwCards}>
           {sel.length === need ? label : `Pick ${need - sel.length === need ? need : need - sel.length} ${need - sel.length === 1 ? 'card' : 'cards'}`}
@@ -488,7 +512,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
         {pegAct === 'go' ? "Can't go" : 'Done'}
       </button>
     }
-    if (pegAct === 'play') return <span className="bar-status is-you">Your turn</span>
+    if (pegAct === 'play') return <span className="bar-status is-you">{mate ? `You or ${mate.name} to play` : 'Your turn'}</span>
     if ((phase === 'count' && claim?.seat === me) || (phase === 'muggins' && claim?.pending.includes(me))) {
       return <>
         <button type="button" className={`btn bar-done${unscored ? ' is-ask' : ''}${settled ? '' : ' is-settling'}`} onClick={done}>{unscored ? 'Score nothing' : claim?.warned ? 'Finish' : 'Done'}</button>
@@ -497,13 +521,22 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
     }
     if (phase === 'reveal' && myPendingAcks.length) {
       return <button type="button" className={`btn primary bar-main${revealClean ? ' is-timer' : ''}${settled ? '' : ' is-settling'}`} onClick={() => ackAll(true)}
-        style={{ ['--t' as string]: `${settings.speed === 'fast' ? 2.5 : 4}s` }}>{afterCount(view!, me)}</button>
+        style={{ ['--t' as string]: `${settings.speed === 'fast' ? 2.5 : 4}s` }}>{cribNamed(afterCount(view!, me))}</button>
     }
     if (canCut || canHeels) return <span className="bar-status is-you">{canCut ? 'Your cut' : 'Your heels'}</span>
+    if (phase === 'discard' && need === 0 && view!.hand.length) return <span className="bar-status">{status ?? 'Nothing to throw'}</span>
     return <span className="bar-status">{status ?? ''}</span>
   }
 
   const lostSeats = view.seats.map((_, s) => snap.links[s] === 'lost')
+  const layout: SeatLayout = others.length === 1 ? 'wide' : others.length === 2 ? 'compact' : 'stack'
+  // Along a full top bar every pixel goes to the players: the reactions button moves down beside your own face.
+  const emoteBelow = layout === 'stack' || view.seats.some(x => !!x.mate)
+  const emoteButton = (
+    <IconButton label="Send a reaction" onClick={() => setEmotes(true)} className="gs-emote">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 5.5 H20 V16 H11 L6.5 20 V16 H4 Z" /><path d="M8.5 10.5 H8.6 M12 10.5 H12.1 M15.5 10.5 H15.6" strokeWidth="2.6" strokeLinecap="round" /></svg>
+    </IconButton>
+  )
   const midContent = shuf
     ? <ShufflePanel key={shuf.key} mine={shufMine} name={shuf.dealer === null ? null : view.seats[shuf.dealer].name}
       width={mid.w} height={mid.h} k={k} wait={covered || mid.w === 0} onDone={shuffled}
@@ -517,15 +550,16 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
       : null
 
   return (
-    <div className={`gs gs-p${view.config.players}`} data-phase={phase}>
+    <div className={`gs gs-p${view.config.players}${pairs ? ' is-pairs' : ''}`} data-phase={phase}>
       {snap.status === 'reconnecting' && <div className="gs-banner" role="status">Reconnecting to the game</div>}
       <header className="gs-top">
         <IconButton label="Game menu" onClick={() => setMenu(true)} className="gs-menu">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden><path d="M4 7 H20 M4 12 H20 M4 17 H20" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
         </IconButton>
-        <div className="gs-opps">
-          {others.map(s => (
-            <SeatChip key={s} view={view} seat={s} me={me} compact={others.length > 1}
+        <div className={`gs-opps is-${layout}`}>
+          {others.map((s, i) => (
+            <SeatChip key={s} view={view} seat={s} me={me} layout={layout} right={others.length > 1 && i >= others.length / 2}
+              score={!pairs} tag={pairs && sameSide(view.config, s, me) ? 'Partner' : undefined}
               ref={el => { if (el) seatEls.current.set(s, el); else seatEls.current.delete(s) }}
               active={view.waitingFor.includes(s) && ACTIVE_PHASES.has(phase)} lost={lostSeats[s]} bubble={bubbles[s]}>
               {lostSeats[s] && snap.isHost && (
@@ -534,15 +568,12 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
             </SeatChip>
           ))}
         </div>
-        {snap.mode === 'online' && (
-          <IconButton label="Send a reaction" onClick={() => setEmotes(true)} className="gs-emote">
-            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 5.5 H20 V16 H11 L6.5 20 V16 H4 Z" /><path d="M8.5 10.5 H8.6 M12 10.5 H12.1 M15.5 10.5 H15.6" strokeWidth="2.6" strokeLinecap="round" /></svg>
-          </IconButton>
-        )}
+        {pairs && <SideScores view={view} sides={Array.from({ length: sideCount(view.config) }, (_, x) => x).filter(x => x !== sideOf(view.config, me))} />}
+        {snap.mode === 'online' && !emoteBelow && emoteButton}
       </header>
 
       <div className="gs-board">
-        <Board scores={view.scores} prevScores={view.prevScores} seats={view.seats} target={view.config.target} theme={settings.board} />
+        <Board scores={view.scores} prevScores={view.prevScores} seats={view.seats} target={view.config.target} theme={settings.board} pairs={view.config.pairs} />
       </div>
 
       <div className="gs-mid" ref={midRef}>
@@ -570,17 +601,18 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
       </div>
 
       <footer className="gs-bar">
-        <div className="me-chip" ref={el => { if (el) seatEls.current.set(me, el); else seatEls.current.delete(me) }} data-seat={me}>
+        <div className={`me-chip${!multi && myTeamName(view, me) !== 'You' ? ' is-team' : ''}`} ref={el => { if (el) seatEls.current.set(me, el); else seatEls.current.delete(me) }} data-seat={me}>
           <span className="seat-av">
-            <Avatar profile={view.seats[me]} size={36} ring={`var(--peg-${me})`} />
+            <Faces seat={view.seats[me]} size={36} ring={sideColour(view, me)} />
             {view.dealer === me && phase !== 'cutForDeal' && <span className="dealer-mark" aria-label="Dealer">D</span>}
           </span>
           <span className="me-info">
-            <span className="me-name">{multi ? view.seats[me].name : 'You'}</span>
+            <span className="me-name">{multi ? seatName(view, me) : myTeamName(view, me)}</span>
             <b className="me-score num" aria-label={`${view.scores[me]} points`}>{view.scores[me]}</b>
           </span>
           <Bubble b={bubbles[me]} place="above" profile={view.seats[me]} />
         </div>
+        {snap.mode === 'online' && emoteBelow && emoteButton}
         <div className="bar-actions">{bar}</div>
       </footer>
 

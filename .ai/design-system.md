@@ -5,7 +5,7 @@ Guide: chess.com's structure (dark charcoal, big play-mode cards, solid green bu
 Tokens and shared classes live in `src/ui/tokens.css`. Use them; do not hard-code colours.
 
 - Font: Nunito Variable, 600 body, 800 to 900 headings.
-- Players: seat colours `--peg-0` red, `--peg-1` blue, `--peg-2` amber, always paired with the name or avatar.
+- Players: one colour a side, `--peg-0` red, `--peg-1` blue, `--peg-2` amber, `--peg-3` violet, `--peg-4` cyan, `--peg-5` cream, always paired with the name or avatar. Partners share their side's colour and are also marked with the word Partner. Cream is light: use side colours as rings and dots, never as a background for text.
 - Touch targets at least 44px. Safe-area insets on top and bottom bars.
 - Layout widths: 320 to 430px portrait first; centred max width 480px on larger screens.
 - Motion: pegs walk hole by hole, cards slide and flip, 150 to 450ms. Respect reduced motion.

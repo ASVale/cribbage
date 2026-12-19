@@ -3,7 +3,9 @@ import type { BotLevel, GameConfig } from '../../engine/types'
 import type { GameSession, SessionError } from '../../net/types'
 import { Avatar, Icon, Sheet } from '../kit'
 import { dropActive, getActive, netDeps, onActiveChange, setActive } from './active'
-import { ConfigFields, LEVELS } from './ConfigFields'
+import { ConfigFields, LEVELS, PairsField } from './ConfigFields'
+import { Lineup, SeatingNote, type LineupSlot } from './Lineup'
+import { mixSwaps, pairsOutcome, rowNote, takenPlaces } from './pairing'
 import { getData, hostSession, joinSession, joinUrl, normalizeCode, resumeSaved, sendInvite, updateSettings, useAppData } from './deps'
 import { ArtOnline, go, Page, TopBar } from './parts'
 import { Qr } from './Qr'
@@ -25,10 +27,10 @@ export const ERROR_TEXT: Record<SessionError, { title: string; text: string }> =
 }
 
 /**
- * A room always has a seat for a third player. The host starts when two are in, or waits for the third, so nobody has
- * to choose a number of players before anyone has turned up.
+ * A room always has room for six. The host starts when two to six are in, so nobody has to choose a number of players
+ * before anyone has turned up. Whatever is passed keeps its pairs; only the size is the room's.
  */
-const roomConfig = (c: GameConfig): GameConfig => ({ ...c, players: 3 })
+const roomConfig = (c: GameConfig): GameConfig => ({ ...c, players: 6 })
 /** After these a guest can simply ask again: the room is still there, or may be by now. */
 const RETRY: SessionError[] = ['full', 'kicked', 'no-host', 'blocked', 'offline']
 
@@ -136,6 +138,7 @@ function Lobby({ session }: { session: GameSession }) {
   const [botSeat, setBotSeat] = useState<number | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [noAnswer, setNoAnswer] = useState<string | null>(null)
+  const [picked, setPicked] = useState<number | null>(null)
   const invited = useRef(false)
   const lobby = snap.lobby
   const me = snap.mySeats[0] ?? 0
@@ -163,7 +166,7 @@ function Lobby({ session }: { session: GameSession }) {
 
   // A room saved by an older version may have two seats only: open the third.
   useEffect(() => {
-    if (snap.isHost && snap.status === 'lobby' && lobby && lobby.config.players < 3) session.setConfig(roomConfig(lobby.config))
+    if (snap.isHost && snap.status === 'lobby' && lobby && lobby.config.players < 6) session.setConfig(roomConfig(lobby.config))
   }, [snap.isHost, snap.status, lobby, session])
 
   if (snap.status === 'failed') {
@@ -207,10 +210,42 @@ function Lobby({ session }: { session: GameSession }) {
 
   const code = snap.code ?? lobby.code
   const url = joinUrl(code)
-  const here = lobby.seats.filter(Boolean).length
+  const here = takenPlaces(lobby.seats).length
   const allReady = lobby.ready.every((r, i) => r || !lobby.seats[i])
   const lost = lobby.seats.find((s, i) => i !== 0 && s?.kind === 'human' && snap.links[i] === 'lost')
   const share = () => shareOrCopy({ title: 'Cribbage', text: `Join my cribbage game. Code ${code}.`, url })
+
+  // Pairs are made from the places that are taken, in order, so that is the order drawn here.
+  const taken = takenPlaces(lobby.seats)
+  const people = taken.map(i => lobby.seats[i]!)
+  const showPairs = !!lobby.config.pairs && here >= 4
+  const open = lobby.seats.findIndex(x => !x)
+  const room = lobby.seats.length - here
+  const names = people.map(x => x.name)
+  const slots: LineupSlot[] = taken.map((place, j) => {
+    const s = lobby.seats[place]!
+    const base = place === 0 ? 'Host' : s.kind === 'bot' ? `Computer, ${s.botLevel}` : snap.links[place] === 'lost' ? 'Reconnecting' : 'Joined'
+    const note = showPairs ? rowNote({ i: j, n: here, pairs: true, kind: 'local', meAt: taken.indexOf(me), names }) : undefined
+    return {
+      key: s.id, person: s, mine: place === me, fixed: place === 0,
+      title: place === me ? `${s.name} (you)` : undefined,
+      sub: note && note !== 'You' && note !== 'Computer' ? note : base,
+      chip: lobby.ready[place] ? <span className="chip good who-chip">Ready</span> : <span className="chip who-chip">Waiting</span>,
+      actions: snap.isHost && place !== 0
+        ? <button className="icon-btn" onClick={() => session.removeSeat(place)} aria-label={`Remove ${s.name}`}><Icon name="close" size={20} /></button> : undefined,
+    }
+  })
+  const choosePairs = (pairs: boolean) => {
+    session.setConfig(roomConfig({ ...lobby.config, pairs }))
+    updateSettings({ lastConfig: { ...data.settings.lastConfig, pairs } })
+    setPicked(null)
+  }
+  const tap = (j: number) => {
+    if (picked === null) setPicked(j)
+    else if (picked === j) setPicked(null)
+    else { session.swapSeats(taken[picked], taken[j]); setPicked(null) }
+  }
+  const mix = () => { for (const [x, y] of mixSwaps(taken)) session.swapSeats(x, y); setPicked(null) }
 
   return (
     <Page>
@@ -229,27 +264,35 @@ function Lobby({ session }: { session: GameSession }) {
         </div>
       </div>
 
-      <section className="stack" style={{ gap: 'var(--s2)' }} aria-label="Seats">
+      <section className="stack" style={{ gap: 'var(--s2)' }} aria-label="Players">
         <h2 className="field-label" style={{ marginBottom: 0 }}>Players</h2>
-        {lobby.seats.map((s, i) => s ? (
-          <div key={i} className="seat-row">
-            <span className="peg-dot" style={{ background: `var(--peg-${i})` }} />
-            <Avatar profile={s} size={44} />
-            <span className="grow">
-              <span className="row-title">{s.name}{i === me ? ' (you)' : ''}</span>
-              <span className="row-sub">{i === 0 ? 'Host' : s.kind === 'bot' ? `Computer, ${s.botLevel}` : snap.links[i] === 'lost' ? 'Reconnecting' : 'Joined'}</span>
-            </span>
-            {lobby.ready[i] ? <span className="chip good"><Icon name="check" size={14} />Ready</span> : <span className="chip">Not ready</span>}
-            {snap.isHost && i !== 0 &&
-              <button className="icon-btn" onClick={() => session.removeSeat(i)} aria-label={`Remove ${s.name}`}><Icon name="close" size={20} /></button>}
+        {snap.isHost && <PairsField always players={here} pairs={!!lobby.config.pairs} onChange={choosePairs} />}
+        {showPairs && <>
+          <SeatingNote count={here} />
+          {snap.isHost ? (
+            <div className="who-tools">
+              <p className="dim small grow" aria-live="polite">
+                {picked !== null ? `Now tap who ${people[picked]?.name ?? 'they'} swaps places with.` : 'Tap one player, then another, to swap them.'}
+              </p>
+              <button className="btn who-mix" onClick={mix}>Mix the pairs</button>
+            </div>
+          ) : <p className="dim small">The host chooses the pairs.</p>}
+        </>}
+        <Lineup slots={slots} pairs={showPairs} picked={picked} onTap={snap.isHost && showPairs ? tap : undefined} />
+        {open >= 0 && (
+          <div className="who-row open who-room">
+            <div className="who-line">
+              <span className="who-main">
+                <span className="avatar-photo who-empty" style={{ width: 40, height: 40 }}><Icon name="plus" /></span>
+                <span className="grow who-text">
+                  <span className="row-title dim">{room === 1 ? 'Room for 1 more' : `Room for ${room} more`}</span>
+                  <span className="row-sub">{here < 2 ? 'Waiting for a player' : snap.isHost ? 'Share the code, or add a computer' : 'Waiting for more players'}</span>
+                </span>
+              </span>
+              {snap.isHost && <button className="btn who-add" onClick={() => setBotSeat(open)}><Icon name="bot" size={20} />Computer</button>}
+            </div>
           </div>
-        ) : (
-          <div key={i} className="seat-row open">
-            <span className="peg-dot" style={{ background: `var(--peg-${i})` }} />
-            <span className="grow"><span className="row-title dim">Open seat</span><span className="row-sub">{here >= 2 ? 'Room for one more' : 'Waiting for a player'}</span></span>
-            {snap.isHost && <button className="btn" onClick={() => setBotSeat(i)}><Icon name="bot" size={20} />Computer</button>}
-          </div>
-        ))}
+        )}
       </section>
 
       {snap.isHost ? (
@@ -259,7 +302,10 @@ function Lobby({ session }: { session: GameSession }) {
               Game settings · {lobby.config.target} points, {lobby.config.scoring === 'warn' ? 'warn me' : lobby.config.scoring === 'lost' ? 'points lost' : 'muggins'}
             </summary>
             <div style={{ paddingTop: 'var(--s3)' }}>
-              <ConfigFields twoOnly config={lobby.config} onChange={c => { session.setConfig(roomConfig(c)); updateSettings({ lastConfig: { ...c, players: data.settings.lastConfig.players } }) }} />
+              <ConfigFields twoOnly config={lobby.config} onChange={c => {
+                session.setConfig(roomConfig({ ...c, pairs: lobby.config.pairs, players: lobby.config.players }))
+                updateSettings({ lastConfig: { ...data.settings.lastConfig, target: c.target, scoring: c.scoring } })
+              }} />
             </div>
           </details>
           <button className="btn primary big wide" disabled={here < 2 || !allReady || !!lost} onClick={() => session.start()} aria-describedby="start-why">
@@ -267,13 +313,14 @@ function Lobby({ session }: { session: GameSession }) {
           </button>
           <p id="start-why" className="dim small" style={{ textAlign: 'center', marginTop: -8 }}>
             {here < 2 ? 'Waiting for someone to join. Share the code or the link.' : lost ? `Waiting for ${lost.name} to reconnect.` : !allReady ? 'Waiting for everyone to be ready.'
-              : here < lobby.seats.length ? 'Start now, or wait for a third player.' : 'Everyone is here.'}
+              : room > 0 ? 'Start now, or wait for more players.' : 'Everyone is here.'}
           </p>
+          {showPairs && <p className="small pairs-outcome" style={{ textAlign: 'center', marginTop: -8 }}>{pairsOutcome(here)}</p>}
         </>
       ) : (
         <>
           <p className="dim small" style={{ textAlign: 'center' }}>
-            2 or 3 players · {lobby.config.target} points · {lobby.config.scoring === 'warn' ? 'Warn me' : lobby.config.scoring === 'lost' ? 'Points lost' : 'Muggins'}
+            Up to 6 players · {lobby.config.target} points · {lobby.config.scoring === 'warn' ? 'Warn me' : lobby.config.scoring === 'lost' ? 'Points lost' : 'Muggins'}{showPairs ? ' · In pairs' : ''}
           </p>
           <button className={`btn big wide${lobby.ready[me] ? '' : ' primary'}`} onClick={() => session.setReady(!lobby.ready[me])}>
             {lobby.ready[me] ? 'Not ready yet' : "I'm ready"}

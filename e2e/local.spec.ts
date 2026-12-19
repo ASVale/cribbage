@@ -104,3 +104,25 @@ test('daily hand: throw, ranked results, play it out', async ({ browser, baseURL
   expect((Object.values(after.daily)[0] as { playedOut: string }).playedOut).toMatch(/won|lost/)
   expect(p.errors).toEqual([])
 })
+
+// Four in pairs and six at the table, one person against the computer. The setup screen for these is being rebuilt, so the
+// games start from the development gallery's live tables (a 61 point game each, to keep it short).
+for (const [f, label] of [['live4p', 'four in pairs'], ['live6', 'six players']] as const)
+  test(`a whole game of ${label}, played through the screen`, async ({ page }) => {
+    test.skip(!!process.env.BASE_URL, 'uses the development gallery')
+    await page.setViewportSize({ width: 390, height: 844 })
+    const p: Phone = { page, name: f, errors: [], taps: 0, seen: new Set(), missed: '' }
+    page.on('pageerror', e => p.errors.push(String(e)))
+    page.on('console', m => { if (m.type() === 'error') p.errors.push(m.text()) })
+    await page.goto(`/src/ui/game/gallery.html?f=${f}&short=1&pause=40&fast=1`)
+    await expect(page.locator('.gs').first()).toBeVisible()
+    await playOut(p)
+    const scores = await scoresOf(p)
+    console.log(label, scores, [...p.seen].join(','))
+    // One score a side: two sides in pairs, six alone.
+    expect(scores).toHaveLength(f === 'live4p' ? 2 : 6)
+    expect(Math.max(...scores)).toBe(61)
+    expect(p.seen.has('discard') && p.seen.has('play') && p.seen.has('count')).toBe(true)
+    await page.screenshot({ path: test.info().outputPath(`${f}-over.png`) })
+    expect(p.errors).toEqual([])
+  })

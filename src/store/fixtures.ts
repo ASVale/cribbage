@@ -1,4 +1,4 @@
-import type { DealRecord, GameMode, GameRecord, SeatInfo } from '../engine/types'
+import type { DealRecord, GameMode, GameRecord, Mate, Players, SeatInfo } from '../engine/types'
 
 /** Hand-built records for the tests. Not imported by the app. */
 
@@ -7,22 +7,27 @@ export const DAY = 86_400_000
 
 export const human = (id: string, name: string, avatar = 'preset:fox'): SeatInfo => ({ id, name, avatar, kind: 'human' })
 export const bot = (id: string, name: string): SeatInfo => ({ id, name, avatar: 'preset:owl', kind: 'bot', botLevel: 'medium' })
+/** A seat shared by two people: `mate` is the second one. */
+export const shared = (seat: SeatInfo, mate: Mate): SeatInfo => ({ ...seat, mate })
 
 type Pair = { available: number; taken: number } | null
 export const hp = (available: number, taken: number): Pair => ({ available, taken })
 
-/** One deal. `mine` is the seat whose dealt and thrown cards are filled in (the others are 6 and 2 cards too). */
-export function deal(n: 2 | 3, o: {
+/**
+ * One deal. Every seat is dealt the same: six cards and two thrown for two or three players, five and one for four
+ * or more. `short` lists seats dealt four cards who throw nothing (five and six players).
+ */
+export function deal(n: Players, o: {
   dealer: number; hands: Pair[]; crib: Pair; pegged: number[]; starter?: number | null; heels?: boolean
-  muggins?: number[]; pegMissed?: number[]; thrown?: number[]; dealt?: number[]
+  muggins?: number[]; pegMissed?: number[]; thrown?: number[]; dealt?: number[]; short?: number[]
 }): DealRecord {
-  const base = o.dealt ?? [0, 5, 9, 14, 20, 30]
-  const thrown = o.thrown ?? [base[0], base[1]]
+  const base = o.dealt ?? (n >= 4 ? [0, 5, 9, 14, 20] : [0, 5, 9, 14, 20, 30])
+  const thrown = o.thrown ?? (n >= 4 ? [base[0]] : [base[0], base[1]])
   const zeros = new Array(n).fill(0)
   return {
     dealer: o.dealer,
-    dealt: Array.from({ length: n }, (_, i) => base.map(c => (c + i * 3) % 52)),
-    thrown: Array.from({ length: n }, (_, i) => thrown.map(c => (c + i * 3) % 52)),
+    dealt: Array.from({ length: n }, (_, i) => (o.short?.includes(i) ? base.slice(1, 5) : base).map(c => (c + i * 3) % 52)),
+    thrown: Array.from({ length: n }, (_, i) => (o.short?.includes(i) ? [] : thrown).map(c => (c + i * 3) % 52)),
     cribExtra: n === 3 ? 44 : null,
     starter: o.starter === undefined ? 7 : o.starter,
     pegged: o.pegged,
@@ -38,11 +43,13 @@ export function deal(n: 2 | 3, o: {
 export function game(o: {
   id: string; mode?: GameMode; endedAt: number; seats: SeatInfo[]; mySeat: number; scores: number[]; winner: number
   skunks?: (0 | 1 | 2)[]; target?: 121 | 61; history: DealRecord[]
+  /** Partners sit opposite: four or six seats sharing scores. */
+  pairs?: boolean
 }): GameRecord {
-  const n = o.seats.length as 2 | 3
+  const n = o.seats.length as Players
   return {
     id: o.id, mode: o.mode ?? 'bot', startedAt: o.endedAt - 1_800_000, endedAt: o.endedAt,
-    config: { players: n, target: o.target ?? 121, scoring: 'warn' },
+    config: { players: n, target: o.target ?? 121, scoring: 'warn', ...(o.pairs && { pairs: true }) },
     seats: o.seats, mySeat: o.mySeat, scores: o.scores, winner: o.winner,
     skunks: o.skunks ?? new Array(n).fill(0), history: o.history,
   }

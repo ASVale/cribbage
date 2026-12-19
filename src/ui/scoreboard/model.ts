@@ -10,6 +10,13 @@ export const PEG_COLOURS = {
 } as const
 export type PegColour = keyof typeof PEG_COLOURS
 export const COLOUR_KEYS = Object.keys(PEG_COLOURS) as PegColour[]
+/** Colours given to new players in turn: the app's red, blue and amber first, then the three that stay apart from them. */
+export const START_COLOURS: readonly PegColour[] = ['red', 'blue', 'gold', 'purple', 'teal', 'white']
+/** Most players on one board: a player here is one set of pegs, so a pair sets up as one. */
+export const MAX_PLAYERS = 6
+/** A colour nobody in `taken` has, in the order new players get them. */
+export const freeColour = (taken: { colour: PegColour }[]): PegColour =>
+  [...START_COLOURS, ...COLOUR_KEYS].find(c => !taken.some(p => p.colour === c))!
 
 export interface BoardPlayer { name: string; colour: PegColour }
 
@@ -95,7 +102,7 @@ export function parseBoard(text: string | null): BoardGame | null {
     const n = g.players.length
     const goodPegs = (p: unknown) => Array.isArray(p) && p.length === n
       && p.every(x => Array.isArray(x) && x.length === 2 && x.every(s => Number.isInteger(s) && s >= 0 && s <= g.target))
-    const ok = g.v === 1 && (g.target === 121 || g.target === 61) && (n === 2 || n === 3)
+    const ok = g.v === 1 && (g.target === 121 || g.target === 61) && Number.isInteger(n) && n >= 2 && n <= MAX_PLAYERS
       && (BOARD_STYLES as readonly string[]).includes(g.style)
       && g.players.every(p => typeof p.name === 'string' && p.name.length <= MAX_PLAYER_NAME && COLOUR_KEYS.includes(p.colour))
       && goodPegs(g.pegs) && Array.isArray(g.past) && g.past.length <= MAX_PAST && g.past.every(goodPegs)

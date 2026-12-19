@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { viewFor } from '../../engine/game'
 import { rankOf } from '../../engine/score'
 import type { GameState, ScoringMode } from '../../engine/types'
+import { updateSettings } from '../../store/store'
 import { fixtureSession, newGame, playUntil } from './fixtures'
 import { HELD_UP_MS } from './CountPanel'
 import { ASK_MS, GameScreen, SETTLE_MS } from './GameScreen'
@@ -233,5 +234,70 @@ describe('GameScreen Done guard', () => {
     const v = session.getSnapshot().views[0]
     expect(v.events.some(e => e.type === 'go' && e.seat === 0)).toBe(true)
     expect(v.pegAction).not.toBe('go')
+  })
+})
+
+describe('the box', () => {
+  it('with the setting on box, the discard button says box', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    vi.useFakeTimers()
+    globalThis.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} } as unknown as typeof ResizeObserver
+    window.matchMedia = (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList
+    updateSettings({ cribName: 'box' })
+    const s = playUntil(newGame(2, 'lost', 3), x => x.phase === 'discard' && x.dealer === 0, 3)
+    act(() => root.render(<GameScreen session={fixtureSession(s, [0])} onExit={() => {}} />))
+    act(() => { vi.advanceTimersByTime(SETTLE_MS + 50) })
+    host.querySelectorAll<HTMLElement>('[data-hand-card] .pc').forEach((c, i) => { if (i < 2) act(() => c.click()) })
+    const label = host.querySelector('.bar-main')!.textContent!
+    expect(label).toMatch(/box/)
+    expect(label).not.toMatch(/crib/i)
+    updateSettings({ cribName: 'crib' })
+    act(() => root.unmount())
+    host.remove()
+    vi.useRealTimers()
+  })
+})
+
+describe('GameScreen at bigger tables', () => {
+  let root: Root
+  let host: HTMLDivElement
+  beforeEach(() => {
+    vi.useFakeTimers()
+    globalThis.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} } as unknown as typeof ResizeObserver
+    window.matchMedia = (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    root = createRoot(host)
+  })
+  afterEach(() => {
+    act(() => root.unmount())
+    host.remove()
+    vi.useRealTimers()
+  })
+  const show = (s: GameState) => {
+    act(() => root.render(<GameScreen session={fixtureSession(s, [0])} onExit={() => {}} />))
+    act(() => { vi.advanceTimersByTime(SETTLE_MS + 50) })
+  }
+
+  it('a seat dealt four is told it has nothing to throw, and given no throw button', () => {
+    show(playUntil(newGame(6), x => x.phase === 'discard' && x.dealer === 0))
+    expect(host.querySelector('.table-prompt')!.textContent).toBe('You were dealt four this time. Nothing to throw.')
+    expect(host.querySelector('.bar-main')).toBeNull()
+    expect(host.querySelectorAll('.gs-opps .seat')).toHaveLength(5)
+  })
+
+  it('in pairs the partner is named as such, and each other pair\'s score is shown once', () => {
+    show(playUntil(newGame(6, 'lost', 7, 121, true), x => x.phase === 'discard' && x.dealer === 3))
+    const tags = [...host.querySelectorAll('.gs-opps .seat-tag')].map(e => e.closest('.seat')!.getAttribute('data-seat'))
+    expect(tags).toEqual(['3'])
+    // Two other pairs, two scores, and no score on any seat along the top.
+    expect(host.querySelectorAll('.side-score')).toHaveLength(2)
+    expect(host.querySelectorAll('.gs-opps .seat-score')).toHaveLength(0)
+    expect(host.querySelector('.me-name')!.textContent).toBe(`You and ${host.querySelector('.seat[data-seat="3"]')!.getAttribute('aria-label')!.split(',')[0]}`)
+    // My partner deals, so I am the one dealt four.
+    expect(host.querySelector('.table-prompt')!.textContent).toBe('You were dealt four this time. Nothing to throw.')
+    expect(host.querySelector('.bar-main')).toBeNull()
   })
 })

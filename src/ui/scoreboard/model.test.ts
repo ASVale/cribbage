@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPoints, newBoard, parseBoard, placePeg, scores, setTotal, undo, winnerOf, type BoardGame } from './model'
+import { addPoints, COLOUR_KEYS, freeColour, MAX_PLAYERS, newBoard, parseBoard, placePeg, scores, setTotal, START_COLOURS, undo, winnerOf, type BoardGame, type BoardPlayer } from './model'
 
 const start = (target: 121 | 61 = 121) =>
   newBoard({ target, style: 'walnut', players: [{ name: 'Ann', colour: 'red' }, { name: 'Bob', colour: 'blue' }] })
@@ -64,5 +64,48 @@ describe('board-only mode', () => {
     expect(bad({ pegs: [[0, 0]] })).toBeNull()
     expect(bad({ pegs: [[0, 999], [0, 0]] })).toBeNull()
     expect(bad({ players: [{ name: 'Ann', colour: 'mud' }, { name: 'Bob', colour: 'blue' }] })).toBeNull()
+  })
+})
+
+describe('boards of two to six players', () => {
+  const players = (n: number): BoardPlayer[] => Array.from({ length: n }, (_, i) => ({ name: `P${i + 1}`, colour: START_COLOURS[i] }))
+  const board = (n: number, target: 121 | 61 = 121) => newBoard({ target, style: 'walnut', players: players(n) })
+
+  for (const n of [2, 3, 4, 5, 6]) {
+    it(`${n} players: set up, scored, saved and read back, each on their own pegs`, () => {
+      let g = board(n)
+      expect(g.pegs).toHaveLength(n)
+      for (let i = 0; i < n; i++) g = addPoints(g, i, 5 + i * 7)
+      expect(scores(g)).toEqual(Array.from({ length: n }, (_, i) => 5 + i * 7))
+      expect(parseBoard(JSON.stringify(g))).toEqual(g)
+      expect(winnerOf(setTotal(g, n - 1, 200))).toBe(n - 1)
+    })
+  }
+
+  it('refuses one player, seven, and pegs that do not match the players', () => {
+    for (const n of [0, 1, 7]) expect(parseBoard(JSON.stringify(board(n)))).toBeNull()
+    const six = board(6)
+    expect(parseBoard(JSON.stringify({ ...six, pegs: six.pegs.slice(0, 5) }))).toBeNull()
+    expect(parseBoard(JSON.stringify({ ...six, past: [six.pegs.slice(0, 3)] }))).toBeNull()
+    expect(parseBoard(JSON.stringify({ ...six, players: 'six' }))).toBeNull()
+  })
+
+  it('still reads a board saved by an older version with two or three players', () => {
+    const old2 = '{"v":1,"target":121,"style":"walnut","players":[{"name":"Ann","colour":"red"},{"name":"Bob","colour":"blue"}],"pegs":[[0,12],[3,0]],"past":[[[0,0],[0,0]]]}'
+    const old3 = '{"v":1,"target":61,"style":"maple","players":[{"name":"","colour":"red"},{"name":"B","colour":"blue"},{"name":"C","colour":"gold"}],"pegs":[[0,0],[0,0],[0,0]],"past":[]}'
+    expect(parseBoard(old2)?.players).toHaveLength(2)
+    expect(scores(parseBoard(old2)!)).toEqual([12, 3])
+    expect(parseBoard(old3)?.players).toHaveLength(3)
+  })
+
+  it('gives new players colours nobody has, six of them all different', () => {
+    const out: BoardPlayer[] = []
+    while (out.length < MAX_PLAYERS) out.push({ name: '', colour: freeColour(out) })
+    expect(new Set(out.map(p => p.colour)).size).toBe(6)
+    expect(out.slice(0, 3).map(p => p.colour)).toEqual(['red', 'blue', 'gold'])
+    expect(START_COLOURS.every(c => COLOUR_KEYS.includes(c))).toBe(true)
+    // With the usual six taken, a seventh colour is still on offer for anyone who swaps.
+    expect(COLOUR_KEYS.length).toBeGreaterThanOrEqual(MAX_PLAYERS)
+    expect(freeColour([{ colour: 'red' }, { colour: 'blue' }])).toBe('gold')
   })
 })

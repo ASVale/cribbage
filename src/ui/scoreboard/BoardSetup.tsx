@@ -5,7 +5,7 @@ import { BoardStyles } from '../board/BoardStyles'
 import { Icon, Sheet } from '../kit'
 import { go, Page, Segmented, TopBar } from '../screens/parts'
 import { nameOr, PlayerFields, useColours } from './fields'
-import { COLOUR_KEYS, keepBoard, loadBoard, MAX_PLAYER_NAME, newBoard, scores, started, winnerOf, type BoardPlayer, type Target } from './model'
+import { freeColour, keepBoard, loadBoard, MAX_PLAYER_NAME, MAX_PLAYERS, newBoard, scores, started, winnerOf, type BoardPlayer, type Target } from './model'
 import './scoreboard.css'
 
 /** Choices for the board-only mode. Starts from the last board used. */
@@ -17,10 +17,10 @@ export function BoardSetup() {
   const festive = useFestive()
   const [style, setStyle] = useState(festive ? 'jumper' : last?.style ?? settings.board)
   const [count, setCount] = useState<number>(last?.players.length ?? 2)
-  // Always three, so going from 2 players to 3 and back loses nothing.
+  // Always six, so going from 2 players to 5 and back loses nothing.
   const [all, setAll] = useState<BoardPlayer[]>(() => {
     const out: BoardPlayer[] = last ? [...last.players] : [{ name: profile?.name.slice(0, MAX_PLAYER_NAME) ?? '', colour: 'red' }]
-    while (out.length < 3) out.push({ name: '', colour: COLOUR_KEYS.find(c => !out.some(p => p.colour === c))! })
+    while (out.length < MAX_PLAYERS) out.push({ name: '', colour: freeColour(out) })
     return out
   })
   const [sure, setSure] = useState(false)
@@ -28,7 +28,7 @@ export function BoardSetup() {
   const colours = useColours(players)
   const going = last && started(last) && winnerOf(last) === null ? last : null
 
-  /** A colour taken from the hidden third player goes back to them as a swap, so no two ever match. */
+  /** A colour taken from a hidden player goes back to them as a swap, so no two ever match. */
   const change = (next: BoardPlayer[]) => {
     const rest = all.slice(next.length).map(p => {
       const i = next.findIndex(n => n.colour === p.colour)
@@ -57,7 +57,8 @@ export function BoardSetup() {
         </a>
       )}
 
-      <Segmented label="Players" value={count} onChange={setCount} options={[{ value: 2, label: '2 players' }, { value: 3, label: '3 players' }]} />
+      <Segmented label="Players" value={count} onChange={setCount} options={[2, 3, 4, 5, 6].map(n => ({ value: n, label: String(n) }))} />
+      {count >= 4 && <p className="dim small sb-intro">One set of pegs each. Playing in pairs? A pair is one player.</p>}
       <Segmented label="Length" value={target} onChange={setTarget} options={[{ value: 121, label: '121 holes' }, { value: 61, label: '61 holes' }]} />
       <PlayerFields players={players} onChange={change} />
       <BoardStyles value={style} onChange={setStyle} colours={colours} target={target} />

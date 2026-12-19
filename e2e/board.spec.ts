@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
-import { boardLayout, holeFor } from '../src/ui/board/layout'
+import { boardLayout, holeFor, type Tracks } from '../src/ui/board/layout'
 import { newPhone } from './driver'
 
 /** Where a score sits on the screen, from the board's own geometry. */
-async function hole(page: Page, seat: number, score: number, players: 2 | 3, target: 121 | 61) {
+async function hole(page: Page, seat: number, score: number, players: Tracks, target: 121 | 61) {
   const l = boardLayout(target, players, true)
   const p = holeFor(l, seat, score, 0, target)
   const at = { x: 1 - p.y / l.h, y: p.x / l.w }
@@ -101,7 +101,7 @@ test('just the board: three players, 121 holes, every board style', async ({ bro
   const p = await newPhone(browser, 'Owner', baseURL!)
   const { page } = p
   await page.goto(`${baseURL!.replace(/\/$/, '')}/#/board`)
-  await page.locator('label', { hasText: /^3 players$/ }).click()
+  await page.locator('label', { hasText: /^3$/ }).click()
   await page.getByRole('button', { name: 'Start', exact: true }).click()
   await type(page, /Owner/, '47'); await type(page, /Player 2/, '88'); await type(page, /Player 3/, '31')
   await page.waitForTimeout(2300)
@@ -115,5 +115,113 @@ test('just the board: three players, 121 holes, every board style', async ({ bro
   // The last hole, reached by dragging from the far side of the board.
   await drag(page, await hole(page, 1, 88, 3, 121), await hole(page, 1, 120, 3, 121))
   expect(await scores(page)).toBe('47,120,31')
+  expect(p.errors).toEqual([])
+})
+
+/** The peg positions on a board as the page draws them, in hundredths of a percent of the board. */
+async function pegSpots(board: ReturnType<Page['locator']>) {
+  return board.locator('.peg').evaluateAll(els => els.map(e => {
+    const m = /translate\(([-\d.]+)%, ([-\d.]+)%\)/.exec((e as HTMLElement).style.transform)!
+    return [Math.round(Number(m[1]) * 100), Math.round(Number(m[2]) * 100)] as [number, number]
+  }))
+}
+const spot = (l: ReturnType<typeof boardLayout>, track: number, score: number, target: 121 | 61) => {
+  const p = holeFor(l, track, score, 0, target)
+  return [Math.round(p.x / l.w * 10000), Math.round(p.y / l.h * 10000)] as [number, number]
+}
+const near = (a: [number, number][], b: [number, number][]) => {
+  const left = [...b]
+  return a.every(x => { const i = left.findIndex(y => Math.abs(x[0] - y[0]) <= 2 && Math.abs(x[1] - y[1]) <= 2); if (i < 0) return false; left.splice(i, 1); return true; }) && !left.length
+}
+
+test('boards of four, five and six tracks: pegs in the right holes, nothing sideways, normal and tall', async ({ browser, baseURL }) => {
+  const p = await newPhone(browser, 'Owner', baseURL!)
+  const { page } = p
+  await page.goto(`${baseURL!.replace(/\/$/, '')}/src/ui/game/gallery.html?f=boards&fast=1`)
+  const boards = page.locator('button.board')
+  await expect(boards).toHaveCount(10)
+  // Gallery order after the first five: 4, 5 and 6 tracks, six seats in pairs (three tracks), then 61 holes with six.
+  const cases = [
+    { at: 5, tracks: 4, target: 121, scores: [88, 120, 91, 14], prev: [80, 116, 85, 10] },
+    { at: 6, tracks: 5, target: 121, scores: [88, 120, 91, 14, 57], prev: [80, 116, 85, 10, 50] },
+    { at: 7, tracks: 6, target: 121, scores: [88, 120, 91, 14, 57, 103], prev: [80, 116, 85, 10, 50, 99] },
+    { at: 8, tracks: 3, target: 121, scores: [88, 120, 91], prev: [80, 116, 85] },
+    { at: 9, tracks: 6, target: 61, scores: [12, 30, 44, 8, 51, 23], prev: [6, 28, 40, 2, 48, 20] },
+  ] as const
+  for (const [vw, vh, tall] of [[320, 568, false], [390, 844, true], [360, 780, true]] as const) {
+    await page.setViewportSize({ width: vw, height: vh })
+    await page.waitForTimeout(300)
+    for (const c of cases) {
+      const b = boards.nth(c.at)
+      await b.scrollIntoViewIfNeeded()
+      const l = boardLayout(c.target, c.tracks as Tracks, tall)
+      const want = c.scores.flatMap((s, t) => [spot(l, t, s, c.target), spot(l, t, Math.min(c.prev[t], s), c.target)])
+      const got = await pegSpots(b)
+      expect(got, `${vw}x${vh} board ${c.at}`).toHaveLength(c.tracks * 2)
+      expect(near(got, want), `${vw}x${vh} board ${c.at} pegs ${JSON.stringify(got)} want ${JSON.stringify(want)}`).toBe(true)
+      const box = (await b.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual(vw)
+      expect(box.height / box.width).toBeCloseTo(l.h / l.w, 2)
+    }
+    await page.screenshot({ path: test.info().outputPath(`boards-${vw}x${vh}.png`) })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  }
+  // The zoomed view names everyone on a side, and a pair as one.
+  await boards.nth(8).click()
+  await expect(page.locator('.board-zoom-player')).toHaveCount(3)
+  await expect(page.locator('.board-zoom-name').first()).toHaveText('Sam and Kit')
+  await page.screenshot({ path: test.info().outputPath('zoom-pairs.png') })
+  await page.keyboard.press('Escape')
+  await boards.nth(7).click()
+  await expect(page.locator('.board-zoom-player')).toHaveCount(6)
+  await page.screenshot({ path: test.info().outputPath('zoom-six.png') })
+  expect(p.errors).toEqual([])
+})
+
+test('just the board: six players at 320 px, set up, scored and dragged, nothing sideways', async ({ browser, baseURL }) => {
+  const p = await newPhone(browser, 'Owner', baseURL!)
+  const { page } = p
+  await page.setViewportSize({ width: 320, height: 568 })
+  const wide = () => page.evaluate(() => [document.documentElement.scrollWidth, document.body.scrollWidth, innerWidth, [...document.querySelectorAll('.page, .gs')].map(e => e.scrollWidth - e.clientWidth)])
+  const fits = async () => {
+    const [a, b, w, rest] = (await wide()) as [number, number, number, number[]]
+    expect(Math.max(a, b)).toBeLessThanOrEqual(w)
+    for (const r of rest) expect(r).toBeLessThanOrEqual(0)
+  }
+  await page.goto(`${baseURL!.replace(/\/$/, '')}/#/board`)
+  for (const n of [2, 3, 4, 5, 6]) {
+    await page.locator('label', { hasText: new RegExp(`^${n}$`) }).click()
+    await expect(page.locator('input[aria-label^="Name of player"]')).toHaveCount(n)
+    await fits()
+  }
+  // Names and pegs: a colour is changed from its disc, and two players never end up with one.
+  await page.getByLabel('Name of player 2').fill('Bea')
+  await page.getByLabel('Name of player 6').fill('Fay')
+  await page.getByRole('button', { name: /Peg colour of player 6/ }).click()
+  await page.getByRole('group', { name: 'Peg colour of player 6' }).getByRole('button', { name: 'red' }).click()
+  await expect(page.getByRole('button', { name: /Peg colour of player 6: red/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Peg colour of player 1: (?!red)/ })).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath('setup-six.png'), fullPage: true })
+  await fits()
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await expect(page.locator('.sb-board')).toBeVisible()
+  await expect(page.locator('.sb-player')).toHaveCount(6)
+  for (const b of await page.locator('.sb-player').all()) {
+    const box = (await b.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(320)
+  }
+  await fits()
+  await type(page, /Owner/, '12'); await type(page, /Bea/, '30'); await type(page, /Player 3/, '45')
+  await type(page, /Player 4/, '60'); await type(page, /Player 5/, '75'); await type(page, /Fay/, '90')
+  expect(await scores(page)).toBe('12,30,45,60,75,90')
+  await page.waitForTimeout(2500)
+  await page.screenshot({ path: test.info().outputPath('play-six.png') })
+  // Drag the sixth track's peg from 90 to 100.
+  await drag(page, await hole(page, 5, 90, 6, 121), await hole(page, 5, 100, 6, 121))
+  expect(await scores(page)).toBe('12,30,45,60,75,100')
+  await fits()
   expect(p.errors).toEqual([])
 })

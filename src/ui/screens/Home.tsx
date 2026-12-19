@@ -7,11 +7,13 @@ import { Snow } from '../kit/festive'
 import { trophyHolder } from '../../store/league'
 import { corruptText, dropCorrupt, nextRung, recoverCorrupt } from '../../store/store'
 import { deviceKV, readSaved } from '../../net/saved'
+import { useCribName } from '../cribName'
 import { Avatar, Icon, Sheet } from '../kit'
 import type { Emote } from '../../net/types'
 import { play, speak } from '../feedback'
 import { MomentLayer } from '../game/Moments'
-import { voiceOf, VOICE_STYLE, WIN_LINES } from '../game/voices'
+import { sayable, voiceOf, VOICE_STYLE, WIN_LINES } from '../game/voices'
+import { beanHatOn } from '../kit/decor'
 import { getActive, setActive } from './active'
 import { quickStats, dailyHand, dateKey, discardSaved, PlayingCard, savedGame, useAppData } from './deps'
 import { dismissInstallHint, showInstallHint } from './install'
@@ -87,6 +89,7 @@ const BEANS = { kind: 'win', beans: true } as const
 
 export function Home() {
   const data = useAppData()
+  const cn = useCribName()
   const profile = data.profile!
   const stats = useMemo(() => quickStats(data.records, { mode: 'all', players: 'all', days: 'all' }), [data.records])
   const [saved, setSaved] = useState(savedGame)
@@ -124,7 +127,7 @@ export function Home() {
     play('big')
     setBeans(true)
     const voice = voiceOf({ ...profile, kind: 'human' })
-    if (voice) speak(WIN_LINES[voice][0], VOICE_STYLE[voice])
+    if (voice) speak(sayable(WIN_LINES[voice][0], beanHatOn([profile])), VOICE_STYLE[voice])
   }
   const beansDone = useCallback(() => { setBeans(false); setEgg(0) }, [])
 
@@ -209,7 +212,7 @@ export function Home() {
           <span className="row-title" style={{ whiteSpace: 'normal' }}>
             {todayResult ? (todayResult.rank === 1 ? 'You found the best throw' : `Your throw ranked ${todayResult.rank} of 15`) : 'Six cards. What would you throw?'}
           </span>
-          <span className="small">{hand.isDealer ? 'Your crib' : "Opponent's crib"} · {hand.scores[0]} to {hand.scores[1]}</span>
+          <span className="small">{cn(hand.isDealer ? 'Your crib' : "Opponent's crib")} · {hand.scores[0]} to {hand.scores[1]}</span>
         </span>
         <Icon name="forward" size={20} />
       </a>

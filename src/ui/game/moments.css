@@ -61,6 +61,35 @@
 .is-three .vs-mark { height: 40px; font-size: 30px; line-height: 40px; }
 .is-three .vs-name { font-size: 21px; }
 .is-three .vs-line { font-size: 16px; }
+/* Four to six at the table. Pairs: each side's faces side by side over both names, a VS between sides. */
+.versus.is-teams, .versus.is-ring { align-items: center; padding: 0 12px; }
+.vs-team { display: flex; flex-direction: column; align-items: center; gap: 6px; animation: vs-left 480ms cubic-bezier(.2, 1.2, .4, 1) both; }
+.vs-team.vs-1 { animation-name: vs-right; }
+.vs-faces { display: flex; }
+.vs-faces > .avatar + .avatar { margin-left: -10px; }
+.vs-team .vs-name { max-width: 100%; font-size: 21px; text-align: center; }
+.is-teams[data-sides='3'] .vs-name { font-size: 18px; }
+.is-teams[data-sides='3'] .vs-mark, .is-teams.has-talk .vs-mark { height: 36px; font-size: 28px; line-height: 36px; }
+/* Each on their own: round a VS like players round a table, the first at the top and on clockwise. */
+.vs-ring { position: relative; width: min(300px, 88vw); height: min(300px, 88vw); flex: none; }
+.vs-ring > .vs-mark { position: absolute; left: 50%; top: 50%; margin: -28px 0 0 -40px; }
+.vs-seat {
+  position: absolute; left: 50%; top: 50%; width: 92px; margin: -46px 0 0 -46px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  transform: translate(calc(var(--x) * min(104px, 30vw)), calc(var(--y) * min(104px, 30vw))); animation: vs-seat 420ms cubic-bezier(.2, 1.5, .4, 1) var(--d) both;
+}
+.vs-seat .vs-name { font-size: 16px; text-align: center; }
+@keyframes vs-seat { from { opacity: 0; scale: .3; } }
+/* The two who speak, under everybody. */
+.vs-talk { width: 100%; margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.vs-say { display: flex; align-items: center; gap: 8px; animation: quip-in 320ms cubic-bezier(.2, 1.5, .4, 1) var(--at) both; }
+.vs-say:nth-child(2) { flex-direction: row-reverse; }
+.vs-say > .avatar { flex: none; }
+.vs-say .vs-line { font-size: 15px; animation: none; }
+@media (max-height: 620px) {
+  .vs-ring { width: min(260px, 84vw); height: min(250px, 84vw); }
+  .vs-seat { transform: translate(calc(var(--x) * min(96px, 30vw)), calc(var(--y) * min(98px, 31vw))); }
+  .vs-talk { margin-top: 6px; }
+}
 @keyframes vs-left { from { transform: translateX(-110%); } }
 @keyframes vs-right { from { transform: translateX(110%); } }
 
@@ -93,4 +122,5 @@
 @media (prefers-reduced-motion: reduce) {
   .rain, .burst, .rays, .skunk-walk { display: none; }
   .moment-hand, .moment-perfect, .moment-versus { animation: none; }
+  .vs-seat, .vs-team { animation: none; }
 }

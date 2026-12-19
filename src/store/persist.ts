@@ -1,4 +1,4 @@
-import type { Card, DealRecord, GameConfig, GameMode, GameRecord, SeatInfo } from '../engine/types'
+import type { Card, DealRecord, GameConfig, GameMode, GameRecord, Mate, SeatInfo } from '../engine/types'
 import { GUEST_ID, isFamilyId } from '../ai/family'
 import type { AppData, DailyResult, FamilyProgress, Friend, Settings } from './types'
 
@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS: Settings = {
   peg: 'classic',
   festive: true,
   hat: false,
+  cribName: 'crib',
   turn: null,
   lastConfig: { players: 2, target: 121, scoring: 'warn' },
 }
@@ -118,9 +119,10 @@ const MAX_TEXT = 500
 export function readConfig(v: unknown): GameConfig {
   const o = obj(v, 'config')
   return {
-    players: oneOf(o.players, [2, 3] as const, 'players'),
+    players: oneOf(o.players, [2, 3, 4, 5, 6] as const, 'players'),
     target: oneOf(o.target, [121, 61] as const, 'target'),
     scoring: oneOf(o.scoring, ['warn', 'lost', 'muggins'] as const, 'scoring'),
+    ...(o.pairs !== undefined && { pairs: bool(o.pairs, 'pairs') }),
   }
 }
 
@@ -155,6 +157,7 @@ export function readSettings(v: unknown): Settings {
     peg: o.peg === undefined ? d.peg : oneOf(o.peg, PEG_STYLES, 'peg'),
     festive: o.festive === undefined ? d.festive : bool(o.festive, 'festive'),
     hat: o.hat === undefined ? d.hat : bool(o.hat, 'hat'),
+    cribName: o.cribName === undefined ? d.cribName : oneOf(o.cribName, ['crib', 'box'] as const, 'cribName'),
     turn,
     lastConfig: o.lastConfig === undefined ? { ...d.lastConfig } : readConfig(o.lastConfig),
   }
@@ -273,22 +276,33 @@ function readCompactDeal(v: unknown, n: number, my: number): DealRecord {
 
 const compacted = new WeakSet<GameRecord>()
 
+function readPerson(s: unknown, photos: Photos): Mate {
+  const o = obj(s, 'seat')
+  let avatar = o.avatar
+  if (typeof avatar === 'string' && avatar.startsWith('@')) {
+    avatar = Object.prototype.hasOwnProperty.call(photos, avatar.slice(1)) ? photos[avatar.slice(1)] : bad('avatar ref')
+  }
+  const person: Mate = {
+    id: str(o.id, 64, 'seat id'),
+    name: cleanName(o.name) ?? bad('seat name'),
+    avatar: validAvatar(avatar) ? avatar : bad('seat avatar'),
+    kind: oneOf(o.kind, ['human', 'bot'] as const, 'seat kind'),
+  }
+  if (person.kind === 'bot' && o.botLevel !== undefined) person.botLevel = oneOf(o.botLevel, ['easy', 'medium', 'hard'] as const, 'botLevel')
+  return person
+}
+
+/** Two to six seats. A seat may carry a `mate` (a second person on the same hand): a person, never with a mate of their own. */
 function readSeats(v: unknown, photos: Photos): SeatInfo[] {
-  const a = list(v, 3, 'seats')
+  const a = list(v, 6, 'seats')
   if (a.length < 2) bad('seats')
   return a.map(s => {
-    const o = obj(s, 'seat')
-    let avatar = o.avatar
-    if (typeof avatar === 'string' && avatar.startsWith('@')) {
-      avatar = Object.prototype.hasOwnProperty.call(photos, avatar.slice(1)) ? photos[avatar.slice(1)] : bad('avatar ref')
+    const seat: SeatInfo = readPerson(s, photos)
+    const m = (s as Record<string, unknown>).mate
+    if (m !== undefined) {
+      if (isObj(m) && m.mate !== undefined) bad('mate')
+      seat.mate = readPerson(m, photos)
     }
-    const seat: SeatInfo = {
-      id: str(o.id, 64, 'seat id'),
-      name: cleanName(o.name) ?? bad('seat name'),
-      avatar: validAvatar(avatar) ? avatar : bad('seat avatar'),
-      kind: oneOf(o.kind, ['human', 'bot'] as const, 'seat kind'),
-    }
-    if (seat.kind === 'bot' && o.botLevel !== undefined) seat.botLevel = oneOf(o.botLevel, ['easy', 'medium', 'hard'] as const, 'botLevel')
     return seat
   })
 }
@@ -300,6 +314,9 @@ export function readRecord(v: unknown, photos: Photos = {}): GameRecord {
   const n = seats.length
   const config = readConfig(o.config)
   if (config.players !== n) bad('players')
+  if (config.pairs && n !== 4 && n !== 6) bad('pairs')
+  const mates = seats.filter(x => x.mate).length
+  if (mates > 0 && (n !== 3 || config.pairs || mates > 2)) bad('mate')
   const mySeat = int(o.mySeat, 0, n - 1, 'mySeat')
   const isCompact = o.z === 1
   const raw = isCompact ? o.deals : o.history
@@ -371,11 +388,15 @@ function encodeRecord(r: GameRecord): Encoded {
   const cached = encodedCache.get(r)
   if (cached) return cached
   const photos: Photos = {}
-  const seats = r.seats.map(s => {
+  const shrink = <T extends { avatar: string }>(s: T): T => {
     if (!s.avatar.startsWith('data:')) return s
     const key = photoKey(s.avatar)
     photos[key] = s.avatar
     return { ...s, avatar: '@' + key }
+  }
+  const seats = r.seats.map(s => {
+    const out = shrink(s)
+    return s.mate ? { ...out, mate: shrink(s.mate) } : out
   })
   const head = { id: r.id, mode: r.mode, startedAt: r.startedAt, endedAt: r.endedAt, config: r.config, seats, mySeat: r.mySeat, scores: r.scores, winner: r.winner, skunks: r.skunks }
   let body: object

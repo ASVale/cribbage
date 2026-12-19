@@ -1,9 +1,11 @@
 import { forwardRef, memo, type ReactNode } from 'react'
 import { cardLabel } from '../../engine/score'
-import type { Card, GameView, PlayerProfile } from '../../engine/types'
+import { sideSeats } from '../../engine/sides'
+import type { Card, GameView, Mate, PlayerProfile, SeatInfo } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
 import type { Emote } from '../../net/types'
 import { Avatar, hasMoods } from '../kit'
+import { seatName, sideColour } from './model'
 import type { TallyRow } from './speech'
 
 /** A small row of face-up cards, for claimed combinations and the review. */
@@ -55,6 +57,25 @@ export const MiniBacks = memo(function MiniBacks({ n, seat }: { n: number; seat:
   )
 })
 
+/** A seat's face, or two overlapping faces when two people share the seat. `ring` is the side's colour. */
+export const Faces = memo(function Faces({ seat, size, ring, mood }: { seat: SeatInfo | Mate; size: number; ring: string; mood?: Emote }) {
+  const mate = 'mate' in seat ? seat.mate : undefined
+  if (!mate) return <Avatar profile={seat} size={size} ring={ring} mood={mood} />
+  const small = Math.round(size * 0.7)
+  return (
+    <span className="faces" style={{ width: size + small * 0.55, height: size }}>
+      <Avatar profile={seat} size={size} ring={ring} mood={mood} />
+      <span className="faces-mate"><Avatar profile={mate} size={small} ring={ring} mood={mood} /></span>
+    </span>
+  )
+})
+
+/**
+ * How a seat is drawn along the top: `wide` for one other player, `compact` for two, and `stack` (face over name over
+ * score) for three to five, so that six seats fit a 320 px phone.
+ */
+export type SeatLayout = 'wide' | 'compact' | 'stack'
+
 interface SeatChipProps {
   view: GameView
   seat: number
@@ -63,35 +84,96 @@ interface SeatChipProps {
   lost?: boolean
   bubble?: BubbleData
   children?: ReactNode
-  compact?: boolean
+  layout?: SeatLayout
+  /** Show this seat's score. Off for a seat whose side's score is shown elsewhere (a pair's score is shown once). */
+  score?: boolean
+  /** A plain word under the name, in the side's colour: "Partner". */
+  tag?: string
+  /** On the right half of the bar: words and reactions open towards the middle. */
+  right?: boolean
 }
 
-/** Opponent panel: avatar with seat ring, name, score, cards held, dealer marker, turn and connection state. */
-export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatChip({ view, seat, me, active, lost, bubble, children, compact }, ref) {
+/** Opponent panel: face with the side's ring, name, score, cards held, dealer marker, turn and connection state. */
+export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatChip(
+  { view, seat, me, active, lost, bubble, children, layout = 'wide', score = true, tag, right }, ref,
+) {
   const s = view.seats[seat]
   const dealer = view.dealer === seat && view.phase !== 'cutForDeal'
+  const ring = sideColour(view, seat)
+  const name = seat === me ? 'You' : seatName(view, seat)
+  // Two names along a narrow bar: the shorter "Jo & Nell". The full names are read out.
+  const shown = s.mate && layout !== 'wide' ? `${s.name} & ${s.mate.name}` : name
+  const held = view.phase !== 'gameOver' ? view.handCounts[seat] ?? 0 : 0
+  const pts = view.scores[seat]
+  const cls = `seat is-${layout}${active ? ' is-active' : ''}${lost ? ' is-lost' : ''}${layout === 'compact' ? ' is-compact' : ''}${right ? ' is-right' : ''}${s.mate ? ' has-mate' : ''}`
+  const state = lost ? <span className="seat-state lost">Reconnecting</span> : active ? <span className="seat-state">{s.kind === 'bot' ? 'Thinking' : 'Their turn'}</span> : null
+  if (layout === 'stack') {
+    const label = [name, tag, score ? `${pts} points` : null, held ? `${held} ${held === 1 ? 'card' : 'cards'}` : null, dealer ? 'dealer' : null,
+      lost ? 'reconnecting' : active ? (s.kind === 'bot' ? 'thinking' : 'their turn') : null].filter(Boolean).join(', ')
+    return (
+      <div ref={ref} className={cls} data-seat={seat} role="group" aria-label={label} style={{ ['--c' as string]: ring }}>
+        <span className="seat-av" aria-hidden>
+          <Faces seat={s} size={30} ring={ring} />
+          {dealer && <span className="dealer-mark">D</span>}
+          {held > 0 && <span className="seat-held" data-seat-backs={seat}><PlayingCard card={null} width={13} label="" /><b className="num">{held}</b></span>}
+          {lost && <span className="seat-lost">!</span>}
+        </span>
+        <span className="seat-name" aria-hidden>{name}</span>
+        {tag ? <span className="seat-tag" aria-hidden>{tag}</span> : score ? <b className="seat-score num" aria-hidden>{pts}</b> : null}
+        {children}
+        <Bubble b={bubble} profile={s} />
+      </div>
+    )
+  }
   return (
-    <div ref={ref} className={`seat${active ? ' is-active' : ''}${lost ? ' is-lost' : ''}${compact ? ' is-compact' : ''}`} data-seat={seat}>
+    <div ref={ref} className={cls} data-seat={seat}>
       <span className="seat-av">
-        <Avatar profile={s} size={compact ? 34 : 40} ring={`var(--peg-${seat})`} />
+        <Faces seat={s} size={layout === 'compact' ? 34 : 40} ring={ring} />
         {dealer && <span className="dealer-mark" title="Dealer" aria-label="Dealer">D</span>}
       </span>
       <span className="seat-info">
-        <span className="seat-name">
-          <span className="peg-dot" style={{ background: `var(--peg-${seat})` }} aria-hidden />
-          {seat === me ? 'You' : s.name}
+        <span className="seat-name" aria-label={shown !== name ? name : undefined}>
+          {!s.mate && <span className="peg-dot" style={{ background: ring }} aria-hidden />}
+          {shown}
         </span>
         <span className="seat-sub">
-          <b className="seat-score num" aria-label={`${view.scores[seat]} points`}>{view.scores[seat]}</b>
-          {view.phase !== 'gameOver' && view.handCounts[seat] > 0 && <MiniBacks n={view.handCounts[seat]} seat={seat} />}
+          {score && <b className="seat-score num" aria-label={`${pts} points`}>{pts}</b>}
+          {tag && <span className="seat-tag" style={{ ['--c' as string]: ring }}>{tag}</span>}
+          {held > 0 && <MiniBacks n={held} seat={seat} />}
         </span>
-        {lost ? <span className="seat-state lost">Reconnecting</span> : active ? <span className="seat-state">{s.kind === 'bot' ? 'Thinking' : 'Their turn'}</span> : null}
+        {state}
       </span>
       {children}
       <Bubble b={bubble} profile={s} />
     </div>
   )
 })
+
+/**
+ * In pairs a side's score is shown once. A pair's two seats are not side by side along the top (partners sit
+ * opposite), so each other pair's score stands at the end of the bar with both their faces.
+ */
+export function SideScores({ view, sides }: { view: GameView; sides: number[] }) {
+  if (!sides.length) return null
+  return (
+    <div className="gs-sides">
+      {sides.map(side => {
+        const seats = sideSeats(view.config, side)
+        const names = seats.map(x => seatName(view, x))
+        const pts = view.scores[seats[0]]
+        return (
+          <div key={side} className="side-score" data-side={side} style={{ ['--c' as string]: `var(--peg-${side})` }}
+            role="img" aria-label={`${names.join(' and ')}, ${pts} points`}>
+            <span className="side-faces" aria-hidden>
+              {seats.map(x => <Avatar key={x} profile={view.seats[x]} size={18} ring={`var(--peg-${side})`} />)}
+            </span>
+            <b className="num" aria-hidden>{pts}</b>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 export const IconButton = forwardRef<HTMLButtonElement, { label: string; onClick: () => void; children: ReactNode; className?: string }>(
   function IconButton({ label, onClick, children, className }, ref) {

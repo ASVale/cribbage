@@ -169,6 +169,43 @@ for (const [w, h] of [[320, 568], [375, 548], [393, 852]])
     expect(p.errors).toEqual([])
   })
 
+// Four to six at the table: everybody is on the screen once, by side. With three sides or more three speak, one from
+// each of three sides and never more; with two sides, two.
+for (const [f, faces, sides] of [['versus4p', 4, 2], ['versus5p', 5, 3], ['versus6p', 6, 3], ['versus6', 6, 6], ['versus6quiet', 6, 6]] as const)
+  for (const [w, h] of [[320, 568], [390, 844]] as const)
+    test(`versus screen for ${f} at ${w} by ${h}: every face whole and on the screen, grouped by side`, async ({ page }) => {
+      await page.setViewportSize({ width: w, height: h })
+      const p = await open(page, f)
+      const v = page.locator('[data-moment="versus"]')
+      await expect(v.locator('.avatar').first()).toBeVisible()
+      // The third line comes last.
+      await page.waitForTimeout(sides >= 3 && f !== 'versus6quiet' ? 5200 : 2900)
+      const people = v.locator('.vs-team .vs-faces > .avatar, .vs-seat > .avatar')
+      await expect(people).toHaveCount(faces)
+      await expect(v.locator('.vs-team, .vs-seat')).toHaveCount(sides)
+      const said = v.locator('.vs-say')
+      if (f === 'versus6quiet') await expect(said).toHaveCount(0)
+      else {
+        await expect(said).toHaveCount(sides >= 3 ? 3 : 2)
+        for (const line of await said.all()) await expect(line).toBeVisible()
+        expect(new Set(await said.evaluateAll(els => els.map(e => (e as HTMLElement).dataset.speaker))).size).toBe(sides >= 3 ? 3 : 2)
+      }
+      for (const t of await v.locator('.vs-line').allInnerTexts()) expect(t.trim()).not.toBe('')
+      const boxes = await v.locator('.vs-team, .vs-seat, .vs-say, .vs-mark').evaluateAll(els => els.map(e => e.getBoundingClientRect()).map(r => ({ l: r.left, r: r.right, t: r.top, b: r.bottom })))
+      for (const b of boxes) {
+        expect(b.l).toBeGreaterThanOrEqual(0)
+        expect(b.r).toBeLessThanOrEqual(w)
+        expect(b.t).toBeGreaterThanOrEqual(0)
+        expect(b.b).toBeLessThanOrEqual(h)
+      }
+      // Names are never cut short.
+      expect(await v.locator('.vs-name').evaluateAll(els => els.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent))).toEqual([])
+      await shot(page, `${f}-${w}`)
+      await v.click()
+      await expect(v).toHaveCount(0)
+      expect(p.errors).toEqual([])
+    })
+
 // After a game for three of the family all three talk: the winner first, then both of the others.
 for (const [w, h, f] of [[320, 568, 'overFamily0'], [393, 852, 'overFamily1'], [375, 548, 'overFamily2'], [320, 568, 'overFamilySkunk']] as const)
   test(`result screen for three at ${w} by ${h} (${f}): the winner speaks, both of the others answer, and all of it can be read`, async ({ page }) => {

@@ -1,5 +1,8 @@
 import { throwLoss } from '../ai/discard'
+import { sameSide } from '../engine/sides'
+import { peopleCount } from '../engine/table'
 import type { GameRecord } from '../engine/types'
+import { iWon, marginOf, opponentsOf, otherSkunks } from './mine'
 import type { DailyResult, Stats, StatsFilter } from './types'
 
 const DAY = 86_400_000
@@ -28,7 +31,7 @@ function dealLoss(r: GameRecord, i: number, list: (number | null)[]): number | n
   let loss: number | null = null
   if (deal.dealt[r.mySeat]?.length && deal.thrown[r.mySeat]?.length) {
     try {
-      loss = throwLoss(deal, r.mySeat, r.config.players)
+      loss = throwLoss(deal, r.mySeat, r.config.players, r.config.pairs)
     } catch {
       loss = null
     }
@@ -84,8 +87,9 @@ function included(r: GameRecord, f: StatsFilter, cutoff: number): boolean {
   // A daily position played out is not a whole game; the daily summary covers it.
   if (r.mode === 'daily' || r.mySeat < 0 || r.mySeat >= r.seats.length) return false
   if (r.endedAt < cutoff) return false
-  if (f.players !== 'all' && r.config.players !== f.players) return false
-  const others = r.seats.filter((_, i) => i !== r.mySeat)
+  const people = peopleCount(r.seats)
+  if (f.players !== 'all' && (f.players === 4 ? people < 4 : people !== f.players)) return false
+  const others = opponentsOf(r)
   if (f.mode === 'friends' && !others.every(s => s.kind === 'human')) return false
   if (f.mode === 'bots' && !others.some(s => s.kind === 'bot')) return false
   if (f.opponentId !== undefined && !others.some(s => s.id === f.opponentId)) return false
@@ -123,24 +127,25 @@ export function computeStats(records: GameRecord[], filter: StatsFilter, now: nu
 
   for (const r of list) {
     const me = r.mySeat
-    const won = r.winner === me
+    const won = iWon(r)
     if (won) s.wins++
     else s.losses++
     s.streak = won ? (s.streak > 0 ? s.streak + 1 : 1) : (s.streak < 0 ? s.streak - 1 : -1)
     s.bestStreak = Math.max(s.bestStreak, s.streak)
     s.trend.push({ at: r.endedAt, winRate: s.wins / (s.wins + s.losses), won })
 
-    r.skunks.forEach((k, i) => {
-      if (i === me) {
-        if (k === 1) s.skunksTaken++
-        else if (k === 2) s.doubleSkunksTaken++
-      } else if (won) {
+    // Sides, not seats: skunking a pair is one skunk.
+    const skunked = r.skunks[me]
+    if (skunked === 1) s.skunksTaken++
+    else if (skunked === 2) s.doubleSkunksTaken++
+    if (won) {
+      for (const k of otherSkunks(r)) {
         if (k === 1) s.skunksGiven++
         else if (k === 2) s.doubleSkunksGiven++
       }
-    })
+    }
 
-    const m = r.scores[me] - Math.max(...r.scores.filter((_, i) => i !== me))
+    const m = marginOf(r)
     margin.add(m)
     if (won && (s.biggestWin === null || m > s.biggestWin)) s.biggestWin = m
 
@@ -181,7 +186,7 @@ export function computeStats(records: GameRecord[], filter: StatsFilter, now: nu
       if (d.mugginsFrom) s.mugginsLost += d.mugginsFrom[me] ?? 0
       else {
         // Older deals do not say whose misses were taken: estimate, never more than I missed.
-        const taken = d.muggins.reduce((n, p, seat) => (seat === me ? n : n + p), 0)
+        const taken = d.muggins.reduce((n, p, seat) => (sameSide(r.config, seat, me) ? n : n + p), 0)
         s.mugginsLost += Math.min(taken, missedHere + (d.pegMissed[me] ?? 0))
       }
 

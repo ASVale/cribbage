@@ -2,7 +2,8 @@
 import { createGame, reduce, viewFor, waitingFor } from './game'
 import { mulberry32, shuffled } from './rng'
 import { remaining } from './score'
-import type { Action, GameEvent, GameState, ScoringMode, SeatInfo } from './types'
+import { sideCount, sideOf, throwsOf } from './sides'
+import type { Action, GameEvent, GameState, Players, ScoringMode, SeatInfo } from './types'
 
 export const FULL = Array.from({ length: 52 }, (_, i) => i)
 const seats = (n: number): SeatInfo[] =>
@@ -19,7 +20,7 @@ export function randomAction(s: GameState, seat: number, r: () => number): Actio
   const c = s.claim
   switch (s.phase) {
     case 'cutForDeal': return { type: 'cutForDeal', index: Math.floor(r() * 52) }
-    case 'discard': return { type: 'discard', cards: shuffled(s.hands[seat], Math.floor(r() * 1e9))[0].slice(0, s.config.players === 2 ? 2 : 1) }
+    case 'discard': return { type: 'discard', cards: shuffled(s.hands[seat], Math.floor(r() * 1e9))[0].slice(0, throwsOf(s.config, s.dealer, seat)) }
     case 'cutStarter': return { type: 'cutStarter', index: Math.floor(r() * 60) - 4 }
     case 'heels': return r() < 0.3 ? junk() : { type: 'claim', cards: [s.starter!] }
     case 'play': {
@@ -56,9 +57,9 @@ export function checkCards(s: GameState) {
 }
 
 /** Plays one random game, checking invariants at every step. */
-export function simulate(players: 2 | 3, scoring: ScoringMode, seed: number, target: 121 | 61 = 121, each?: (s: GameState) => void) {
+export function simulate(players: Players, scoring: ScoringMode, seed: number, target: 121 | 61 = 121, each?: (s: GameState) => void, pairs = false) {
   const r = mulberry32(seed * 7919 + 13)
-  let s = createGame({ players, target, scoring }, seats(players), seed, { now: 0 })
+  let s = createGame({ players, target, scoring, ...(pairs && { pairs }) }, seats(players), seed, { now: 0 })
   const events: GameEvent[] = []
   for (let step = 0; ; step++) {
     if (step > 20000) fail('did not terminate')
@@ -95,14 +96,19 @@ export function checkGame(s: GameState, events: GameEvent[]) {
   const p = s.config.players
   events.forEach((e, i) => i && e.n !== events[i - 1].n + 1 && fail('event numbers'))
   const same = (a: unknown, b: unknown, what: string) => JSON.stringify(a) === JSON.stringify(b) || fail(`${what}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`)
-  const fromEvents = Array(p).fill(0)
-  for (const e of events) if (e.type === 'points') fromEvents[e.seat] += e.to - e.from
-  same(fromEvents, s.scores, 'scores vs points events')
+  // Partners share a score: everything is added up by side and compared with either partner's entry.
+  const side = (x: number) => sideOf(s.config, x)
+  const sides = sideCount(s.config)
+  const bySide = s.scores.slice(0, sides)
+  s.scores.forEach((x, i) => x === bySide[side(i)] || fail('partners apart'))
+  const fromEvents = Array(sides).fill(0)
+  for (const e of events) if (e.type === 'points') fromEvents[side(e.seat)] += e.to - e.from
+  same(fromEvents, bySide, 'scores vs points events')
   if (s.winner === null || s.scores[s.winner] !== s.config.target) fail('winner')
-  same(s.scores.filter(x => x >= s.config.target).length, 1, 'one winner')
+  same(bySide.filter(x => x >= s.config.target).length, 1, 'one winner')
   same(s.history.length, events.filter(e => e.type === 'deal').length, 'deal count')
   same(s.history[s.history.length - 1].scoresAfter, s.scores, 'scoresAfter')
-  const fromHistory = Array(p).fill(0)
+  const fromHistory = Array(sides).fill(0)
   for (const [i, d] of s.history.entries()) {
     const dealt = d.dealt.flat()
     const cards = [...dealt, ...(d.cribExtra === null ? [] : [d.cribExtra]), ...(d.starter === null ? [] : [d.starter])]
@@ -113,11 +119,11 @@ export function checkGame(s: GameState, events: GameEvent[]) {
       same(d.dealer, (s.history[i + 1].dealer + p - 1) % p, 'deal passes left')
     }
     for (let x = 0; x < p; x++)
-      fromHistory[x] += d.pegged[x] + d.muggins[x] + (d.hands[x]?.taken ?? 0) + (d.heels && x === d.dealer ? 2 : 0) +
+      fromHistory[side(x)] += d.pegged[x] + d.muggins[x] + (d.hands[x]?.taken ?? 0) + (d.heels && x === d.dealer ? 2 : 0) +
         (x === d.dealer ? d.crib?.taken ?? 0 : 0)
   }
-  for (let x = 0; x < p; x++)
-    if (x === s.winner ? fromHistory[x] < s.scores[x] : fromHistory[x] !== s.scores[x]) fail('history vs scores')
+  for (let x = 0; x < sides; x++)
+    if (x === side(s.winner) ? fromHistory[x] < bySide[x] : fromHistory[x] !== bySide[x]) fail('history vs scores')
   if (s.config.scoring !== 'muggins' && !s.history.every(d => d.muggins.every(m => m === 0))) fail('muggins outside muggins mode')
   if (!s.history.every(d => d.pegMissed.every(m => m === 0))) fail('pegging points missed')
   checkPegging(s, events)

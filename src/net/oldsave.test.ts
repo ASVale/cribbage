@@ -54,3 +54,42 @@ describe('a game saved before pegging scored itself', () => {
     s.leave()
   })
 })
+
+describe('a game saved while it waited for the dealer to take his heels', () => {
+  it('gives the two points on coming back, with no tap, and plays on', async () => {
+    const seats: SeatInfo[] = [
+      { id: 'a', name: 'A', avatar: '', kind: 'human' },
+      { id: 'b', name: 'B', avatar: '', kind: 'human' },
+    ]
+    // Find a game whose first starter is a jack, then put it back to where the old app stopped and waited.
+    let cut: GameState | null = null
+    for (let seed = 1; seed < 400 && !cut; seed++) {
+      let g = createGame({ ...CONFIG2, scoring: 'lost' }, seats, seed, { now: 0 })
+      while (g.starter === null) {
+        const seat = waitingFor(g)[0]
+        const a = g.phase === 'cutForDeal' ? { type: 'cutForDeal' as const, index: 3 + seat }
+          : g.phase === 'discard' ? { type: 'discard' as const, cards: viewFor(g, seat).hand.slice(0, 2) }
+            : { type: 'cutStarter' as const, index: 0 }
+        const r = reduce(g, seat, a)
+        if (!r.ok) throw new Error(r.error)
+        g = r.state
+      }
+      if (g.history[g.history.length - 1].heels) cut = g
+    }
+    if (!cut) throw new Error('no jack turned up')
+    const dealer = cut.dealer
+    expect(cut.scores[dealer]).toBe(2)
+    const state: GameState = {
+      ...cut, phase: 'heels', turn: dealer, scores: cut.scores.map(() => 0), prevScores: cut.scores.map(() => 0),
+      history: cut.history.map((d, i) => (i === cut!.history.length - 1 ? { ...d, heels: false } : d)),
+    }
+    const kv = memoryKV()
+    writeSaved(kv, { v: 1, kind: 'local', at: 0, mode: 'local', state, mySeats: [0, 1] })
+    const s = resumeSaved({ ...phone(memoryNet(), 1).deps, storage: kv })!
+    await until(() => s.getSnapshot().views[0]?.phase === 'play')
+    const v = s.getSnapshot().views[0]
+    expect(v.scores[dealer]).toBe(2)
+    expect(v.scores[1 - dealer]).toBe(0)
+    s.leave()
+  })
+})

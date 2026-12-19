@@ -1,4 +1,4 @@
-import type { GameConfig, PlayerProfile } from '../engine/types'
+import type { GameConfig, PlayerProfile, Players } from '../engine/types'
 import type { Settings } from '../store/types'
 import { normalizeCode } from './codes'
 import type { NetDeps } from './session'
@@ -9,7 +9,7 @@ import { cleanProfile, isObj, sizeOf } from './validate'
 export interface Invite {
   from: PlayerProfile
   code: string
-  players: 2 | 3
+  players: Players
   target: 121 | 61
   reply: (accepted: boolean) => void
 }
@@ -59,7 +59,7 @@ export function openInbox(
     const known = opts.friend(claimed.id)
     if (!known) return
     const from: PlayerProfile = { id: known.id, name: known.name, avatar: known.avatar }
-    if ((players !== 2 && players !== 3) || (target !== 121 && target !== 61)) return
+    if (!Number.isInteger(players) || (players as number) < 2 || (players as number) > 6 || (target !== 121 && target !== 61)) return
 
     const now = Date.now()
     recent = recent.filter(t => now - t < 60_000)
@@ -70,7 +70,7 @@ export function openInbox(
     const t = transport
     let answered = false
     onInvite({
-      from, code, players, target,
+      from, code, players: players as Players, target,
       reply(accepted) {
         if (answered || !t || t !== transport) return
         answered = true

@@ -1,2 +1,2 @@
 export { Board } from './Board'
-export { boardLayout } from './layout'
+export { boardLayout, type Tracks } from './layout'

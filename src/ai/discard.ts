@@ -1,5 +1,6 @@
-import type { Card, DealRecord } from '../engine/types'
-import { CRIB2, CRIB3 } from './cribTables'
+import type { Card, DealRecord, Players } from '../engine/types'
+import { sameSide } from '../engine/sides'
+import { CRIB2, CRIB3, CRIB4 } from './cribTables'
 
 export interface ThrowEval {
   thrown: Card[]
@@ -67,8 +68,12 @@ export function scoreHand(hand: ArrayLike<Card>, starter: Card, isCrib: boolean)
   return pts
 }
 
-/** Table estimate of the crib's value to its owner for the cards one player throws. */
-export function cribValue(thrown: Card[], isDealer: boolean, players: 2 | 3): number {
+/**
+ * Table estimate of the crib's value to its owner for the cards one player throws.
+ * `isDealer` means the crib is mine: I deal, or in pairs my partner does.
+ */
+export function cribValue(thrown: Card[], isDealer: boolean, players: Players): number {
+  if (players >= 4) return CRIB4[(isDealer ? 0 : 13) + RANK[thrown[0]]]
   if (players === 3) return CRIB3[(isDealer ? 0 : 13) + RANK[thrown[0]]]
   const r1 = RANK[thrown[0]], r2 = RANK[thrown[1]]
   const suited = SUIT[thrown[0]] === SUIT[thrown[1]]
@@ -85,6 +90,7 @@ const byRank = new Int8Array(13)
 export function evalThrows(dealt: Card[], isDealer: boolean, crib: (thrown: Card[]) => number): ThrowEval[] {
   const out: ThrowEval[] = []
   const n = dealt.length
+  if (n < 5) return []
   const inHand = new Uint8Array(52)
   for (const c of dealt) inHand[c] = 1
   const throwSize = n === 6 ? 2 : 1
@@ -117,18 +123,19 @@ export function evalThrows(dealt: Card[], isDealer: boolean, crib: (thrown: Card
   return out
 }
 
-/** All throws, best first. 6 cards give 15 throws, 5 cards give 5. */
-export function rankThrows(dealt: Card[], isDealer: boolean, players: 2 | 3): ThrowEval[] {
+/** All throws, best first. 6 cards give 15 throws, 5 cards give 5. Four cards: nothing to throw, so none. */
+export function rankThrows(dealt: Card[], isDealer: boolean, players: Players): ThrowEval[] {
+  if (dealt.length < 5) return []
   return evalThrows(dealt, isDealer, t => cribValue(t, isDealer, players)).sort((a, b) => b.total - a.total)
 }
 
 const sameCards = (a: Card[], b: Card[]) => a.length === b.length && a.every(c => b.includes(c))
 
 /** Expected points given up by the throw actually made. 0 = best throw. */
-export function throwLoss(deal: DealRecord, seat: number, players: 2 | 3): number {
+export function throwLoss(deal: DealRecord, seat: number, players: Players, pairs = false): number {
   const dealt = deal.dealt[seat], thrown = deal.thrown[seat]
   if (!dealt || !thrown || !thrown.length) return 0
-  const ranked = rankThrows(dealt, deal.dealer === seat, players)
+  const ranked = rankThrows(dealt, sameSide({ players, pairs }, deal.dealer, seat), players)
   const mine = ranked.find(t => sameCards(t.thrown, thrown))
   if (!mine) return 0
   return Math.max(0, ranked[0].total - mine.total)

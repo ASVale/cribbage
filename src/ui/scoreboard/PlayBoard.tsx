@@ -6,7 +6,8 @@ import { prefersReduced, type Move } from '../board/Board'
 import { BoardStyles } from '../board/BoardStyles'
 import { buzz, hush, play, speak } from '../feedback'
 import { alexPlays, MomentLayer } from '../game/Moments'
-import { voiceOf, VOICE_STYLE, WIN_LINES } from '../game/voices'
+import { sayable, voiceOf, VOICE_STYLE, WIN_LINES } from '../game/voices'
+import { beanHatOn } from '../kit/decor'
 import { Avatar, Icon, Sheet } from '../kit'
 import { go } from '../screens/parts'
 import { useWakeLock } from '../wakeLock'
@@ -67,7 +68,7 @@ function Playing({ first }: { first: BoardGame }) {
       setRain(true)
       setSay(`${names[won]} wins`)
       const voice = voiceOf({ id: '', kind: 'human', ...faces[won] })
-      if (voice) speak(WIN_LINES[voice][0], VOICE_STYLE[voice])
+      if (voice) speak(sayable(WIN_LINES[voice][0], beanHatOn([faces[won]])), VOICE_STYLE[voice])
     } else if (won === null) {
       setRain(false)
       hush()
@@ -94,11 +95,11 @@ function Playing({ first }: { first: BoardGame }) {
       <Stage game={game} colours={colours} names={names} moves={moves} speed={speed} skunks={skunk} locked={winner !== null} onDrop={drop} />
 
       {winner === null ? (
-        <div className="sb-players">
+        <div className={`sb-players${names.length > 3 ? ' many' : ''}`} data-n={names.length}>
           {names.map((n, i) => (
             <button key={i} type="button" className="sb-player" style={{ ['--c' as string]: colours[i] }} onClick={() => { play('tap'); setPad(i) }}
               aria-label={`${n}, ${points[i]} points. Type points`}>
-              <span className="sb-name"><Avatar profile={faces[i]} size={26} ring={colours[i]} /><span>{n}</span></span>
+              <span className="sb-name"><Avatar profile={faces[i]} size={names.length > 3 ? 20 : 26} ring={colours[i]} /><span>{n}</span></span>
               <b className="num">{points[i]}</b>
               <span className="sb-to-go">{game.target - points[i]} to go</span>
             </button>

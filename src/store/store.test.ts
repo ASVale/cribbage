@@ -38,9 +38,18 @@ describe('profile and settings', () => {
     const d = getData()
     expect(d.profile).toBeNull()
     expect(d.settings).toEqual({
-      sound: true, haptics: true, speed: 'normal', fourColour: false, familyDeck: true, shuffle: true, shuffleStyle: 'riffle', cutStyle: 'straight', board: 'walnut', cardBack: 'green', peg: 'classic', turn: null, festive: true, hat: false,
+      sound: true, haptics: true, speed: 'normal', fourColour: false, familyDeck: true, shuffle: true, shuffleStyle: 'riffle', cutStyle: 'straight', board: 'walnut', cardBack: 'green', peg: 'classic', turn: null, festive: true, hat: false, cribName: 'crib',
       lastConfig: { players: 2, target: 121, scoring: 'warn' },
     })
+  })
+
+  it('an old save without a crib name loads as crib, and the box round-trips', () => {
+    localStorage.setItem(KEY, JSON.stringify({ v: 1, settings: { sound: false } }))
+    reloadStore()
+    expect(getData().settings.cribName).toBe('crib')
+    updateSettings({ cribName: 'box' })
+    reloadStore()
+    expect(getData().settings.cribName).toBe('box')
   })
 
   it('creates the id once, keeps it when the profile changes, and asks to keep storage once', () => {

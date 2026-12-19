@@ -2,13 +2,17 @@
 import { chooseAction } from '../../ai/bot'
 import { createGame, reduce, viewFor, waitingFor } from '../../engine/game'
 import { handCombos } from '../../engine/score'
-import type { GameConfig, GameState, ScoringMode, SeatInfo } from '../../engine/types'
+import { seatTable } from '../../engine/table'
+import type { GameConfig, GameState, Players, ScoringMode, SeatInfo } from '../../engine/types'
 import type { GameSession, SessionSnapshot } from '../../net/types'
 
 export const SEATS: SeatInfo[] = [
   { id: 'a', name: 'Sam', avatar: 'preset:fox', kind: 'human' },
   { id: 's', name: 'Sam', avatar: 'preset:owl', kind: 'human' },
   { id: 'j', name: 'Jo', avatar: 'preset:bear', kind: 'bot', botLevel: 'medium' },
+  { id: 'k', name: 'Kit', avatar: 'preset:cat', kind: 'bot', botLevel: 'medium' },
+  { id: 'n', name: 'Nell', avatar: 'preset:penguin', kind: 'bot', botLevel: 'medium' },
+  { id: 'b', name: 'Bea', avatar: 'preset:heart', kind: 'bot', botLevel: 'medium' },
 ]
 
 function rng(seed: number) {
@@ -32,10 +36,32 @@ export function playUntil(state: GameState, stop: (s: GameState) => boolean, see
   return s
 }
 
-export function newGame(players: 2 | 3, scoring: ScoringMode = 'lost', seed = 7, target: 121 | 61 = 121): GameState {
-  const config: GameConfig = { players, target, scoring }
+/**
+ * A new game for two to six seats. `pairs` with four or six: partners opposite. Five in pairs is `newTable5p`.
+ */
+export function newGame(players: Players, scoring: ScoringMode = 'lost', seed = 7, target: 121 | 61 = 121, pairs = false): GameState {
+  const config: GameConfig = { players, target, scoring, ...(pairs && (players === 4 || players === 6) ? { pairs: true } : {}) }
   const seats = SEATS.slice(0, players).map((x, i) => (i === 1 && players === 2 ? { ...x, kind: 'bot' as const, botLevel: 'medium' as const } : x))
   return createGame(config, seats, seed, { id: `fx${seed}`, now: Date.now() })
+}
+
+/** Five people in pairs: three seats, the first two shared by two people each (seat.mate), the fifth alone. */
+export function newTable5p(scoring: ScoringMode = 'lost', seed = 7, target: 121 | 61 = 121): GameState {
+  const people = [SEATS[0], SEATS[3], SEATS[2], SEATS[4], SEATS[5]]
+  const t = seatTable({ target, scoring, pairs: true }, people)
+  return createGame(t.config, t.seats, seed, { id: `fx${seed}`, now: Date.now() })
+}
+
+const FAMILY: Record<string, string> = { alex: 'Alex', rachel: 'Rachel', jack: 'Jack', adam: 'Adam', simon: 'Simon', helena: 'Helena', richard: 'Richard' }
+/** Puts the drawn family in the seats, in table order (a shared seat takes two), as people at their own phones. */
+export function family(state: GameState, ids: string[]): GameState {
+  let k = 0
+  const person = () => { const id = ids[k++ % ids.length]; return { name: FAMILY[id] ?? id[0].toUpperCase() + id.slice(1), avatar: `preset:${id}`, kind: 'human' as const, botLevel: undefined } }
+  state.seats = state.seats.map(x => {
+    const main = { ...x, ...person() }
+    return x.mate ? { ...main, mate: { ...x.mate, ...person() } } : main
+  })
+  return state
 }
 
 /**
@@ -82,16 +108,35 @@ export function fixtureSession(start: GameState, mySeats: number[], o: { mode?: 
     },
     emote(seat, e) { emotes = emotes.map((x, i) => (i === seat ? { emote: e, n: (x?.n ?? 0) + 1 } : x)); publish() },
     setReady() {},
-    requestRematch() { state = newGame(p as 2 | 3, state.config.scoring, Math.floor(Math.random() * 1e6)); publish() },
-    setConfig() {}, addBot() {}, removeSeat() {}, start() {}, substituteBot() {},
+    requestRematch() { state = createGame(state.config, state.seats, Math.floor(Math.random() * 1e6), { id: `fx${Date.now()}` }); publish() },
+    setConfig() {}, addBot() {}, removeSeat() {}, swapSeats() {}, start() {}, substituteBot() {},
     leave() { clearTimeout(timer) },
   }
 }
 
 type Fixture = () => { state: GameState; mySeats: number[]; opts?: Parameters<typeof fixtureSession>[2] }
 
-const at = (players: 2 | 3, scoring: ScoringMode, stop: (s: GameState) => boolean, seed = 7, mySeats = [0], target: 121 | 61 = 121) =>
-  () => ({ state: playUntil(newGame(players, scoring, seed, target), stop, seed), mySeats })
+const at = (players: Players, scoring: ScoringMode, stop: (s: GameState) => boolean, seed = 7, mySeats = [0], target: 121 | 61 = 121, pairs = false) =>
+  () => ({ state: playUntil(newGame(players, scoring, seed, target, pairs), stop, seed), mySeats })
+/** The same for five people in pairs (three seats, two of them shared). */
+const at5p = (scoring: ScoringMode, stop: (s: GameState) => boolean, seed = 7, mySeats = [0]) =>
+  () => ({ state: playUntil(newTable5p(scoring, seed), stop, seed), mySeats })
+
+/** The end of a game with the family in the seats. `behind` puts every losing seat on that score (a skunk, say). */
+const overWith = (start: () => GameState, ids: string[], me = 0, behind?: number): Fixture => () => {
+  const state = family(playUntil(start(), s => s.phase === 'gameOver', 23), ids)
+  const { config } = state
+  if (behind !== undefined) {
+    const w = state.winner!
+    const side = (x: number) => (config.pairs ? x % (config.players / 2) : x)
+    state.scores = state.scores.map((x, i) => (side(i) === side(w) ? x : behind))
+    state.prevScores = [...state.scores]
+  }
+  return { state, mySeats: [me], opts: { mode: 'online' } }
+}
+/** Before the first cut, with the family in the seats. */
+const versusWith = (start: () => GameState, ids: string[], me = 0): Fixture => () => ({ state: family(start(), ids), mySeats: [me], opts: { mode: 'online' } })
+const play = (s: GameState, n: number) => s.phase === 'play' && s.turn === 0 && s.played.length >= n
 
 /** A hand about to be counted by seat 0, with chosen cards and scores and two of the drawn people. */
 const counting = (hand: number[], starter: number, scores: number[]): Fixture => () => {
@@ -185,5 +230,65 @@ export const FIXTURES: Record<string, Fixture> = {
     state.seats = state.seats.map(x => ({ ...x, kind: 'human' as const, botLevel: undefined }))
     return { state, mySeats: [0, 1] }
   },
+  // Four, five and six at the table, with and without pairs. Five in pairs is three seats, two of them shared.
+  cut4p: at(4, 'lost', s => s.cuts[1] !== null && s.phase === 'cutForDeal', 7, [0], 121, true),
+  cut6: at(6, 'lost', s => s.cuts.filter(c => c !== null).length >= 3 && s.phase === 'cutForDeal'),
+  cut5p: at5p('lost', s => s.cuts[1] !== null && s.phase === 'cutForDeal'),
+  // Partner deals: "our" crib. Six: seat 0 deals and is dealt four, nothing to throw. Six in pairs, the dealer's partner gets four.
+  discard4p: at(4, 'lost', s => s.phase === 'discard' && s.dealer === 2, 7, [0], 121, true),
+  discard5: at(5, 'lost', s => s.phase === 'discard' && s.dealer === 2),
+  discard6: at(6, 'lost', s => s.phase === 'discard' && s.dealer === 0),
+  discard6p: at(6, 'lost', s => s.phase === 'discard' && s.dealer === 1, 7, [0], 121, true),
+  discard6pZero: at(6, 'lost', s => s.phase === 'discard' && s.dealer === 3, 7, [0], 121, true),
+  discard5p: at5p('lost', s => s.phase === 'discard' && s.dealNo >= 2),
+  play4: at(4, 'lost', s => play(s, 5)),
+  play4p: at(4, 'lost', s => play(s, 6), 7, [0], 121, true),
+  play5: at(5, 'lost', s => play(s, 7)),
+  play5p: at5p('lost', s => play(s, 4)),
+  play6: at(6, 'lost', s => play(s, 9)),
+  play6p: at(6, 'lost', s => play(s, 8), 7, [0], 121, true),
+  // Seven steps in the count: six hands and the crib. Then a partner's hand and a partner's crib being counted.
+  count6: at(6, 'warn', s => s.phase === 'count' && s.claim?.seat === 0 && s.claim.item === 'hand' && s.claim.claimed.length >= 1, 4),
+  count6p: at(6, 'lost', s => s.phase === 'count' && s.claim?.seat === 3 && s.claim.item === 'hand' && s.claim.claimed.length >= 1, 4, [0], 121, true),
+  crib4p: at(4, 'lost', s => s.phase === 'count' && s.claim?.seat === 2 && s.claim.item === 'crib', 5, [0], 121, true),
+  count5p: at5p('lost', s => s.phase === 'count' && s.claim?.seat === 1 && s.claim.claimed.length >= 1, 4),
+  muggins6p: at(6, 'muggins', s => s.phase === 'muggins' && !!s.claim?.pending.includes(0), 3, [0], 121, true),
+  reveal6: at(6, 'muggins', s => s.phase === 'reveal' && !!s.claim?.taken.some(t => t.length), 3),
+  versus4: versusWith(() => newGame(4), ['rachel', 'richard', 'helena', 'jack']),
+  versus4p: versusWith(() => newGame(4, 'lost', 7, 121, true), ['alex', 'jack', 'rachel', 'adam']),
+  versus5: versusWith(() => newGame(5), ['simon', 'fox', 'helena', 'owl', 'bear'], 1),
+  versus5p: versusWith(() => newTable5p(), ['alex', 'rachel', 'jack', 'adam', 'helena']),
+  versus6: versusWith(() => newGame(6), ['alex', 'rachel', 'jack', 'adam', 'simon', 'helena']),
+  versus6p: versusWith(() => newGame(6, 'lost', 7, 121, true), ['alex', 'jack', 'simon', 'rachel', 'adam', 'helena']),
+  // Nobody here has lines: everybody is shown and nobody speaks.
+  versus6quiet: versusWith(() => newGame(6), ['fox', 'owl', 'bear', 'cat', 'penguin', 'heart']),
+  over4: overWith(() => newGame(4, 'muggins', 23), ['rachel', 'richard', 'helena', 'jack']),
+  over4p: overWith(() => newGame(4, 'lost', 23, 121, true), ['alex', 'jack', 'rachel', 'adam']),
+  over4pSkunk: overWith(() => newGame(4, 'lost', 23, 121, true), ['alex', 'jack', 'rachel', 'adam'], 1, 80),
+  over5p: overWith(() => newTable5p('lost', 23), ['alex', 'rachel', 'jack', 'adam', 'helena']),
+  over6: overWith(() => newGame(6, 'muggins', 23), ['alex', 'rachel', 'jack', 'adam', 'simon', 'helena'], 2),
+  over6p: overWith(() => newGame(6, 'lost', 23, 121, true), ['alex', 'jack', 'simon', 'rachel', 'adam', 'helena']),
+  over6pSkunk: overWith(() => newGame(6, 'lost', 23, 121, true), ['alex', 'jack', 'simon', 'rachel', 'adam', 'helena'], 4, 55),
+  pass4p: () => {
+    const state = playUntil(newGame(4, 'lost', 31, 121, true), s => s.phase === 'discard' && s.dealNo >= 2, 31)
+    state.seats = state.seats.map(x => ({ ...x, kind: 'human' as const, botLevel: undefined }))
+    return { state, mySeats: [0, 1, 2, 3] }
+  },
+  pass5p: () => {
+    const state = playUntil(newTable5p('lost', 31), s => s.phase === 'discard' && s.dealNo >= 2, 31)
+    state.seats = state.seats.map(x => ({ ...x, kind: 'human' as const, botLevel: undefined }))
+    return { state, mySeats: [0, 1, 2] }
+  },
+  lost6: () => ({ state: playUntil(newGame(6, 'lost', 17), s => s.phase === 'play' && s.turn === 0 && s.played.length >= 2, 17), mySeats: [0], opts: { mode: 'online', links: ['ok', 'ok', 'ok', 'lost', 'ok', 'ok'], isHost: true } }),
   lost3: () => ({ state: playUntil(newGame(3, 'lost', 17), s => s.phase === 'play' && s.turn === 0 && s.played.length >= 2, 17), mySeats: [0], opts: { mode: 'online', links: ['ok', 'lost', 'ok'], isHost: true } }),
 }
+
+/** Six seats of its own for the board gallery (boards of up to six tracks). In pairs seat 0 sits with seat 3, 1 with 4 and 2 with 5. */
+export const SIX_SEATS: SeatInfo[] = [
+  { id: 'a', name: 'Sam', avatar: 'preset:fox', kind: 'human' },
+  { id: 'u', name: 'Sue', avatar: 'preset:owl', kind: 'human' },
+  { id: 'j', name: 'Jo', avatar: 'preset:bear', kind: 'bot', botLevel: 'medium' },
+  { id: 'k', name: 'Kit', avatar: 'preset:cat', kind: 'bot', botLevel: 'medium' },
+  { id: 'n', name: 'Nell', avatar: 'preset:penguin', kind: 'bot', botLevel: 'medium' },
+  { id: 'b', name: 'Bea', avatar: 'preset:heart', kind: 'bot', botLevel: 'medium' },
+]
