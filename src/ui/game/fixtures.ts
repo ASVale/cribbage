@@ -106,16 +106,44 @@ const counting = (hand: number[], starter: number, scores: number[]): Fixture =>
   return { state, mySeats: [0], opts: { mode: 'online' } }
 }
 
+/** The same hand with every combination already scored: the longest list a count can show. */
+const counted = (f: Fixture): Fixture => () => {
+  const x = f()
+  x.state.claim!.claimed = [...x.state.claim!.available!]
+  return x
+}
+
 export const FIXTURES: Record<string, Fixture> = {
   // 5 5 5 J with the fourth 5 (29); 4 4 5 5 with a 6 (24); the same 24 to win by a skunk and by a double skunk.
   perfect: counting([4, 17, 30, 49], 43, [60, 72]),
   big: counting([3, 16, 4, 17], 31, [40, 52]),
   nineteen: counting([1, 16, 31, 46], 11, [40, 52]),
+  // Every row of the 24 and of the 29 scored: ten rows and more, to check that the list can always be scrolled.
+  fullCount: counted(counting([3, 16, 4, 17], 31, [40, 52])),
+  perfectCount: counted(counting([4, 17, 30, 49], 43, [60, 72])),
   versus: () => {
     const state = newGame(2)
     state.seats = state.seats.map((x, i) => ({ ...x, kind: 'human' as const, botLevel: undefined, name: ['Rachel', 'Richard'][i], avatar: ['preset:rachel', 'preset:richard'][i] }))
     return { state, mySeats: [0], opts: { mode: 'online' } }
   },
+  // Three people from the family at one table. Seen from the third seat, so the phone's owner is often not one of the two who speak.
+  versus3: () => {
+    const state = newGame(3)
+    state.seats = state.seats.map((x, i) => ({ ...x, kind: 'human' as const, botLevel: undefined, name: ['Rachel', 'Richard', 'Helena'][i], avatar: ['preset:rachel', 'preset:richard', 'preset:helena'][i] }))
+    return { state, mySeats: [2], opts: { mode: 'online' } }
+  },
+  // The end of a game for three of the family, seen from each seat's phone in turn. Nobody is skunked in these;
+  // in overFamilySkunk one of the two who lost is skunked and the other skunked twice over.
+  ...Object.fromEntries(([0, 1, 2, 'Skunk'] as const).map(me => [`overFamily${me}`, (): ReturnType<Fixture> => {
+    const f = FIXTURES.over3()
+    const { target } = f.state.config
+    const winner = f.state.scores.indexOf(Math.max(...f.state.scores))
+    const behind = me === 'Skunk' ? [target * 0.6, target * 0.3] : [target - 9, target - 17]
+    f.state.scores = f.state.scores.map((x, i) => (i === winner ? x : Math.round(behind[(i + 3 - winner) % 3 - 1])))
+    f.state.prevScores = [...f.state.scores]
+    f.state.seats = f.state.seats.map((x, i) => ({ ...x, kind: 'human' as const, botLevel: undefined, name: ['Rachel', 'Richard', 'Helena'][i], avatar: ['preset:rachel', 'preset:richard', 'preset:helena'][i] }))
+    return { ...f, mySeats: [me === 'Skunk' ? 0 : me], opts: { mode: 'online' } }
+  }])),
   skunk: counting([3, 16, 4, 17], 31, [110, 74]),
   skunk2: counting([3, 16, 4, 17], 31, [110, 48]),
   // The same skunk with nobody called Alex at the table: confetti falls, not baked beans.

@@ -16,7 +16,7 @@ import { Medal } from '../kit/Medal'
 import { BestHand } from './BestHand'
 import { Quip, SkunkWalk, spoken, useSpoken, type SpokenLine } from './Moments'
 import { CardRow } from './parts'
-import { closingLines } from './voices'
+import { closingLines } from './talk'
 
 interface GameOverProps {
   view: GameView
@@ -55,7 +55,7 @@ function verdict(loss: number) {
 }
 
 function LastWords({ lines }: { lines: SpokenLine[] }) {
-  useSpoken(lines, [1200, 3200])
+  useSpoken(lines, [1200, 3200, 5200])
   return <div className="last-words">{lines.map(l => <Quip key={l.seat} line={l} />)}</div>
 }
 
@@ -113,8 +113,8 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
   const target = view.config.target
   const loserSkunk = Math.max(0, ...view.scores.map((s, i) => (i === winner ? 0 : skunkLevel(s, target))))
   const iWon = winner === me
-  const skunked = view.seats.map((_, i) => i).filter(i => i !== winner && skunkLevel(view.scores[i], target) > 0)
-  const words = closingLines(view.seats, winner, skunked, view.id).map(l => spoken(l, view.seats, snap.mySeats))
+  const skunks = view.seats.map((_, i) => (i === winner ? 0 : skunkLevel(view.scores[i], target)))
+  const words = closingLines(view.seats, winner, skunks, view.id).map(l => spoken(l, view.seats, snap.mySeats))
   const stats = useMemo(() => view.seats.map((_, i) => seatStats(history, i)), [history, view.seats])
   const wantsRematch = snap.rematch[me]
   const othersWaiting = view.seats.map((s, i) => ({ s, i })).filter(x => x.i !== me && x.s.kind === 'human' && !snap.mySeats.includes(x.i) && !snap.rematch[x.i])

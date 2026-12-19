@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { cardName, sumPoints } from '../../engine/score'
 import type { Card, Combo, GameView } from '../../engine/types'
 import { PlayingCard } from '../cards/PlayingCard'
@@ -46,6 +46,52 @@ function useJustScored(key: string, claimed: Combo[], on: boolean): Card[] {
 }
 
 /**
+ * Below this height of the table (a small phone, or a browser with its bars showing) the count is laid out to leave
+ * room for the list of what has been scored: the spoken line keeps only its last part, and the cards are a little smaller.
+ */
+const TIGHT = 440
+/** In that layout: everything in the panel but the cards, with room for two rows of the list. */
+const TIGHT_REST = 263
+/** The height of one row of the list with its gap. */
+const ROW = 48
+
+/**
+ * The list of what has been scored, when it is longer than the room for it: it scrolls, a newly scored row is brought
+ * into view, and the edge fades where there is more to see (`data-more`). When everything fits, none of this shows.
+ * `key` changes when the list is another one (the next hand, or the count shown again with what was missed): that one
+ * starts at the top.
+ */
+function useScrollingList(key: string, rows: number) {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const seen = useRef({ key, rows })
+  const mark = useCallback(() => {
+    const el = ref.current
+    if (!el) return
+    const up = el.scrollTop > 2
+    const down = el.scrollHeight - el.clientHeight - el.scrollTop > 2
+    const more = up && down ? 'both' : up ? 'up' : down ? 'down' : ''
+    if (el.dataset.more !== more) el.dataset.more = more
+  }, [])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const was = seen.current
+    seen.current = { key, rows }
+    if (was.key !== key) el.scrollTop = 0
+    else if (rows > was.rows && typeof el.scrollTo === 'function') el.scrollTo({ top: el.scrollHeight })
+    mark()
+  })
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(mark)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [mark])
+  return { ref, onScroll: mark }
+}
+
+/**
  * Counting a hand or the crib: the five cards large, the claims as the traditional spoken tally.
  * A crib must never be taken for the hand before it, so it sits in a tray of its own colour, is announced as it
  * arrives, and the strip along the top shows where in the count the table is.
@@ -57,7 +103,9 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
   const starter = view.starter
   const mine = owner === me
   const picking = (view.phase === 'count' && mine) || (view.phase === 'muggins' && c.pending.includes(me))
-  const cw = Math.round(Math.max(48, Math.min(height > 480 ? 112 : 96, (width - 52) / 5.3, (height * 0.4) / 1.4)))
+  const tight = height > 0 && height < TIGHT
+  const roomy = Math.round(Math.max(48, Math.min(height > 480 ? 112 : 96, (width - 52) / 5.3, (height * 0.4) / 1.4)))
+  const cw = tight ? Math.min(roomy, Math.max(46, Math.floor((height - TIGHT_REST) / 1.4))) : roomy
   const steps = countSteps(view)
   const at = countAt(view)
   const crib = c.item === 'crib'
@@ -66,9 +114,19 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
   const rows = tallyRows(c.claimed)
   const title = `${possessive(view, owner, me)} ${c.item}`
   const phrase = tallyPhrase(rows)
+  // On a short screen a long count would push the list out of sight. The list has every row, so the spoken line keeps
+  // only where the count has got to.
+  const tail = tight && phrase.length > 36 ? tallyPhrase(rows.slice(-1)) : ''
+  const said = tail ? `\u2026 ${tail[0].toLowerCase()}${tail.slice(1)}` : phrase
   const total = sumPoints(c.claimed)
   const missed = view.phase === 'reveal' ? missedCombos(view) : []
   const stolen = c.taken.map((t, seat) => ({ seat, rows: tallyRows(t) })).filter(x => x.rows.length)
+  const taken = stolen.reduce((n, s) => n + s.rows.length, 0)
+  const list = useScrollingList(`${view.id}:${view.dealNo}:${owner}:${c.item}:${view.phase === 'reveal'}`, rows.length + taken)
+  // The list keeps room for two of its rows (or for what it holds, if that is fewer). When even that cannot be had,
+  // because the hint above it has wrapped on a short screen, it gives way as far as one row before the panel scrolls.
+  const listRows = Math.min(2, rows.length + taken + missed.length)
+  const listRoom = { flexBasis: listRows * ROW, minHeight: Math.min(1, listRows) * ROW }
 
   // Nineteen is the one small score no hand can make, so players say it for a hand worth nothing.
   const nineteen = view.phase === 'reveal' && !c.available?.length
@@ -92,7 +150,7 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
   }
 
   return (
-    <section className={`count-panel is-${c.item}`} aria-label={title} data-count={c.item}>
+    <section className={`count-panel is-${c.item}${tight ? ' is-tight' : ''}`} aria-label={title} data-count={c.item}>
       <ol className="count-steps" aria-label="Order of the count">
         {steps.map((s, i) => (
           <li key={i} className={`count-step is-${s.item}${i === at ? ' is-now' : i < at ? ' is-done' : ''}`} aria-current={i === at ? 'step' : undefined}>
@@ -124,9 +182,9 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
       </div>
       {crib && <span className="count-flag" aria-hidden>Now {title}</span>}
       </div>
-      <p className={`count-phrase${phrase.length > 70 ? ' is-long' : ''}`} aria-live="polite">{phrase || (nineteen ? 'Nineteen!' : ' ')}</p>
+      <p className={`count-phrase${said.length > 70 ? ' is-long' : ''}`} aria-live="polite" aria-label={tail ? phrase : undefined}>{said || (nineteen ? 'Nineteen!' : ' ')}</p>
       <p className={`count-hint${(c.warned || unscored) && view.phase === 'count' ? ' is-warn' : ''}`}>{message ?? hint}</p>
-      <div className="count-lists">
+      <div className="count-lists" ref={list.ref} onScroll={list.onScroll} style={listRoom}>
         {missed.length > 0 && (
           <div>
             <h3 className="count-sub">Missed</h3>

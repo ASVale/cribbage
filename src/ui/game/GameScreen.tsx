@@ -14,7 +14,8 @@ import { GameOver } from './GameOver'
 import {
   afterCount, chooseSeat, emoteText, isPrivate, latestView, missedCombos, othersFrom, pegPrompt, shuffleOf, throwCount, waitText,
 } from './model'
-import { MomentLayer, momentsIn, versusMoment, type Moment } from './Moments'
+import { MomentLayer, momentsIn, type Moment } from './Moments'
+import { versusMoment } from './talk'
 import { clearFlights, flipFrom, flipIn, flyClone, motionScale, shake } from './motion'
 import { Bubble, IconButton, SeatChip, type BubbleData } from './parts'
 import { EmoteSheet, MenuSheet } from './Sheets'
@@ -183,7 +184,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
       const versus = versusMoment(latest, snap.mySeats)
       if (versus?.kind === 'versus') {
         onMoments([versus])
-        setSay(versus.lines.map(l => `${l.profile.name}: ${l.text}`).join(' '))
+        setSay(versus.lines.filter(l => l.text).map(l => `${l.profile.name}: ${l.text}`).join(' '))
       }
       if (wantShuffle) setShuf({ key: `${latest.id}:0`, dealer: null })
     }

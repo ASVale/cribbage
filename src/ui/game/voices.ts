@@ -1,11 +1,17 @@
-import { BOSS_ID, FAMILY_IDS, GUEST_ID, isFamilyId, opponentOf, type FamilyId, type OpponentId } from '../../ai/family'
+import { BOSS_ID, FAMILY_IDS, GUEST_ID, isFamilyId, opponentOf, type OpponentId } from '../../ai/family'
 import type { SeatInfo } from '../../engine/types'
 
 /**
- * What the drawn people say to each other. Plain text, so anyone can edit it.
+ * Who the drawn people are and what each of them says to anybody. Plain text, so anyone can edit it.
+ * What they say to each other, pair by pair and three by three, is in talk.ts and trios.ts: those load with a game,
+ * and this file loads with the home screen, so keep it small.
  * This file is public along with the rest of the code: keep it kind, first names only, nothing private.
  */
 export const VOICE_IDS = FAMILY_IDS
+/** Everyone with lines for whoever they sit down with: the family, and The Muggins. */
+export const CAST = [...FAMILY_IDS, BOSS_ID] as const
+export type CastId = (typeof CAST)[number]
+export const isCast = (id: string): id is CastId => (CAST as readonly string[]).includes(id)
 /** Everyone who can speak: the drawn people, and the one who turns up once they have all been beaten. */
 export type VoiceId = OpponentId
 
@@ -22,100 +28,7 @@ export const VOICE_STYLE: Record<VoiceId, { pitch: number; rate: number }> = {
   santa: { pitch: 0.6, rate: 0.9 },
 }
 
-type Exchange = [opener: string, reply: string]
-
-/**
- * Two exchanges per pair. Each game picks one.
- * Key 'a|b' in VOICE_IDS order. In the first exchange a opens and b replies; in the second b opens and a replies.
- */
-export const BANTER: Record<string, [Exchange, Exchange]> = {
-  'alex|rachel': [
-    ['Loser makes the tea.', 'Two sugars, please.'],
-    ['Are you really wearing that hat?', "It's my lucky bean hat."],
-  ],
-  'alex|jack': [
-    ['Is there a spare card in that hair?', 'There might be a whole deck.'],
-    ['I can smell beans.', "That's the smell of victory."],
-  ],
-  'alex|adam': [
-    ['Ready to lose, Adam?', 'Thumbs up.'],
-    ['Nice hat.', 'I can never tell if you mean that.'],
-  ],
-  'alex|simon': [
-    ['Beard against beard.', 'Mine has more experience.'],
-    ['I graduated for this.', "They don't teach cribbage, Simon."],
-  ],
-  'alex|helena': [
-    ["I'll go easy on you, Helena.", "Oh, please don't. I won't."],
-    ['No hats at the table, Alex.', 'The beans stay on.'],
-  ],
-  'alex|richard': [
-    ['Best behaviour today, Richard.', "That won't save you."],
-    ["What's that on your head?", 'Dinner.'],
-  ],
-  'rachel|jack': [
-    ["I've been beating you for years.", "I've been letting you."],
-    ["Smile, you're about to lose.", "I always smile. It's called winning."],
-  ],
-  'rachel|adam': [
-    ['Cheer up, Adam!', 'This is me cheerful.'],
-    ['I have already won.', 'We have not cut the cards yet.'],
-  ],
-  'rachel|simon': [
-    ['Put the certificate away, Simon.', 'It stays on the table.'],
-    ['I have a plan.', 'You always have a plan. I have the cards.'],
-  ],
-  'rachel|helena': [
-    ['Sorry in advance, Mum.', "That's what I was going to say."],
-    ['I taught you this game, remember.', 'You taught me too well.'],
-  ],
-  'rachel|richard': [
-    ['No sulking this time, Dad.', "I don't sulk. I reflect."],
-    ['Shall we play for the washing up?', "You're already wearing the gloves."],
-  ],
-  'jack|adam': [
-    ['Battle of the curls.', 'Mine are sensible curls.'],
-    ['Can you see the cards through that hair?', 'I can see yours.'],
-  ],
-  'jack|simon': [
-    ['Want to borrow some hair?', 'Want to borrow some beard?'],
-    ['Age before beauty.', 'Then you had better cut first.'],
-  ],
-  'jack|helena': [
-    ['Who is your favourite, Mum?', 'Whoever loses nicely.'],
-    ['Time for a haircut, Jack.', 'Time for a skunking, Mum.'],
-  ],
-  'jack|richard': [
-    ["I've got a good feeling, Dad.", 'That will be the biscuits.'],
-    ['You throw, I count, you lose.', 'Bold words from a man in a raglan T-shirt.'],
-  ],
-  'adam|simon': [
-    ['Hmm.', 'Is that your whole speech?'],
-    ['Any last words, Adam?', 'No.'],
-  ],
-  'adam|helena': [
-    ["I'll try to look happy if I win.", 'I would settle for half a smile.'],
-    ['Are you enjoying yourself, love?', "Enormously. Can't you tell?"],
-  ],
-  'adam|richard': [
-    ["Thumbs up if you're nervous.", 'My thumbs are staying down.'],
-    ['Count out loud so I can check it.', "I'll count slowly, Dad."],
-  ],
-  'simon|helena': [
-    ['Did you see my certificate, Mum?', "It's on the fridge. Now deal."],
-    ['Sit up straight, Simon.', "I'm sitting like a winner."],
-  ],
-  'simon|richard': [
-    ['New glasses, Dad?', 'All the better to see your mistakes.'],
-    ["I've been playing since before you were born.", 'And you still throw the fives.'],
-  ],
-  'helena|richard': [
-    ['Same rules as always, dear?', 'Yes. You win and I grumble.'],
-    ["I'll shuffle.", "I'll be watching you shuffle."],
-  ],
-}
-
-/** Said by the winner on the result screen. */
+/** Said by the winner on the result screen, when there are no lines for the people at the table (see AFTER). */
 export const WIN_LINES: Record<VoiceId, [string, string]> = {
   alex: ['Full of beans!', 'The hat does it again.'],
   rachel: ["And that's how it's done.", 'Photo! I want a photo of the board.'],
@@ -141,7 +54,7 @@ export const HELLO_LINES: Record<VoiceId, [string, string]> = {
   santa: ['Ho ho ho! One quick game, then I must fly.', 'I know who has been counting properly.'],
 }
 
-/** Said by a computer opponent who lost without being skunked. */
+/** Said by somebody who lost without being skunked, in a game where somebody else was, and by a computer opponent who lost. */
 export const LOST_LINES: Record<VoiceId, string> = {
   alex: 'The hat needs a wash. Again?',
   rachel: "That wasn't in the plan.",
@@ -165,6 +78,45 @@ export const SKUNKED_LINES: Record<VoiceId, string> = {
   richard: 'I was testing you.',
   themuggins: 'Robbed! Me! The cheek of it.',
   santa: 'Not a word of this to the reindeer.',
+}
+
+/** Said by a player who was skunked twice over. */
+export const DOUBLE_SKUNKED_LINES: Record<VoiceId, string> = {
+  alex: 'I am taking the hat off. Out of respect.',
+  rachel: 'Delete the photo. Delete all the photos.',
+  jack: 'Two skunks? I thought they came one at a time.',
+  adam: 'Twice the skunk. Same face.',
+  simon: 'I am handing the certificate back myself.',
+  helena: 'I shall need a bigger window.',
+  richard: 'Nobody saw that. Nobody.',
+  themuggins: 'Twice robbed. I shall be writing to someone.',
+  santa: 'Straight to the naughty list with me.',
+}
+
+/** Said by the winner of a game somebody was skunked in. {name} is the player who was skunked. */
+export const WIN_SKUNK_LINES: Record<VoiceId, string> = {
+  alex: 'Skunked, {name}! The hat smelt it coming.',
+  rachel: 'A skunk, {name}! I am framing the board.',
+  jack: 'Skunked you, {name}. Did you blink?',
+  adam: 'That was a skunk, {name}. I am ecstatic.',
+  simon: 'A skunk, {name}. That goes in my thesis.',
+  helena: 'Oh dear, {name}. Was that a skunk?',
+  richard: 'A skunk, {name}. Count it and weep.',
+  themuggins: 'A skunk, {name}! You did half my job for me.',
+  santa: 'Ho ho ho! A skunk for {name} this year.',
+}
+
+/** Said by the winner of a game somebody was skunked twice over in. */
+export const WIN_DOUBLE_LINES: Record<VoiceId, string> = {
+  alex: 'A double skunk, {name}! Beans all round.',
+  rachel: 'Double skunk! Nobody move. Photo, {name}.',
+  jack: 'Double skunk, {name}! I barely sat down.',
+  adam: 'Double skunk, {name}. I may actually smile.',
+  simon: 'A double skunk, {name}. With full honours.',
+  helena: 'A double skunk, {name}? I am so sorry, dear.',
+  richard: 'A double skunk, {name}. In all my years.',
+  themuggins: 'Double skunk, {name}! I did not need to steal.',
+  santa: 'A double skunk, {name}! Coal, I am afraid.',
 }
 
 /** Said by an opponent when someone else counts 20 or more. */
@@ -198,30 +150,6 @@ export function pick(gameId: string, n: number): number {
   return ((h ^ (h >>> 9)) >>> 0) % n
 }
 
-const order = (id: FamilyId) => VOICE_IDS.indexOf(id)
-const pairKey = (a: FamilyId, b: FamilyId) => (order(a) < order(b) ? `${a}|${b}` : `${b}|${a}`)
-
-/**
- * What is said before the first cut: an exchange between two different people at the table (with three, one pair
- * speaks), or one line from a computer opponent who has nobody to trade lines with. Null when nobody speaks.
- */
-export function openingLines(seats: SeatInfo[], gameId: string): Line[] | null {
-  const here = seats.map((s, seat) => ({ seat, id: voiceOf(s) })).filter((x): x is { seat: number; id: VoiceId } => !!x.id)
-  type Pair = [{ seat: number; id: FamilyId }, { seat: number; id: FamilyId }]
-  const pairs = here.flatMap((a, i) => here.slice(i + 1).map(b => [a, b])).filter(([a, b]) => a.id !== b.id && isFamilyId(a.id) && isFamilyId(b.id)) as Pair[]
-  if (!pairs.length) {
-    const alone = here.find(x => opponentOf(seats[x.seat]))
-    return alone ? [{ ...alone, text: HELLO_LINES[alone.id][pick(gameId, 2)] }] : null
-  }
-  const turn = pick(gameId, pairs.length * 2)
-  const [p, q] = pairs[turn >> 1]
-  const [first, second] = order(p.id) < order(q.id) ? [p, q] : [q, p]
-  const which = turn & 1
-  const [opener, reply] = BANTER[pairKey(p.id, q.id)][which]
-  const [a, b] = which === 0 ? [first, second] : [second, first]
-  return [{ ...a, text: opener }, { ...b, text: reply }]
-}
-
 /** Someone other than `seat` reacting to a big hand: one person to another, or a computer opponent to anybody. */
 export function bigHandLine(seats: SeatInfo[], seat: number): Line | null {
   for (let k = 1; k < seats.length; k++) {
@@ -230,23 +158,4 @@ export function bigHandLine(seats: SeatInfo[], seat: number): Line | null {
     if (id && (voiceOf(seats[seat]) || opponentOf(seats[s]))) return { seat: s, id, text: BIG_HAND_LINES[id] }
   }
   return null
-}
-
-/**
- * The winner's line, then one from a skunked player or from a computer opponent who lost.
- * People only speak when at least two of them are playing each other; a computer opponent always does.
- */
-export function closingLines(seats: SeatInfo[], winner: number, skunked: number[], gameId: string): Line[] {
-  const voices = seats.map(voiceOf)
-  const table = voices.filter(Boolean).length >= 2
-  const speaks = (s: number) => !!voices[s] && (table || !!opponentOf(seats[s]))
-  const out: Line[] = []
-  if (speaks(winner)) out.push({ seat: winner, id: voices[winner]!, text: WIN_LINES[voices[winner]!][pick(gameId, 2)] })
-  const stung = skunked.find(speaks)
-  if (stung !== undefined) out.push({ seat: stung, id: voices[stung]!, text: SKUNKED_LINES[voices[stung]!] })
-  else {
-    const beaten = seats.findIndex((s, i) => i !== winner && !!opponentOf(s))
-    if (beaten >= 0) out.push({ seat: beaten, id: voices[beaten]!, text: LOST_LINES[voices[beaten]!] })
-  }
-  return out
 }

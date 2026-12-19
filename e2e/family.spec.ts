@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { HELLO_LINES, LOST_LINES, SKUNKED_LINES, WIN_LINES } from '../src/ui/game/voices'
+import { DOUBLE_SKUNKED_LINES, HELLO_LINES, LOST_LINES, SKUNKED_LINES, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES } from '../src/ui/game/voices'
 import { isOver, newPhone, scoresOf, step, type Phone } from './driver'
 
 const KEY = 'cribbage.data.v1'
@@ -66,7 +66,9 @@ test('play the family: a real game against one of them, and what a win saves', a
   await expect(page.locator('.last-words')).toBeVisible({ timeout: 15_000 })
   const words = await page.locator('.last-words .quip-text').allInnerTexts()
   expect(words).toHaveLength(1)
-  expect(won ? [LOST_LINES.jack, SKUNKED_LINES.jack] : WIN_LINES.jack).toContain(words[0])
+  // What he says depends on how it went: beaten, skunked or skunked twice over; or a win, with the player's name in it for a skunk.
+  const named = [WIN_SKUNK_LINES.jack, WIN_DOUBLE_LINES.jack].map(t => t.replace('{name}', 'Solo'))
+  expect(won ? [LOST_LINES.jack, SKUNKED_LINES.jack, DOUBLE_SKUNKED_LINES.jack] : [...WIN_LINES.jack, ...named]).toContain(words[0])
 
   const data = await saved(page)
   expect(data.records).toHaveLength(1)

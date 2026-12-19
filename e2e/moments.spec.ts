@@ -133,6 +133,77 @@ for (const local of [true, false])
     expect(p.errors).toEqual([])
   })
 
+// Feedback: in an online game for three, only two players came up on the screen before the first cut.
+for (const [w, h] of [[320, 568], [375, 548], [393, 852]])
+  test(`versus screen for three at ${w} by ${h}: all three are on it, whole, with the phone's owner among them`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h })
+    const p = await open(page, 'versus3')
+    const v = page.locator('[data-moment="versus"]')
+    await expect(v.locator('.vs-side')).toHaveCount(3)
+    for (const name of ['Rachel', 'Richard', 'Helena']) await expect(v.locator('.vs-name', { hasText: name })).toBeVisible()
+    // All three have a line, each under their own name; a VS stands between each two.
+    await expect(v.locator('.vs-line')).toHaveCount(3)
+    await expect(v.locator('.vs-mark')).toHaveCount(2)
+    for (const name of ['Rachel', 'Richard', 'Helena']) await expect(v.locator('.vs-side', { hasText: name }).locator('.vs-line')).toHaveCount(1)
+    // The third line comes last, and the screen stays up for it.
+    await page.waitForTimeout(5300)
+    await expect(v).toBeVisible()
+    for (const l of await v.locator('.vs-line').all()) await expect(l).toBeVisible()
+    const boxes = await v.locator('.vs-side, .vs-mark').evaluateAll(els => els.map(e => {
+      const r = e.getBoundingClientRect()
+      const words = [...e.querySelectorAll('.vs-name, .vs-line, .avatar')].map(x => x.getBoundingClientRect())
+      return { top: r.top, bottom: r.bottom, left: Math.min(r.left, ...words.map(x => x.left)), right: Math.max(r.right, ...words.map(x => x.right)) }
+    }))
+    expect(boxes).toHaveLength(5)
+    for (const b of boxes) {
+      expect(b.top).toBeGreaterThanOrEqual(0)
+      expect(b.bottom).toBeLessThanOrEqual(h)
+      expect(b.left).toBeGreaterThanOrEqual(0)
+      expect(b.right).toBeLessThanOrEqual(w)
+    }
+    // One under the other, and none on top of the next.
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i].top).toBeGreaterThanOrEqual(boxes[i - 1].bottom - 0.5)
+    await shot(page, `versus3-${w}`)
+    await v.click()
+    await expect(v).toHaveCount(0)
+    expect(p.errors).toEqual([])
+  })
+
+// After a game for three of the family all three talk: the winner first, then both of the others.
+for (const [w, h, f] of [[320, 568, 'overFamily0'], [393, 852, 'overFamily1'], [375, 548, 'overFamily2'], [320, 568, 'overFamilySkunk']] as const)
+  test(`result screen for three at ${w} by ${h} (${f}): the winner speaks, both of the others answer, and all of it can be read`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h })
+    const p = await open(page, f)
+    await expect(page.locator('.gs-over')).toBeVisible()
+    const quips = page.locator('.last-words [data-quip]')
+    await expect(quips).toHaveCount(3, { timeout: 10_000 })
+    const who = await quips.evaluateAll(els => els.map(e => (e as HTMLElement).dataset.quip))
+    expect([...who].sort()).toEqual(['helena', 'rachel', 'richard'])
+    // The winner is the one whose face heads the screen.
+    const title = await page.locator('.over-hero h1').innerText()
+    if (!title.startsWith('You')) expect(title.toLowerCase()).toContain(who[0]!)
+    // The third line comes last. Then all three are there, whole, one under the other.
+    await page.waitForTimeout(5400)
+    const texts = await page.locator('.last-words .quip-text').allInnerTexts()
+    expect(new Set(texts).size).toBe(3)
+    if (f === 'overFamilySkunk') expect(texts[0]).toMatch(/double skunk/i)
+    let last = -1
+    for (const q of await quips.all()) {
+      await q.scrollIntoViewIfNeeded()
+      await expect(q).toBeVisible()
+      const b = (await q.boundingBox())!
+      expect(b.x).toBeGreaterThanOrEqual(0)
+      expect(b.x + b.width).toBeLessThanOrEqual(w)
+      const top = await q.evaluate(e => (e as HTMLElement).offsetTop)
+      expect(top).toBeGreaterThan(last)
+      last = top
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    await page.locator('.last-words').scrollIntoViewIfNeeded()
+    await shot(page, `${f}-${w}`)
+    expect(p.errors).toEqual([])
+  })
+
 test('Easter egg: a hand worth nothing is nineteen', async ({ page }) => {
   const p = await open(page, 'nineteen')
   await page.waitForTimeout(700)

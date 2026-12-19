@@ -221,7 +221,12 @@ button.shuf-deck:focus-visible { outline: 3px solid var(--blue); outline-offset:
 .tally-row.is-fresh { box-shadow: inset 3px 0 0 var(--green-hi), inset 0 0 0 1.5px rgb(255 255 255 / .35); }
 
 /* Counting */
-.count-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 8px; }
+/* Everything fits on nearly every phone. On a very short screen the panel itself scrolls, so nothing is ever out of reach. */
+.count-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 8px; overflow: hidden auto; overscroll-behavior: contain; }
+.count-panel > * { flex-shrink: 0; }
+.count-panel.is-tight { gap: 4px; padding: 6px 12px; }
+.is-tight .count-lists { padding-bottom: 0; }
+.is-tight .count-phrase { font-size: 15px; min-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .count-head { display: flex; align-items: center; gap: 8px; }
 .count-title { flex: 1; display: flex; align-items: center; gap: 8px; font-size: 18px; }
 .count-total { min-width: 44px; height: 36px; padding: 0 10px; display: grid; place-items: center; border-radius: 99px; background: rgb(0 0 0 / .3); font-size: 22px; font-weight: 900; }
@@ -269,7 +274,20 @@ button.shuf-deck:focus-visible { outline: 3px solid var(--blue); outline-offset:
 .count-phrase.is-long { font-size: 15px; }
 .count-hint { text-align: center; font-size: 14px; color: rgb(255 255 255 / .8); }
 .count-hint.is-warn { color: #ffd48a; font-weight: 800; }
-.count-lists { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; overscroll-behavior: contain; }
+/* What has been scored. It scrolls only when it is longer than its room, which is never less than two rows (set inline). */
+.count-lists {
+  flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px;
+  overscroll-behavior: contain; scroll-behavior: smooth; --fade: 26px;
+}
+.count-lists > * { flex-shrink: 0; }
+/* More to see that way: the edge fades out. */
+.count-lists[data-more='down'] { -webkit-mask-image: linear-gradient(to top, transparent, #000 var(--fade)); mask-image: linear-gradient(to top, transparent, #000 var(--fade)); }
+.count-lists[data-more='up'] { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade)); mask-image: linear-gradient(to bottom, transparent, #000 var(--fade)); }
+.count-lists[data-more='both'] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent);
+}
+@media (prefers-reduced-motion: reduce) { .count-lists { scroll-behavior: auto; } }
 .count-sub { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: rgb(255 255 255 / .75); margin: 2px 0 4px; }
 
 /* Cut for deal */

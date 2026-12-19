@@ -1,11 +1,11 @@
 import { present, snowflake, sprout } from '../kit/festive'
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import type { GameEvent, GameView, PlayerProfile, SeatInfo } from '../../engine/types'
 import { hush, speak } from '../feedback'
 import { Avatar } from '../kit'
 import { bean } from '../kit/people'
 import { possessive } from './model'
-import { bigHandLine, openingLines, VOICE_STYLE, type Line } from './voices'
+import { bigHandLine, VOICE_STYLE, type Line } from './voices'
 import './moments.css'
 
 /** A line with its speaker's picture. `aloud` is set on the phone that should read it out. */
@@ -35,22 +35,6 @@ export const PERFECT_HAND = 29
  */
 export const spoken = (l: Line, seats: SeatInfo[], mySeats: number[]): SpokenLine =>
   ({ ...l, profile: seats[l.seat], aloud: mySeats.length > 1 || !mySeats.includes(l.seat) })
-
-/**
- * The words before the first cut: two of the drawn people trading lines, or a computer opponent greeting the player.
- * A lone speaker faces the phone's owner, who stands there without a line.
- */
-export function versusMoment(view: GameView, mySeats: number[]): Moment | null {
-  const said = openingLines(view.seats, view.id)
-  if (!said) return null
-  const lines = said.map(l => spoken(l, view.seats, mySeats))
-  if (lines.length === 1) {
-    const from = lines[0].seat
-    const facing = mySeats.find(s => s !== from) ?? view.seats.findIndex((_, s) => s !== from)
-    lines.push({ seat: facing, id: lines[0].id, text: '', profile: view.seats[facing], aloud: false })
-  }
-  return { kind: 'versus', lines }
-}
 
 /** Reads lines out one after another, each after its delay. Stops when the scene goes away. */
 export function useSpoken(lines: SpokenLine[], delays: number[]) {
@@ -84,7 +68,8 @@ export function momentsIn(events: GameEvent[], view: GameView, mySeats: number[]
   return out
 }
 
-const momentMs = (m: Moment) => (m.kind === 'versus' ? 5600 : m.kind === 'hand' ? (m.quip ? 3600 : 2600) : m.kind === 'perfect' ? 7000 : 5200)
+/** A versus screen stays for its last line to be read: three lines take longer than two. */
+const momentMs = (m: Moment) => (m.kind === 'versus' ? (m.lines.filter(l => l.text).length > 2 ? 7800 : 5600) : m.kind === 'hand' ? (m.quip ? 3600 : 2600) : m.kind === 'perfect' ? 7000 : 5200)
 
 const praise = (points: number) => (points >= 28 ? 'One point off perfect!' : points >= 24 ? 'Monster hand!' : 'Big hand!')
 
@@ -143,22 +128,27 @@ export function Quip({ line }: { line: SpokenLine }) {
   )
 }
 
-const VERSUS_AT = [500, 2500]
+/** When each line is said. */
+const VERSUS_AT = [500, 2500, 4500]
 
+/** Everybody at the table, one under the other, with a VS between each two. Three faces are drawn smaller so they all fit. */
 function Versus({ lines }: { lines: SpokenLine[] }) {
   useSpoken(lines, VERSUS_AT)
+  const three = lines.length > 2
   return (
-    <div className="versus">
+    <div className={`versus${three ? ' is-three' : ''}`} data-faces={lines.length}>
       {lines.map((l, i) => (
-        <div key={l.seat} className={`vs-side vs-${i}`} style={{ '--c': `var(--peg-${l.seat})`, '--at': `${VERSUS_AT[i]}ms` } as CSSProperties}>
-          <Avatar profile={l.profile} size={132} ring={`var(--peg-${l.seat})`} mood="lucky" />
-          <div className="vs-words">
-            <b className="vs-name">{l.profile.name}</b>
-            {l.text && <span className="vs-line">{l.text}</span>}
+        <Fragment key={l.seat}>
+          {i > 0 && <b className="vs-mark" style={{ '--pop': `${260 + (i - 1) * 140}ms` } as CSSProperties}>VS</b>}
+          <div className={`vs-side vs-${i}`} data-seat={l.seat} style={{ '--c': `var(--peg-${l.seat})`, '--at': `${VERSUS_AT[i]}ms` } as CSSProperties}>
+            <Avatar profile={l.profile} size={three ? 100 : 132} ring={`var(--peg-${l.seat})`} mood="lucky" />
+            <div className="vs-words">
+              <b className="vs-name">{l.profile.name}</b>
+              {l.text && <span className="vs-line">{l.text}</span>}
+            </div>
           </div>
-        </div>
+        </Fragment>
       ))}
-      <b className="vs-mark">VS</b>
     </div>
   )
 }

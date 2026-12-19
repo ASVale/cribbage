@@ -98,7 +98,8 @@ for (const players of [2, 3] as const) {
     for (const p of phones) await expect(p.page.locator('.last-words .quip-text').first()).toBeVisible({ timeout: 10_000 })
     const words = await Promise.all(phones.map(p => p.page.locator('.last-words .quip-text').allInnerTexts()))
     console.log('last words', JSON.stringify(words[0]))
-    expect(words[0].length).toBeGreaterThan(0)
+    // Everybody at the table is one of the family, so everybody has something to say.
+    expect(words[0]).toHaveLength(players)
     for (const w of words) expect(w).toEqual(words[0])
     for (const p of phones) {
       expect(p.errors, `${p.name} console`).toEqual([])

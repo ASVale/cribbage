@@ -48,8 +48,8 @@
 .quip-text { font-size: 14px; max-width: 230px; }
 @keyframes quip-in { from { opacity: 0; transform: scale(.5); } }
 
-/* Two people facing off before the first cut. */
-.versus { position: relative; width: 100%; padding: 0 18px; display: flex; flex-direction: column; gap: 56px; }
+/* Everybody at the table facing off before the first cut: two, or three drawn a little smaller. A VS stands between each two. */
+.versus { position: relative; width: 100%; padding: 0 18px; display: flex; flex-direction: column; }
 .vs-side { display: flex; align-items: center; gap: 16px; animation: vs-left 480ms cubic-bezier(.2, 1.2, .4, 1) both; }
 .vs-1 { flex-direction: row-reverse; animation-name: vs-right; }
 .vs-side > .avatar { flex: none; }
@@ -57,7 +57,10 @@
 .vs-1 .vs-words { align-items: flex-end; }
 .vs-name { max-width: 100%; font-size: 24px; font-weight: 900; color: var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vs-line { font-size: 17px; animation: quip-in 320ms cubic-bezier(.2, 1.5, .4, 1) var(--at) both; }
-.vs-mark { position: absolute; left: 50%; top: 50%; margin: -26px 0 0 -40px; width: 80px; text-align: center; font-size: 42px; line-height: 52px; font-weight: 900; font-style: italic; color: var(--amber); text-shadow: 0 3px 0 #6b4708; animation: moment-pop 420ms cubic-bezier(.2, 1.6, .4, 1) 260ms both; }
+.vs-mark { align-self: center; flex: none; width: 80px; height: 56px; text-align: center; font-size: 42px; line-height: 56px; font-weight: 900; font-style: italic; color: var(--amber); text-shadow: 0 3px 0 #6b4708; animation: moment-pop 420ms cubic-bezier(.2, 1.6, .4, 1) var(--pop, 260ms) both; }
+.is-three .vs-mark { height: 40px; font-size: 30px; line-height: 40px; }
+.is-three .vs-name { font-size: 21px; }
+.is-three .vs-line { font-size: 16px; }
 @keyframes vs-left { from { transform: translateX(-110%); } }
 @keyframes vs-right { from { transform: translateX(110%); } }
 
@@ -65,6 +68,7 @@
 .last-words { display: flex; flex-direction: column; align-items: center; }
 .last-words .quip { margin-top: 6px; }
 .last-words .quip + .quip { animation-delay: 2.6s; }
+.last-words .quip + .quip + .quip { animation-delay: 4.6s; }
 
 .rain { position: absolute; inset: 0; }
 .rain-bean { position: absolute; top: -50px; animation: rain linear both; will-change: transform; }
