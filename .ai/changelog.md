@@ -8,6 +8,7 @@ Asked for: the cause of "No room with that code" for a room that is open, fixed.
 - Tests: `net/rejoin.test.ts` (a slow first join is left alone; back in a known room it is made afresh), `e2e/online.spec.ts` (a guest on a slow connection).
 - **Also fixed, found by the full run**: in Just the board a peg dragged and dropped quickly could land short of the finger (on 107 for 120), because the drop used the last position drawn, not the last one touched (`scoreboard/Stage.tsx`). New test in `e2e/board.spec.ts`.
 - Full run with all of this: 18 minutes on a quiet computer, 130 passed, 4 skipped (they need the live site or are switched off), and one passed on its second go, the peg above.
+- Test helper: `e2e/driver.ts` could note a phone's own shuffle as somebody else's, which failed the shuffle test once on the live site. The app was right.
 - Not done: a page coming back to a room on a slow connection is still restarted, and can take more than one Try again. Not tried on a real phone.
 
 ## 2026-12-19, a quick set of browser tests, and a faster full run

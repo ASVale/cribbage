@@ -59,7 +59,8 @@ export async function step(p: Phone): Promise<boolean> {
       return true
     }
     // Somebody else's shuffle plays by itself. Which one is drawn is noted: it should be the dealer's, not this phone's.
-    const theirs = page.getByRole('region', { name: 'Shuffle' })
+    // Not this phone's own, which has a button and can appear just after the look for it above.
+    const theirs = page.getByRole('region', { name: 'Shuffle' }).filter({ hasNot: page.getByRole('button') })
     if (await theirs.isVisible()) {
       p.seen.add('theirShuffle')
       const style = await theirs.getAttribute('data-style', { timeout: 300 }).catch(() => null)
