@@ -2,7 +2,7 @@ import type { Action, BotLevel, Card, Combo, GameView } from '../engine/types'
 import { comboKey, handCombos, pegCombos, rankOf, remaining, sumPoints, valueOf } from '../engine/score'
 import { rankThrows, scoreHand, type ThrowEval } from './discard'
 import { sameSide } from '../engine/sides'
-import { opponentOf, type Style } from './family'
+import { styleOf, type Style } from './family'
 
 /** Chance of noticing each missed combination in muggins, by level. */
 const MUG_FIND: Record<BotLevel, number> = { easy: 0.3, medium: 0.7, hard: 1 }
@@ -23,7 +23,7 @@ export function chooseAction(view: GameView, level: BotLevel, random: () => numb
   const me = view.seat
   if (!view.waitingFor.includes(me)) return null
   const claim = view.claim
-  const style = opponentOf(view.seats[me])?.style
+  const style = styleOf(view.seats[me])
   const mugFind = style?.mug ?? MUG_FIND[level]
   switch (view.phase) {
     case 'cutForDeal': return { type: 'cutForDeal', index: Math.floor(random() * 52) }

@@ -1,6 +1,6 @@
 import { useFestive } from '../festive'
 import { Cracker } from './Cracker'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { rankThrows, throwLoss } from '../../ai/discard'
 import { BOSS_ID, LADDER, OPPONENTS } from '../../ai/family'
 import { whyShort } from '../../daily/explain'
@@ -21,6 +21,10 @@ import { Quip, SkunkWalk, useSpoken, type SpokenLine } from './Moments'
 import { CardRow, Faces } from './parts'
 import { lastWords } from './talk'
 import { beanHatOn } from '../kit/decor'
+
+/** Cam and Bert's shop, and the cloud that takes a twice skunked player there. Fetched only when somebody is on their way. */
+const shop = () => import('../skunk/SkunkGate')
+const Fog = lazy(() => import('../skunk/Stage').then(m => ({ default: m.Fog })))
 
 interface GameOverProps {
   view: GameView
@@ -67,7 +71,8 @@ function LastWords({ lines }: { lines: SpokenLine[] }) {
 function News({ at }: { at: number }) {
   const { badges, family } = useAppData()
   const cn = useCribName()
-  const fresh = BADGES.filter(b => badges[b.id] === at)
+  // A hidden badge is a surprise: it is left for its owner to find.
+  const fresh = BADGES.filter(b => badges[b.id] === at && !b.hidden)
   const times = LADDER.map(id => family.beaten[id] ?? 0)
   const bossOut = bossUnlocked(family) && family.boss === null && Math.max(...times) === at
   const bossWon = family.boss === at
@@ -111,7 +116,7 @@ function News({ at }: { at: number }) {
 
 /** Result, final board, game statistics, rematch, and a deal-by-deal review. */
 export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend }: GameOverProps) {
-  const { settings, friends } = useAppData()
+  const { settings, friends, skunks: { scene } } = useAppData()
   const t = useCribName()
   const festive = useFestive()
   const winner = view.winner ?? 0
@@ -135,6 +140,33 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
     ? view.seats.filter((s, i) => i !== me && s.kind === 'human' && !snap.mySeats.includes(i) && !friends.some(f => f.id === s.id))
     : []
   const [added, setAdded] = useState<string[]>([])
+  // Somebody is waiting in the shop: go there by itself once the last words are said, but not under the player's finger.
+  const called = scene !== null && !!snap.record
+  const cloudy = called && (scene === 'first' || scene === 'again')
+  const [rolling, setRolling] = useState(false)
+  const leave = useRef(onExit)
+  useEffect(() => { leave.current = onExit })
+  useEffect(() => {
+    if (!called || wait) return
+    void shop()
+    let due = Date.now() + 7500
+    const busy = () => { due = Math.max(due, Date.now() + 5000) }
+    const t = window.setInterval(() => {
+      if (Date.now() < due) return
+      clearInterval(t)
+      if (cloudy) setRolling(true)
+      else leave.current()
+    }, 250)
+    window.addEventListener('pointerdown', busy)
+    window.addEventListener('scroll', busy, { capture: true, passive: true })
+    return () => { clearInterval(t); window.removeEventListener('pointerdown', busy); window.removeEventListener('scroll', busy, { capture: true }) }
+  }, [called, cloudy, wait])
+  useEffect(() => {
+    if (!rolling) return
+    play('skunk')
+    const t = window.setTimeout(() => leave.current(), 1500)
+    return () => clearTimeout(t)
+  }, [rolling])
   useEffect(() => {
     if (!loserSkunk || wait) return
     const t = window.setTimeout(() => play('skunk'), 1100)
@@ -167,9 +199,11 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
       </div>
 
       <div className="over-actions">
-        <button type="button" className="btn primary big wide" onClick={onRematch} disabled={wantsRematch}>
-          {wantsRematch ? 'Rematch asked' : 'Rematch'}
-        </button>
+        {!called && (
+          <button type="button" className="btn primary big wide" onClick={onRematch} disabled={wantsRematch}>
+            {wantsRematch ? 'Rematch asked' : 'Rematch'}
+          </button>
+        )}
         {wantsRematch && othersWaiting.length > 0 && <p className="dim small center">Waiting for {fewNames(othersWaiting.map(x => x.s.name))}</p>}
         {canAdd.map(s => (
           <button key={s.id} type="button" className="btn wide" disabled={added.includes(s.id)}
@@ -177,8 +211,11 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
             {added.includes(s.id) ? `${s.name} added` : `Add ${s.name} as a friend`}
           </button>
         ))}
-        <button type="button" className="btn wide" onClick={onExit}>Home</button>
+        {called && !cloudy
+          ? <button type="button" className="btn primary big wide" onClick={onExit}>Carry on</button>
+          : <button type="button" className="btn wide" onClick={cloudy ? () => setRolling(true) : onExit}>Home</button>}
       </div>
+      {rolling && <Suspense fallback={null}><Fog /></Suspense>}
 
       {snap.record && <News at={snap.record.endedAt} />}
 

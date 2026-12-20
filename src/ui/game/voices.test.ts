@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { SeatInfo } from '../../engine/types'
 import { TRIO_ENDS, TRIOS } from './trios'
-import { AFTER, BANTER, closingLines, openingLines, WITHOUT_BEANS } from './talk'
+import { AFTER, BANTER, closingLines, openingLines, SELF, WITHOUT_BEANS } from './talk'
 import {
-  bigHandLine, CAST, DOUBLE_SKUNKED_LINES, HELLO_LINES, LOST_LINES, NO_BEANS, pick, sayable, SKUNKED_LINES, voiceOf, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES,
+  bigHandLine, CAST, DOUBLE_SKUNKED_LINES, HELLO_LINES, LOST_LINES, NO_BEANS, pick, sayable, SKUNKED_LINES, TRIO_CAST, voiceOf, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES,
   type CastId,
 } from './voices'
 
 const seat = (id: string, kind: 'human' | 'bot' = 'human'): SeatInfo => ({ id, name: id, avatar: `preset:${id}`, kind })
 const ids = Array.from({ length: 60 }, (_, i) => `game-${i * 7919}`)
 const PAIRS = CAST.flatMap((a, i) => CAST.slice(i + 1).map(b => [a, b] as [CastId, CastId]))
-const THREES = CAST.flatMap((a, i) => CAST.slice(i + 1).flatMap((b, j) => CAST.slice(i + j + 2).map(c => [a, b, c] as [CastId, CastId, CastId])))
+const TRIO = CAST.filter(id => TRIO_CAST.includes(id))
+const THREES = TRIO.flatMap((a, i) => TRIO.slice(i + 1).flatMap((b, j) => TRIO.slice(i + j + 2).map(c => [a, b, c] as [CastId, CastId, CastId])))
 const ORDERS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
 
 describe('voice lines', () => {
@@ -21,7 +22,7 @@ describe('voice lines', () => {
     }
   })
   it('has two exchanges for every pair, The Muggins included, and no pair that cannot be found', () => {
-    expect(PAIRS).toHaveLength(28)
+    expect(PAIRS).toHaveLength(36)
     expect(Object.keys(BANTER).sort()).toEqual(PAIRS.map(p => p.join('|')).sort())
     for (const [k, v] of Object.entries(BANTER)) for (const line of v.flat()) expect(line.length, `${k}: ${line}`).toBeLessThan(60)
   })
@@ -42,10 +43,9 @@ describe('voice lines', () => {
     // Two wearing the same face and one other: still the lines of a pair, never of a three.
     for (const g of ids) expect(openingLines([seat('jack'), seat('jack'), seat('adam')], g)).toHaveLength(2)
   })
-  it('says nothing to the computer, to other pictures, or to the same person twice', () => {
+  it('says nothing to the computer or to other pictures', () => {
     expect(openingLines([seat('alex'), seat('bot-medium', 'bot')], 'g')).toBeNull()
     expect(openingLines([seat('alex'), seat('fox')], 'g')).toBeNull()
-    expect(openingLines([seat('alex'), seat('alex')], 'g')).toBeNull()
     expect(voiceOf({ ...seat('x'), avatar: 'preset:constructor' })).toBeNull()
     expect(bigHandLine([seat('alex'), seat('fox')], 0)).toBeNull()
     expect(closingLines([seat('alex'), seat('fox')], 0, [0, 1], 'g')).toEqual([])
@@ -111,10 +111,11 @@ describe('lines for every pair and every three', () => {
     const all = [
       ...Object.entries(BANTER).flatMap(([k, v]) => v.flat().map(t => [`before ${k}`, t])),
       ...Object.entries(AFTER).flatMap(([k, v]) => v.flat().map(t => [`after ${k}`, t])),
+      ...Object.entries(SELF).flatMap(([k, v]) => [...v.before.flat(), ...v.after].map(t => [`themselves ${k}`, t])),
       ...Object.entries(TRIOS).flatMap(([k, v]) => v.map(x => [`before ${k}`, x[1]])),
       ...Object.entries(TRIO_ENDS).flatMap(([k, v]) => v.flat().map(x => [`after ${k}`, x[1]])),
     ]
-    expect(all).toHaveLength(28 * 4 + 28 * 4 + 56 * 3 + 56 * 9)
+    expect(all).toHaveLength(36 * 4 + 36 * 4 + 9 * 6 + 56 * 3 + 56 * 9)
     const seen = new Map<string, string>()
     const twice: string[] = []
     for (const [where, text] of all) {
@@ -134,7 +135,8 @@ describe('lines for every pair and every three', () => {
   it('keeps every new line short enough for its bubble, and plain', () => {
     const fresh = [
       ...Object.values(AFTER).flatMap(v => v.flat()), ...Object.values(TRIOS).flatMap(v => v.map(x => x[1])),
-      ...Object.values(TRIO_ENDS).flatMap(v => v.flat().map(x => x[1])), ...CAST.flatMap(c => BANTER[`${c}|themuggins`]?.flat() ?? []),
+      ...Object.values(TRIO_ENDS).flatMap(v => v.flat().map(x => x[1])), ...CAST.flatMap(c => [`${c}|themuggins`, `${c}|camandbert`].flatMap(k => BANTER[k]?.flat() ?? [])),
+      ...Object.values(SELF).flatMap(v => [...v.before.flat(), ...v.after]),
     ]
     for (const t of fresh) {
       expect(t.length, t).toBeLessThan(50)
@@ -155,7 +157,7 @@ describe('lines for every pair and every three', () => {
         // In the first exchange the first of the key opens; in the second they reply.
         return first ? [x[0], y[1]] : [x[1], y[0]]
       })
-      expect(new Set(mine).size, me).toBe(14)
+      expect(new Set(mine).size, me).toBe(16)
     }
   })
 
@@ -199,6 +201,32 @@ describe('lines for every pair and every three', () => {
     expect(closingLines([seat('jack'), seat('fox'), seat('adam')], 1, [0, 0, 0], 'g')).toEqual([])
   })
 
+  it('lets somebody play themselves: two lines before the game, and two after it whoever wins', () => {
+    for (const id of CAST) {
+      const seats = [seat(id), seat(id)]
+      for (const g of ids) {
+        const said = openingLines(seats, g)!
+        expect(said.map(l => l.seat).sort(), id).toEqual([0, 1])
+        expect(SELF[id].before, id).toContainEqual(said.map(l => l.text))
+      }
+      for (const winner of [0, 1]) {
+        const said = closingLines(seats, winner, [0, 0], 'g')
+        expect(said.map(l => l.seat)).toEqual([winner, 1 - winner])
+        expect(said.map(l => l.text)).toEqual(SELF[id].after)
+      }
+    }
+  })
+
+  it('at a table for three with Cam and Bert, two people trade the lines of that pair', () => {
+    const seats = [seat('jack'), seat('camandbert'), seat('rachel')]
+    for (const g of ids) expect(openingLines(seats, g)).toHaveLength(2)
+    for (const winner of [0, 1, 2]) {
+      const said = closingLines(seats, winner, [0, 0, 0], 'g')
+      expect(said).toHaveLength(2)
+      expect(said[0].seat).toBe(winner)
+    }
+  })
+
   it('says something else when somebody is skunked, and something else again for a double skunk', () => {
     const two = [{ ...seat('rachel'), name: 'Rachel' }, { ...seat('jack'), name: 'Jack' }]
     const plain = closingLines(two, 0, [0, 0], 'g').map(l => l.text)
@@ -228,7 +256,7 @@ describe('lines for every pair and every three', () => {
 describe('lines about beans, which belong to the bean hat', () => {
   const strings = (x: unknown): string[] =>
     typeof x === 'string' ? [x] : Array.isArray(x) ? x.flatMap(strings) : x && typeof x === 'object' ? Object.values(x).flatMap(strings) : []
-  const every = strings([BANTER, AFTER, TRIOS, TRIO_ENDS, HELLO_LINES, WIN_LINES, WIN_SKUNK_LINES, WIN_DOUBLE_LINES, LOST_LINES, SKUNKED_LINES, DOUBLE_SKUNKED_LINES])
+  const every = strings([BANTER, AFTER, SELF, TRIOS, TRIO_ENDS, HELLO_LINES, WIN_LINES, WIN_SKUNK_LINES, WIN_DOUBLE_LINES, LOST_LINES, SKUNKED_LINES, DOUBLE_SKUNKED_LINES])
   const beany = (t: string) => /bean/i.test(t)
 
   it('every line that mentions beans has one to say instead, with no beans in it, short, and unlike any other line', () => {

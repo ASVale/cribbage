@@ -49,3 +49,5 @@
   background: radial-gradient(120% 90% at 50% 0%, var(--felt), var(--felt-deep)); }
 .deck-try-felt .shuf-deck { margin: 30px 0 38px; }
 .deck-try-cut { width: 100%; max-width: 300px; }
+
+.family-pick.is-skunks[aria-pressed='true'] { box-shadow: 0 0 0 2px #8fbf35; }

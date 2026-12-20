@@ -120,9 +120,9 @@ export type WireMessage =
   /** Sent to every peer that joins; only the host answers. Seats are bound to the sender's verified device identity. */
   /** `again`: this phone was in the room before and is coming back by itself, not being joined afresh by its owner. */
   /** `shuffle`: the shuffle this phone's owner chose, so the others watch that one when this player deals. */
-  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks; again?: boolean; shuffle?: ShuffleStyle }
+  | { t: 'hello'; protocol: number; profile: PlayerProfile; daily?: DailyPicks; again?: boolean; shuffle?: ShuffleStyle; smelly?: true }
   /** The owner chose another shuffle after joining. An older host does not know this message and lets it pass. */
-  | { t: 'style'; shuffle: ShuffleStyle }
+  | { t: 'style'; shuffle: ShuffleStyle; smelly?: true }
   | { t: 'ready'; ready: boolean }
   | { t: 'act'; action: Action; rev: number }
   | { t: 'rematch' }

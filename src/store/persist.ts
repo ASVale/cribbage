@@ -1,5 +1,6 @@
 import type { Card, DealRecord, GameConfig, GameMode, GameRecord, Mate, SeatInfo } from '../engine/types'
 import { GUEST_ID, isFamilyId } from '../ai/family'
+import { NO_SKUNKS, readSkunks } from './skunks'
 import type { AppData, DailyResult, FamilyProgress, Friend, Settings } from './types'
 
 /**
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   peg: 'classic',
   festive: true,
   hat: false,
+  boater: false,
   cribName: 'crib',
   turn: null,
   lastConfig: { players: 2, target: 121, scoring: 'warn' },
@@ -34,6 +36,7 @@ export const emptyData = (): AppData => ({
   records: [],
   daily: {},
   family: { beaten: {}, boss: null },
+  skunks: NO_SKUNKS,
   badges: {},
   twelve: {},
 })
@@ -157,6 +160,7 @@ export function readSettings(v: unknown): Settings {
     peg: o.peg === undefined ? d.peg : oneOf(o.peg, PEG_STYLES, 'peg'),
     festive: o.festive === undefined ? d.festive : bool(o.festive, 'festive'),
     hat: o.hat === undefined ? d.hat : bool(o.hat, 'hat'),
+    boater: o.boater === undefined ? d.boater : bool(o.boater, 'boater'),
     cribName: o.cribName === undefined ? d.cribName : oneOf(o.cribName, ['crib', 'box'] as const, 'cribName'),
     turn,
     lastConfig: o.lastConfig === undefined ? { ...d.lastConfig } : readConfig(o.lastConfig),
@@ -430,7 +434,7 @@ export function serialize(d: AppData): string {
   return '{"v":1,"profile":' + JSON.stringify(d.profile) + ',"settings":' + JSON.stringify(d.settings)
     + ',"friends":' + JSON.stringify(d.friends) + ',"daily":' + JSON.stringify(d.daily)
     + (d.google ? ',"google":true' : '')
-    + ',"family":' + JSON.stringify(d.family) + ',"badges":' + JSON.stringify(d.badges) + ',"twelve":' + JSON.stringify(d.twelve)
+    + ',"family":' + JSON.stringify(d.family) + ',"skunks":' + JSON.stringify(d.skunks) + ',"badges":' + JSON.stringify(d.badges) + ',"twelve":' + JSON.stringify(d.twelve)
     + ',"avatars":' + JSON.stringify(photos) + ',"records":[' + parts.join(',') + ']}'
 }
 
@@ -543,7 +547,7 @@ export function readData(v: unknown, lenient = false): AppData {
     })
   }
   records.sort((a, b) => a.endedAt - b.endedAt)
-  const out: AppData = { v: 1, profile, settings, friends, records, daily, family: readFamily(o.family), badges: readBadges(o.badges), twelve: readTwelve(o.twelve) }
+  const out: AppData = { v: 1, profile, settings, friends, records, daily, family: readFamily(o.family), skunks: readSkunks(o.skunks), badges: readBadges(o.badges), twelve: readTwelve(o.twelve) }
   // Optional and local only; anything other than true (or a missing profile) reads as not set.
   if (o.google === true && profile) out.google = true
   return out

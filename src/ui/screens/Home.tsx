@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { GUEST_ID, LADDER, OPPONENTS } from '../../ai/family'
+import { GUEST_ID, LADDER, OPPONENTS, SKUNKS_ID } from '../../ai/family'
 import { today as clock } from '../../store/season'
 import { twelveView } from '../../store/twelve'
 import { useFestive } from '../festive'
@@ -18,6 +18,7 @@ import { getActive, setActive } from './active'
 import { quickStats, dailyHand, dateKey, discardSaved, PlayingCard, savedGame, useAppData } from './deps'
 import { dismissInstallHint, showInstallHint } from './install'
 import { ago, ArtBoard, ArtBot, ArtLocal, ArtOnline, ModeCard, Page, pct, Section } from './parts'
+import { BOARD, COMPUTER, LOCAL, ONLINE } from './places'
 import { RecordRow } from './records'
 import { continueGame } from './StartGuard'
 import { riskOfSaved } from './startRisk'
@@ -163,6 +164,7 @@ export function Home() {
               ? <><span>Win rate <b>{pct(stats.winRate)}</b></span><span><b>{stats.games}</b> games</span></>
               : <span>Your first game is waiting</span>}
           </div>
+          {data.skunks.smelly > 0 && <p className="smelly-tag">Smelly for {data.skunks.smelly} more {data.skunks.smelly === 1 ? 'game' : 'games'}</p>}
         </div>
       </header>
 
@@ -233,11 +235,14 @@ export function Home() {
 
       <Section title="Play">
         <div className="stack" style={{ gap: 'var(--s2)' }}>
-          <ModeCard art={<ArtOnline />} title="Play online" text="Friends on their own phones, by code or link." href="#/online" />
-          <ModeCard art={<ArtLocal />} title="Same phone" text="Pass this phone around the table." href="#/new/local" />
-          <ModeCard art={<ArtBot />} title="Play the computer" text="Three levels, from gentle to sharp." href="#/new/bot" accent />
+          <ModeCard art={<ArtOnline />} {...ONLINE} href="#/online" />
+          <ModeCard art={<ArtLocal />} {...LOCAL} href="#/new/local" />
+          <ModeCard art={<ArtBot />} {...COMPUTER} href="#/new/bot" accent />
           <ModeCard art={<Avatar profile={{ name: '', avatar: `preset:${nextUp}` }} size={52} />} title="Play the family" text={familyText} href="#/new/family" />
-          <ModeCard art={<ArtBoard />} title="Just the board" text="Playing with real cards? Peg the score here." href="#/board" />
+          {data.skunks.beaten === null
+            ? <ModeCard art={<span className="mystery" aria-hidden>?</span>} title="Locked" text="Nobody will say why." onClick={() => toast('It will not open.')} />
+            : <ModeCard art={<Avatar profile={{ name: '', avatar: `preset:${SKUNKS_ID}` }} size={52} />} title={OPPONENTS[SKUNKS_ID].name} text={OPPONENTS[SKUNKS_ID].says} href="#/new/skunks" />}
+          <ModeCard art={<ArtBoard />} {...BOARD} href="#/board" />
           {!festive && <ModeCard art={<Trophy size={40} />} title="Family cup" text="A tournament for the whole table. 3 to 8 players." href="#/cup" />}
         </div>
       </Section>

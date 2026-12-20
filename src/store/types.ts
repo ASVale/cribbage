@@ -21,6 +21,8 @@ export interface Settings {
   festive: boolean
   /** Wear the Santa hat all year. Won by beating Father Christmas. Shown on this phone only. */
   hat: boolean
+  /** Wear the boater won from Cam and Bert. Like the Santa hat: shown on this phone, and only one of the two at a time. */
+  boater: boolean
   /** What this phone calls the crib. Display only: nothing is sent and no rule changes. */
   cribName: 'crib' | 'box'
   /** Optional relay for networks that block direct connections. */
@@ -55,6 +57,20 @@ export interface FamilyProgress {
   boss: number | null
 }
 
+/** Cam and Bert, who turn up after a double skunk. See store/skunks.ts. */
+export interface SkunkProgress {
+  /** Locked in their shop since this game, having scored `score`. `tries`: games lost to them since, the last of them by a skunk if `skunked`. `wear`: may leave smelling. */
+  stunk: { at: number; score: number; tries: number; wear: boolean; skunked?: true } | null
+  /** How many times it has happened. */
+  visits: number
+  /** When they were first beaten. From then on they can be played, and played as. */
+  beaten: number | null
+  /** Games left to smell for after wearing it home. */
+  smelly: number
+  /** A scene in the shop that has not been watched yet. */
+  scene: 'first' | 'again' | 'lose' | 'win' | 'winAgain' | null
+}
+
 export interface AppData {
   v: 1
   profile: PlayerProfile | null
@@ -63,6 +79,7 @@ export interface AppData {
   records: GameRecord[]
   daily: Record<string, DailyResult>
   family: FamilyProgress
+  skunks: SkunkProgress
   /** Badge id, to when it was earned. A badge once earned is never taken away. */
   badges: Record<string, number>
   /** Twelve days of cribbage: '<year of that December>-<day 1 to 12>', to when that day's challenge was done. */

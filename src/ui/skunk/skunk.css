@@ -1,0 +1,191 @@
+/* Cam and Bert's shop, and the home screen of somebody locked in it. Only transform and opacity move. */
+
+/* ---- The stage: drawn 340 wide, scaled to the screen by Stage.tsx, everything measured up from the bottom. */
+.shop { position: fixed; inset: 0; z-index: 40; overflow: hidden; background: #2a0f14; color: #f4f1ec; animation: shop-in 350ms ease-out; }
+@keyframes shop-in { from { opacity: 0; } }
+.shop-set { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; }
+.shop-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 340px; margin-left: -170px; }
+.shop svg { overflow: visible; }
+.shop-room, .shop-counter, .shop-canopy { position: absolute; left: 0; width: 340px; }
+.shop-room { bottom: 290px; height: 430px; }
+.shop-counter { bottom: 0; height: 290px; }
+.shop-canopy { top: 0; height: 110px; }
+
+.shop-mate { position: absolute; bottom: 278px; width: 178px; height: 231px; transition: transform .8s cubic-bezier(.3, 1.35, .5, 1); }
+.shop-mate.is-cam { left: -10px; transform: translateX(-480px); }
+.shop-mate.is-bert { right: -10px; transform: translateX(480px); }
+.in-cam .shop-mate.is-cam, .in-bert .shop-mate.is-bert { transform: none; }
+.shop-mate-in { position: absolute; inset: 0; }
+.is-bert .shop-mate-in { transform: scaleX(-1); }
+.shop-mate svg { position: absolute; inset: 0; width: 100%; height: 100%; transition: transform .2s; }
+.shop-mate .talk, .shop-mate .gasp, .shock .shop-mate .shut { opacity: 0; }
+.shock .shop-mate .gasp { opacity: 1; }
+.say-cam .is-cam .talk, .say-bert .is-bert .talk { animation: shop-talk .34s steps(1) var(--n, 6); }
+.say-cam:not(.shock) .is-cam .shut, .say-bert:not(.shock) .is-bert .shut, .shock.say-cam .is-cam .gasp, .shock.say-bert .is-bert .gasp { animation: shop-hush .34s steps(1) var(--n, 6); }
+.say-cam .is-cam svg, .say-bert .is-bert svg { transform: translateY(-5px); }
+@keyframes shop-talk { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes shop-hush { 0% { opacity: 0; } 50% { opacity: 1; } }
+
+.shop-stand { position: absolute; left: 114px; bottom: 62px; width: 112px; transform: translateY(320px); transition: transform .5s cubic-bezier(.3, 1.2, .5, 1); }
+.in-me .shop-stand { transform: none; }
+.in-me.is-up .shop-stand { transform: translateY(-62px); }
+.shop-me { position: relative; width: 112px; height: 112px; border-radius: 50%; box-shadow: 0 0 0 5px #fffdf8; }
+.shop-green, .shop-hat, .shop-peg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.shop-green { border-radius: 50%; background: #8fbf35; opacity: 0; transition: opacity .3s; }
+.sick .shop-green { opacity: .28; }
+.shop-name { margin-top: 10px; text-align: center; font-size: 18px; font-weight: 900; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.is-up .shop-name { opacity: 0; }
+.shop-peg { opacity: 0; transform: translate(90px, -210px) rotate(300deg) scale(1.6); transform-origin: 50% 55%; }
+.pegged .shop-peg { opacity: 1; transform: scale(1.2); animation: shop-peg-on .75s cubic-bezier(.3, .1, .6, 1); }
+.pegged .shop-me { animation: shop-wince .4s .55s; }
+.off .shop-peg { animation: shop-peg-off .7s ease-in forwards; }
+@keyframes shop-peg-on { 0% { opacity: 1; transform: translate(90px, -210px) rotate(300deg) scale(1.9); } 70% { transform: scale(1.8); } 85% { transform: scale(1); } 100% { transform: scale(1.2); } }
+@keyframes shop-peg-off { 0% { opacity: 1; transform: scale(1.2); } 25% { transform: scale(1.6); } 100% { opacity: 0; transform: translate(150px, -160px) rotate(420deg); } }
+@keyframes shop-wince { 0%, 100% { transform: none; } 30% { transform: scale(1.1, .9); } 60% { transform: scale(.96, 1.05); } }
+.shop-hat { opacity: 0; transform: translateY(-190px) rotate(60deg); }
+.hatted .shop-hat { opacity: 1; transform: none; transition: transform .55s cubic-bezier(.4, 0, .7, 1), opacity .1s; }
+.shop-reek { position: absolute; left: -44px; top: -66px; width: 200px; height: 120px; opacity: 0; transition: opacity .5s; }
+.reek .shop-reek { opacity: 1; }
+
+.shop-slate, .shop-key { position: absolute; opacity: 0; transition: transform .4s cubic-bezier(.3, 1.4, .5, 1), opacity .3s; }
+.shop-slate { left: 10px; bottom: 124px; width: 86px; height: 96px; transform: translateY(-60px) rotate(-14deg) scale(.4); }
+.has-slate .shop-slate { opacity: 1; transform: rotate(-5deg); }
+.has-slate.is-up .shop-slate { transform: translateY(-34px) rotate(-5deg); }
+.shop-slate div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; color: #dfe7e2; }
+.shop-slate b { font-size: 34px; font-weight: 900; line-height: 1; color: #ff8f85; }
+.shop-key { right: 20px; bottom: 126px; width: 70px; height: 110px; transform: translateY(-70px); }
+.has-key .shop-key { opacity: 1; transform: none; }
+.has-key.is-up .shop-key { transform: translateY(-32px); }
+.has-key.given .shop-key { transform: translate(-42px, 34px) scale(.8); }
+.has-key.given.is-up .shop-key { transform: translate(-42px, -12px) scale(.8); }
+.shop-swing { transform-origin: 35px 16px; animation: shop-swing 1.6s ease-in-out infinite; }
+@keyframes shop-swing { 0%, 100% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } }
+.slam .shop-mid { animation: shop-slam .45s; }
+.slam .shop-words { animation: none; }
+@keyframes shop-slam { 0%, 100% { transform: none; } 20% { transform: translateY(9px); } 45% { transform: translateY(-6px); } 70% { transform: translateY(3px); } }
+.is-prize .shop-stand, .is-prize .shop-key { opacity: 0; }
+
+.shop-bubble {
+  position: absolute; bottom: 520px; min-width: 124px; max-width: 268px; margin: 0; padding: 13px 17px; border-radius: 18px;
+  background: #fffdf8; color: #1d1b19; font-size: 18px; font-weight: 800; line-height: 1.28; animation: shop-say .2s cubic-bezier(.3, 1.6, .5, 1);
+}
+@keyframes shop-say { from { opacity: 0; transform: scale(.8); } }
+.shop-bubble::after { content: ''; position: absolute; bottom: -13px; border: 8px solid transparent; border-top: 14px solid #fffdf8; border-bottom: 0; }
+.shop-bubble.is-cam { left: 16px; transform-origin: 30% 100%; }
+.shop-bubble.is-cam::after { left: 76px; }
+.shop-bubble.is-bert { right: 16px; transform-origin: 70% 100%; }
+.shop-bubble.is-bert::after { right: 76px; }
+.shop-bubble.is-you { left: 0; right: 0; bottom: 230px; width: fit-content; max-width: 250px; margin: 0 auto; background: #e3f3c4; text-align: center; transform-origin: 50% 100%; }
+.shop-bubble.is-you::after { left: calc(50% - 8px); border-top-color: #e3f3c4; }
+.shop-tap { position: absolute; left: 0; right: 0; bottom: calc(12px + var(--safe-b)); margin: 0; text-align: center; font-size: 13px; color: #f0dcc4; }
+
+.shop-choices { position: absolute; left: 18px; right: 18px; bottom: calc(16px + var(--safe-b)); display: flex; flex-direction: column; gap: 10px; animation: shop-up .3s ease-out; }
+@keyframes shop-up { from { opacity: 0; transform: translateY(20px); } }
+.shop-choices button {
+  min-height: 52px; padding: 7px 12px; border: 0; border-radius: 12px; background: var(--green); color: #fff; font-size: 18px; font-weight: 800; line-height: 1.2;
+  box-shadow: 0 4px 0 var(--green-lo); text-shadow: 0 1px 1px rgb(0 0 0 / .3);
+}
+/* A phone on its side: the shop is drawn small, so the choices sit side by side and are still a thumb tall. */
+.is-small .shop-choices { flex-direction: row; left: -80px; right: -80px; }
+.is-small .shop-choices button { flex: 1; min-height: calc(44px / var(--s)); }
+.is-small .shop-skip { min-height: calc(44px / var(--s)); border-radius: 40px; font-size: 18px; }
+.shop-choices button:active { transform: translateY(3px); }
+.shop-choices small { display: block; font-size: 13px; font-weight: 700; opacity: .9; }
+.shop-choices .is-reply { background: #e3f3c4; color: #1d1b19; box-shadow: 0 4px 0 #9fb56e; text-shadow: none; }
+.shop-choices .is-stinky { background: #1d1b19; box-shadow: 0 4px 0 #000, inset 0 0 0 3px #fffdf8; }
+.shop-choices .is-plain { min-height: 44px; background: #3b1a12; box-shadow: none; font-size: 16px; text-shadow: none; }
+.shop-skip { position: absolute; right: 10px; top: calc(8px + var(--safe-t)); min-height: 48px; min-width: 64px; padding: 0 16px; border: 0; border-radius: 24px; background: #14120f; color: #fff; font-size: 14px; font-weight: 800; }
+
+.shop-prize {
+  position: absolute; left: 14px; right: 14px; bottom: 116px; display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 16px;
+  background: #fff3d6; color: #5a1620; box-shadow: 0 5px 0 #c08a3a, 0 10px 24px rgb(0 0 0 / .4); animation: shop-prize .4s cubic-bezier(.3, 1.6, .5, 1);
+}
+@keyframes shop-prize { from { opacity: 0; transform: scale(.6); } }
+.shop-prize b { display: block; font-size: 20px; font-weight: 900; line-height: 1.15; }
+.shop-prize span { display: block; margin-top: 4px; font-size: 14px; line-height: 1.3; }
+.shop-prize .avatar { display: inline-grid; margin: 0; }
+.shop-rain { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.shop-rain svg { position: absolute; top: -30px; animation: shop-fall 2.6s linear infinite; }
+@keyframes shop-fall { to { transform: translateY(1100px) rotate(300deg); } }
+
+/* The green cloud between the result and the shop. */
+.shop-fog { position: fixed; inset: 0; z-index: 45; overflow: hidden; pointer-events: none; }
+.shop-fog.is-coming { pointer-events: auto; }
+.shop-fog i { position: absolute; left: 0; right: 0; top: -10%; height: 140%; background: #8fbf35; transition: transform 1s cubic-bezier(.3, .7, .3, 1); }
+.shop-fog svg { position: absolute; width: 85%; overflow: visible; transition: transform 1s cubic-bezier(.3, .7, .3, 1), opacity .9s; }
+.shop-fog.is-coming i { transform: translateY(125%); }
+.shop-fog.is-coming svg { transform: translateY(110vh); }
+.shop-fog.is-coming.is-moved i, .shop-fog.is-coming.is-moved svg { transform: none; }
+.shop-fog.is-leaving.is-moved i { transform: translateY(-130%); }
+.shop-fog.is-leaving.is-moved svg { transform: translateY(-110vh); opacity: 0; }
+.stunk-wait { position: fixed; inset: 0; background: #8fbf35; }
+
+/* ---- The home screen, gone off. */
+.stunk { min-height: 100dvh; overflow: clip; position: relative; background: linear-gradient(#34431a, #26310f 55%, #1b230b); padding-bottom: calc(84px + var(--safe-b)); }
+.stunk-page { position: relative; width: 100%; max-width: 480px; margin: 0 auto; padding: calc(var(--safe-t) + 16px) 16px 28px; container-type: inline-size; }
+.stunk-hello { position: relative; z-index: 2; display: flex; align-items: center; gap: 14px; }
+.stunk-hello p { color: #d6e0b0; }
+.stunk-fog { position: absolute; left: -30%; width: 160%; height: 200px; pointer-events: none; border-radius: 50%; background: radial-gradient(closest-side, rgb(185 225 60 / .42), rgb(185 225 60 / 0)); animation: stunk-fog 9s ease-in-out infinite; }
+@keyframes stunk-fog { 0%, 100% { transform: translateX(-7%); } 50% { transform: translateX(8%); } }
+
+.stunk-shop { position: relative; z-index: 4; margin-top: 68px; }
+.stunk-glow { position: absolute; inset: 0 0 -6px; border-radius: 9px 9px 15px 15px; box-shadow: 0 0 0 5px rgb(255 226 150 / .9), 0 0 34px 16px rgb(255 214 110 / .75), 0 0 80px 40px rgb(255 214 110 / .28); animation: stunk-glow 1.8s ease-in-out infinite; }
+@keyframes stunk-glow { 0%, 100% { opacity: .6; } 50% { opacity: 1; } }
+.stunk-peek { position: absolute; top: -59px; width: 84px; height: 61px; overflow: hidden; animation: stunk-peek 4s ease-in-out infinite; }
+.stunk-peek.is-cam { left: 11%; }
+.stunk-peek.is-bert { right: 11%; animation-delay: -1.4s; }
+@keyframes stunk-peek { 0%, 60%, 100% { transform: none; } 75%, 88% { transform: translateY(16px); } }
+.stunk-play {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 18px; width: 100%; padding: calc(13cqw + 14px) 18px 20px; border: 0; border-radius: 8px 8px 14px 14px;
+  background: #fff3d6; color: #5a1620; box-shadow: 0 6px 0 #c08a3a, 0 10px 24px rgb(0 0 0 / .45);
+}
+/* The button itself keeps still, so it is easy to hit: the arrow in it moves. */
+.stunk-play:active { transform: translateY(4px); }
+@keyframes stunk-nudge { 0%, 100% { transform: none; } 50% { transform: scale(1.1); } }
+.stunk-play b { font-size: 46px; font-weight: 900; line-height: 1; }
+.stunk-awning { position: absolute; left: 0; top: 0; width: 100%; overflow: visible; }
+.stunk-tri { width: 58px; height: 58px; flex: none; display: grid; place-items: center; padding-left: 3px; border-radius: 50%; background: var(--green); box-shadow: 0 4px 0 var(--green-lo); animation: stunk-nudge 1.8s ease-in-out infinite; }
+.stunk-tri svg { width: 24px; height: 24px; }
+
+.stunk-list { display: flex; flex-direction: column; gap: 12cqw; margin-top: 18cqw; }
+.stunk-card { position: relative; z-index: 2; display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+.stunk-art { display: block; width: 100%; overflow: visible; filter: brightness(.85) saturate(.9); }
+.stunk-label { position: absolute; z-index: 2; left: 28%; top: 41%; width: 53%; height: 44%; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.stunk-label b { color: #e0dccf; font-size: 5.8cqw; white-space: nowrap; font-weight: 900; line-height: 1.1; }
+.stunk-label span { color: #cdd7a8; font-size: 4.1cqw; line-height: 1.2; }
+.sk-tail { transform-origin: 244px 92px; animation: stunk-wag 1.9s ease-in-out infinite; }
+@keyframes stunk-wag { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(6deg); } }
+.rise { animation: reek-rise 2.2s linear infinite; }
+.rise-1 .rise { animation-delay: -.8s; }
+.rise-2 .rise { animation-delay: -1.4s; }
+.rise-3 .rise { animation-delay: -.4s; }
+.stunk-puff, .stunk-burst, .stunk-fly { position: absolute; pointer-events: none; overflow: visible; }
+.stunk-puff { right: -4%; bottom: -4%; width: 30%; animation: stunk-drift 4.6s linear infinite; }
+@keyframes stunk-drift { 0% { transform: translate(18px, 14px) scale(.5); opacity: 0; } 25% { opacity: 1; } 65% { opacity: .8; } 100% { transform: translate(-64px, -26px) scale(1.25); opacity: 0; } }
+.stunk-fly { top: 10%; width: 5%; animation: stunk-buzz 3s linear infinite; }
+@keyframes stunk-buzz { 0%, 100% { transform: none; } 20% { transform: translate(16px, -10px); } 40% { transform: translate(28px, 4px); } 60% { transform: translate(10px, 13px); } 80% { transform: translate(-9px, 3px); } }
+.stunk-burst { z-index: 3; left: 24%; top: 0; width: 55%; opacity: 0; }
+.is-no-a .stunk-art, .stunk-tabs .is-no-a svg { animation: stunk-shake-a .5s ease-in-out; }
+.is-no-b .stunk-art, .stunk-tabs .is-no-b svg { animation: stunk-shake-b .5s ease-in-out; }
+.is-no-a .stunk-burst { animation: stunk-pop-a 1s ease-out; }
+.is-no-b .stunk-burst { animation: stunk-pop-b 1s ease-out; }
+@keyframes stunk-shake-a { 20% { transform: rotate(-3deg); } 45% { transform: rotate(2.4deg); } 70% { transform: rotate(-1.4deg); } }
+@keyframes stunk-shake-b { 20% { transform: rotate(-3deg); } 45% { transform: rotate(2.4deg); } 70% { transform: rotate(-1.4deg); } }
+@keyframes stunk-pop-a { 0% { transform: scale(.3); opacity: 1; } 55% { opacity: .95; } 100% { transform: scale(1.7) translateY(-14px); opacity: 0; } }
+@keyframes stunk-pop-b { 0% { transform: scale(.3); opacity: 1; } 55% { opacity: .95; } 100% { transform: scale(1.7) translateY(-14px); opacity: 0; } }
+
+.stunk-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; display: flex; justify-content: center; padding: 0 4px calc(6px + var(--safe-b)); background: #14120f; border-top: 9px solid #fffdf8; }
+.stunk-tabs button { flex: 1; max-width: 96px; min-height: 70px; margin-top: -16px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border: 0; background: none; color: #c6cea6; font-size: 12px; font-weight: 800; }
+.stunk-tabs svg { width: 52px; height: 58px; overflow: visible; }
+.is-stunk .toast { bottom: calc(104px + var(--safe-b)); width: max-content; border-radius: 14px; border: 2px solid #8fbf35; background: #0f0e0d; color: #f4f1ec; }
+
+/* Let out: the skunks run off over the real home screen. */
+.stunk-escape { position: fixed; inset: 0; z-index: 30; overflow: hidden; pointer-events: none; background: linear-gradient(rgb(52 67 26 / .96), rgb(27 35 11 / .96)); animation: stunk-clear 1.8s .5s ease-in both; }
+.stunk-escape svg { position: absolute; left: calc(50% - min(46vw, 220px)); width: min(92vw, 440px); overflow: visible; animation: stunk-run 1.2s cubic-bezier(.6, -.25, .8, .6) both; }
+@keyframes stunk-clear { to { opacity: 0; } }
+@keyframes stunk-run { to { transform: translateX(-120vw); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .stunk-puff, .stunk-fly, .shop-rain, .stunk-escape { display: none; }
+  .rise { opacity: 1; animation: none; }
+}

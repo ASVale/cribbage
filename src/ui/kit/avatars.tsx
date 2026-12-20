@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
 import { madeArt } from './made'
 import { PEOPLE, person } from './people'
+import { DUO_ART } from './skunks'
 
 /** Original preset avatars, drawn for this app on a 64 x 64 grid. */
 interface Preset {
-  id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true; boss?: true; guest?: true
-  /** No longer offered in the picker. Still drawn, for players, friends and saved games that already use it. */
-  retired?: true
+  id: string; label: string; bg: string; art: ReactNode; bot?: true; person?: true; boss?: true; guest?: true; duo?: true
 }
 
 const INK = '#1d1b19'
@@ -89,7 +88,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'hare', label: 'Hare', bg: '#5b6b3a', retired: true,
+    id: 'hare', label: 'Hare', bg: '#5b6b3a',
     art: <>
       <ellipse cx="25" cy="18" rx="5" ry="13" fill="#d9cbb6" transform="rotate(-10 25 18)" />
       <ellipse cx="39" cy="18" rx="5" ry="13" fill="#d9cbb6" transform="rotate(10 39 18)" />
@@ -102,7 +101,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'frog', label: 'Frog', bg: '#24526b', retired: true,
+    id: 'frog', label: 'Frog', bg: '#24526b',
     art: <>
       <ellipse cx="32" cy="40" rx="20" ry="14" fill="#6cbf4a" />
       <circle cx="22" cy="26" r="8" fill="#6cbf4a" /><circle cx="42" cy="26" r="8" fill="#6cbf4a" />
@@ -123,7 +122,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'whale', label: 'Whale', bg: '#1f3f5c', retired: true,
+    id: 'whale', label: 'Whale', bg: '#1f3f5c',
     art: <>
       <path d="M10 38 Q12 22 32 22 Q50 22 52 34 L58 26 L58 42 L52 40 Q48 52 30 52 Q12 52 10 38 Z" fill="#6fa8dc" />
       <path d="M14 42 Q30 50 48 42 Q44 50 30 50 Q18 50 14 42 Z" fill="#cfe4f5" />
@@ -159,7 +158,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'pegs', label: 'Pegs', bg: '#5a3a22', retired: true,
+    id: 'pegs', label: 'Pegs', bg: '#5a3a22',
     art: <>
       <rect x="8" y="42" width="48" height="12" rx="4" fill="#a46a3c" />
       <circle cx="16" cy="48" r="1.8" fill="#3a2414" /><circle cx="48" cy="48" r="1.8" fill="#3a2414" />
@@ -169,7 +168,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'board', label: 'Board', bg: '#2b2825', retired: true,
+    id: 'board', label: 'Board', bg: '#2b2825',
     art: <>
       <rect x="10" y="8" width="44" height="48" rx="10" fill="#a46a3c" />
       {[0, 1, 2].map(col => [0, 1, 2, 3, 4, 5].map(row =>
@@ -178,7 +177,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'fan', label: 'Fanned hand', bg: '#234834', retired: true,
+    id: 'fan', label: 'Fanned hand', bg: '#234834',
     art: <>
       {[-24, -8, 8, 24].map((a, i) =>
         <g key={a} transform={`rotate(${a} 32 54)`}>
@@ -188,7 +187,7 @@ const PRESETS: Preset[] = [
     </>,
   },
   {
-    id: 'crown', label: 'Crown', bg: '#4b2f5e', retired: true,
+    id: 'crown', label: 'Crown', bg: '#4b2f5e',
     art: <>
       <path d="M12 24 L22 34 L32 16 L42 34 L52 24 L48 48 L16 48 Z" fill="#f0b23e" />
       <rect x="16" y="48" width="32" height="6" rx="2" fill="#c98a1e" />
@@ -200,6 +199,11 @@ const PRESETS: Preset[] = [
     // The last opponent: a masked imp in a burglar's hat and striped jumper, who takes the points you miss. Hidden from the picker until beaten.
     id: 'themuggins', label: 'The Muggins', bg: '#27344f', boss: true,
     art: muggins(true),
+  },
+  {
+    // Two cheesemongers who turn up by themselves. Hidden until beaten.
+    id: 'camandbert', label: 'Cam and Bert', bg: '#7a2f3a', duo: true,
+    art: <g dangerouslySetInnerHTML={{ __html: DUO_ART }} />,
   },
   {
     // A guest opponent who visits at Christmas. Never in the picker.
@@ -233,18 +237,13 @@ const PRESETS: Preset[] = [
   },
 ]
 
-/** All presets. Entries with `bot` are for computer players and are left out of the picker; `boss` has to be won first; `retired` ones are only drawn. */
-export const PRESET_AVATARS: { id: string; label: string; bot?: boolean; person?: boolean; boss?: boolean; guest?: boolean }[] =
-  PRESETS.map(p => ({ id: p.id, label: p.label, ...(p.bot ? { bot: true } : {}), ...(p.person ? { person: true } : {}), ...(p.boss ? { boss: true } : {}), ...(p.guest ? { guest: true } : {}) }))
-const RETIRED = new Set(PRESETS.filter(p => p.retired).map(p => p.id))
-/** The picker: the seven people, five animals and the four suits. */
-export const PICKABLE_AVATARS = PRESET_AVATARS.filter(p => !p.bot && !p.boss && !p.guest && !RETIRED.has(p.id))
-/** Pictures that are won, not picked: shown in the picker only once they have been earned. */
-export const BOSS_AVATARS = PRESET_AVATARS.filter(p => p.boss)
-/** What a new player may start with. Faces are left out, so nobody starts as somebody else. */
-export const STARTER_AVATARS = PICKABLE_AVATARS.filter(p => !p.person)
-/** What a guest in pass and play starts with, until they choose. */
-export const GUEST_AVATAR = 'preset:penguin'
+/**
+ * All presets. People pick from the family (ui/screens/Character.tsx), and from `boss` and `duo` once they are beaten;
+ * `bot` and `guest` are for computer players. The rest are from before everybody was somebody, and are only drawn now:
+ * for old games, and for friends whose own phone has not asked them to choose again yet.
+ */
+export const PRESET_AVATARS: { id: string; label: string; bot?: boolean; person?: boolean; boss?: boolean; guest?: boolean; duo?: boolean }[] =
+  PRESETS.map(p => ({ id: p.id, label: p.label, ...(p.bot ? { bot: true } : {}), ...(p.person ? { person: true } : {}), ...(p.boss ? { boss: true } : {}), ...(p.guest ? { guest: true } : {}), ...(p.duo ? { duo: true } : {}) }))
 
 /** A picture that is drawn in a hat of its own, without it, so another hat can go on. Null for every other picture. */
 export const hatless = (id: string): ReactNode | null => (id === 'themuggins' ? muggins(false) : null)

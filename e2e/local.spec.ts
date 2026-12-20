@@ -45,8 +45,13 @@ for (const [players, scoring, target] of [[3, 'Muggins', 61], [2, 'Points lost',
     expect(short).toEqual([])
     await p.page.screenshot({ path: test.info().outputPath('over.png'), fullPage: true })
     await p.page.getByRole('button', { name: 'Home' }).click()
-    await p.page.getByRole('link', { name: /Stats/ }).last().click()
-    await expect(p.page.getByText(/1 won, 0 lost|0 won, 1 lost/)).toBeVisible()
+    if (data.records[0].skunks[0] === 2) {
+      // Skunked twice over, by chance, so they are not going home yet.
+      await expect(p.page.getByRole('dialog', { name: "Cam and Bert's shop" })).toBeVisible()
+    } else {
+      await p.page.getByRole('link', { name: /Stats/ }).last().click()
+      await expect(p.page.getByText(/1 won, 0 lost|0 won, 1 lost/)).toBeVisible()
+    }
     expect(p.errors).toEqual([])
   })
 }

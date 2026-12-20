@@ -12,7 +12,9 @@ export const LADDER = ['jack', 'adam', 'simon', 'rachel', 'helena', 'richard'] a
 export const BOSS_ID = 'themuggins'
 /** A guest who only visits at Christmas. Beating him is kept with the family progress, but he is not one of the seven. */
 export const GUEST_ID = 'santa'
-export type OpponentId = FamilyId | typeof BOSS_ID | typeof GUEST_ID
+/** Two skunks who play as one. They turn up by themselves: see store/skunks.ts. Only in Play the family once beaten. */
+export const SKUNKS_ID = 'camandbert'
+export type OpponentId = FamilyId | typeof BOSS_ID | typeof GUEST_ID | typeof SKUNKS_ID
 
 /** How one opponent differs from the plain computer player of its level. */
 export interface Style {
@@ -46,6 +48,9 @@ export interface Opponent {
  */
 const rung = (slip: number, mug: number): Style => ({ level: 'hard', deep: true, hasty: slip || undefined, loose: slip * 2 || undefined, mug })
 
+/** How often Cam and Bert slip: Rachel's level first, then a step easier after each loss to them, and never easier than Jack. */
+const SKUNK_SLIPS = [0.185, 0.25, 0.31, 0.365]
+
 export const OPPONENTS: Record<OpponentId, Opponent> = {
   // Not on the ladder. Kept so games already played or saved against him still show and finish.
   alex: { id: 'alex', name: 'Alex', says: 'Chases the big hand.', style: { level: 'hard', throws: 'bold' } },
@@ -58,9 +63,11 @@ export const OPPONENTS: Record<OpponentId, Opponent> = {
   // Never slips, takes every point the player misses, and starts HEAD_START points ahead.
   themuggins: { id: 'themuggins', name: 'The Muggins', says: 'Misses nothing. Takes what you miss.', style: rung(0, 1) },
   santa: { id: 'santa', name: 'Father Christmas', says: 'Knows who has been miscounting.', style: { level: 'hard', throws: 'safe', mug: 0.8 } },
+  camandbert: { id: 'camandbert', name: 'Cam and Bert', says: 'Cheesemongers. Two heads, one hand.', style: rung(SKUNK_SLIPS[0], 0.8) },
 }
 
 export const isFamilyId = (id: string): id is FamilyId => (FAMILY_IDS as readonly string[]).includes(id)
+export const isOpponentId = (id: string): id is OpponentId => id === BOSS_ID || id === GUEST_ID || id === SKUNKS_ID || isFamilyId(id)
 
 const avatarId = (s: SeatInfo) => (s.avatar.startsWith('preset:') ? s.avatar.slice(7) : '')
 
@@ -68,7 +75,13 @@ const avatarId = (s: SeatInfo) => (s.avatar.startsWith('preset:') ? s.avatar.sli
 export function opponentOf(s: SeatInfo | undefined): Opponent | null {
   if (!s || s.kind !== 'bot') return null
   const id = avatarId(s)
-  return id === BOSS_ID || id === GUEST_ID || isFamilyId(id) ? OPPONENTS[id] : null
+  return isOpponentId(id) ? OPPONENTS[id] : null
+}
+
+/** How the computer plays this seat, or undefined for a plain computer player. */
+export function styleOf(s: SeatInfo | undefined): Style | undefined {
+  const o = opponentOf(s)
+  return o?.id === SKUNKS_ID && s?.ease ? rung(SKUNK_SLIPS[Math.min(s.ease, SKUNK_SLIPS.length - 1)], 0.5) : o?.style
 }
 
 /** Points the last opponent has before the first deal: a thief's head start, shown on the board and told to the player. */
@@ -79,9 +92,9 @@ export function headStart(seats: SeatInfo[]): number[] {
   return seats.map(s => (seats.length === 2 && opponentOf(s)?.id === BOSS_ID ? HEAD_START : 0))
 }
 
-export function opponentSeat(id: OpponentId): SeatInfo {
+export function opponentSeat(id: OpponentId, ease = 0): SeatInfo {
   const o = OPPONENTS[id]
-  return { id: `bot-family-${id}`, name: o.name, avatar: `preset:${id}`, kind: 'bot', botLevel: o.style.level }
+  return { id: `bot-family-${id}`, name: o.name, avatar: `preset:${id}`, kind: 'bot', botLevel: o.style.level, ...(ease > 0 && { ease }) }
 }
 
 /**

@@ -34,6 +34,10 @@ export interface SeatInfo extends PlayerProfile {
   botLevel?: BotLevel
   /** A person's own shuffle, drawn on every phone when they deal. Missing for a phone that has not said. */
   shuffle?: ShuffleStyle
+  /** Came to the table smelling of skunk. For show only, and only for a person. */
+  smelly?: true
+  /** How many steps easier than usual a computer player is. Only Cam and Bert have any. */
+  ease?: number
   /**
    * A second person who shares this seat: one hand and one score between the two, and either may play it.
    * This is how five people play in pairs: three seats, two of them shared. The engine never looks at it.

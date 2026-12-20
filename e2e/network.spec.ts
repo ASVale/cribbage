@@ -1,6 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test'
 import { test } from './phones'
-import { isOver, step, type Phone } from './driver'
+import { enterAs, isOver, step, type Phone } from './driver'
 
 /**
  * A phone loses its network mid game and gets it back, through the real app and the real public relays.
@@ -51,10 +51,8 @@ async function trackedPhone(browser: Browser, name: string, url: string, avatar:
   const phone: Phone = { page, name, errors: [], taps: 0, seen: new Set(), missed: '' }
   page.on('pageerror', e => phone.errors.push(String(e)))
   page.on('console', m => { if (m.type() === 'error' && !/WebSocket|ERR_|Failed to load resource|ICE|RTC/i.test(m.text())) phone.errors.push(m.text()) })
+  await enterAs(page, name, avatar)
   await page.goto(url)
-  await page.locator('input').first().fill(name)
-  await page.getByRole('button', { name: avatar, exact: true }).click()
-  await page.locator('button[type=submit]').click()
   return phone
 }
 

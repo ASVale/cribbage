@@ -1,16 +1,17 @@
 import { useId, useState } from 'react'
 import { canPair } from '../../engine/table'
 import type { BotLevel, GameConfig, SeatInfo } from '../../engine/types'
-import { Avatar, GUEST_AVATAR, Sheet } from '../kit'
+import { FAMILY_IDS, OPPONENTS } from '../../ai/family'
+import { Avatar, Sheet } from '../kit'
 import { recordGame, setActive } from './active'
-import { AvatarPicker } from './AvatarPicker'
+import { NAME_MAX } from './Character'
 import { ConfigFields, LEVELS } from './ConfigFields'
 import { createLocalSession, nameError, updateSettings, useAppData } from './deps'
 import { Lineup, SeatingNote, type LineupSlot } from './Lineup'
 import { botCast, buildTable, groupsOf, mixed, rowNote, swapped } from './pairing'
 import { go, Page, Segmented, TopBar } from './parts'
 import { guardStart } from './StartGuard'
-import { NAME_MAX } from './Welcome'
+import { pictureFor } from './who'
 
 export { botSeat, rowNote } from './pairing'
 const levelName = (l?: BotLevel) => LEVELS.find(x => x.value === l)?.label ?? ''
@@ -168,13 +169,13 @@ function SeatSheet({ open, seat, title, me, friends, onClose, onPick }: {
   open: boolean; seat: number; title?: string; me: SeatInfo; friends: SeatInfo[]; onClose: () => void; onPick: (p: SeatInfo) => void
 }) {
   const [guest, setGuest] = useState('')
-  const [avatar, setAvatar] = useState(GUEST_AVATAR)
   const [tried, setTried] = useState(false)
   const err = nameError(guest)
+  const add = (name: string) => onPick({ id: `guest-${Date.now().toString(36)}`, name, avatar: pictureFor(name), kind: 'human' })
   const addGuest = () => {
     setTried(true)
     if (err) return
-    onPick({ id: `guest-${Date.now().toString(36)}`, name: guest.trim(), avatar, kind: 'human' })
+    add(guest.trim())
     setGuest(''); setTried(false)
   }
   return (
@@ -189,14 +190,21 @@ function SeatSheet({ open, seat, title, me, friends, onClose, onPick }: {
           ))}
         </div>
         {!friends.length && <p className="dim small">Friends you add appear here, so games on this phone count for them too.</p>}
-        <h3>Or a guest</h3>
+        <h3>Or one of the family</h3>
+        <div className="who-grid">
+          {FAMILY_IDS.map(id => (
+            <button key={id} type="button" className="who-pick" onClick={() => add(OPPONENTS[id].name)}>
+              <Avatar profile={{ name: OPPONENTS[id].name, avatar: `preset:${id}` }} size={60} />{OPPONENTS[id].name}
+            </button>
+          ))}
+        </div>
+        <h3>Or somebody else</h3>
         <div className="row">
           <input className="field grow" placeholder="Guest name" value={guest} maxLength={NAME_MAX} aria-label="Guest name"
             onChange={e => setGuest(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addGuest() }} />
           <button className="btn primary" onClick={addGuest}>Add</button>
         </div>
         {tried && err && <p className="field-error" role="alert">{err}</p>}
-        <AvatarPicker name={guest || 'Guest'} value={avatar} onChange={setAvatar} />
       </div>
     </Sheet>
   )

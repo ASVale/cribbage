@@ -31,6 +31,8 @@ export interface NetDeps {
   profile: PlayerProfile
   /** The shuffle chosen on this phone. Asked for each time, so a change made after joining reaches the others too. */
   shuffle?: () => ShuffleStyle
+  /** The owner of this phone smells of skunk just now: the others see it. Asked for each time, like the shuffle. */
+  smelly?: () => boolean
   turn: Settings['turn']
   dailyPicks: () => DailyPicks
   onPeer: (p: PlayerProfile, daily: DailyPicks) => void
@@ -387,7 +389,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   const connect = deps.connect ?? trysteroConnect
   const kv = deps.storage ?? deviceKV
   const myShuffle = deps.shuffle?.()
-  const me: SeatInfo = { ...deps.profile, kind: 'human', ...(myShuffle && { shuffle: myShuffle }) }
+  const me: SeatInfo = { ...deps.profile, kind: 'human', ...(myShuffle && { shuffle: myShuffle }), ...(deps.smelly?.() && { smelly: true as const }) }
   let code = resume?.code ?? randomCode()
   let lobby: LobbyState = resume
     ? { ...resume.lobby, seats: resume.lobby.seats.map((s, i) => (i === 0 ? { ...s!, name: me.name, avatar: me.avatar } : s)) }
@@ -595,11 +597,16 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
   }
 
   /**
-   * A person's shuffle, kept on their seat in the room and in a game under way: every phone draws it when they deal.
+   * A person's looks, kept on their seat in the room and in a game under way: the shuffle every phone draws when they
+   * deal, and whether they smell.
    * It only changes what is shown, so it is put straight on the seat and is not a move in the game. True if it changed.
    */
-  function setShuffle(place: number, shuffle: ShuffleStyle) {
-    const put = <T extends Mate | null>(s: T): T => (s && s.kind === 'human' && s.shuffle !== shuffle ? { ...s, shuffle } : s)
+  function setLooks(place: number, shuffle: ShuffleStyle | null | undefined, smelly: boolean) {
+    const put = <T extends Mate | null>(s: T): T => {
+      if (!s || s.kind !== 'human' || ((!shuffle || s.shuffle === shuffle) && !!s.smelly === smelly)) return s
+      const { smelly: _, ...rest } = s
+      return { ...rest, ...(shuffle && { shuffle }), ...(smelly && { smelly: true as const }) } as T
+    }
     const inRoom = put(lobby.seats[place])
     const roomChanged = inRoom !== lobby.seats[place]
     if (roomChanged) lobby = { ...lobby, seats: lobby.seats.map((s, i) => (i === place ? inRoom : s)) }
@@ -613,7 +620,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     return roomChanged || gameChanged
   }
 
-  /** Tells everyone, after a shuffle changed. */
+  /** Tells everyone, after somebody's looks changed. */
   function restyled() {
     if (state) broadcastViews()
     else broadcastLobby()
@@ -684,7 +691,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     if (!state) {
       if (place < 0) place = lobby.seats.indexOf(null)
       if (place < 0) return send({ t: 'refuse', error: 'full' }, peerId)
-      const info: SeatInfo = { ...profile, kind: 'human', ...(shuffle && { shuffle }) }
+      const info: SeatInfo = { ...profile, kind: 'human', ...(shuffle && { shuffle }), ...(m.smelly === true && { smelly: true as const }) }
       lobby = {
         ...lobby,
         seats: lobby.seats.map((s, i) => (i === place ? info : s)),
@@ -703,7 +710,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     probing = false
     lastJoin = 0
     giveBack(seatOf(place))
-    if (state && shuffle) setShuffle(place, shuffle)
+    if (state) setLooks(place, shuffle, m.smelly === true)
     deps.onPeer(profile, cleanDaily(m.daily) ?? {})
     if (state) {
       sendView(place)
@@ -797,7 +804,7 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
         return checkRematch()
       case 'style': {
         const shuffle = cleanShuffle(raw.shuffle)
-        if (shuffle && setShuffle(place, shuffle)) restyled()
+        if (shuffle && setLooks(place, shuffle, raw.smelly === true)) restyled()
         return
       }
       case 'bye':
@@ -870,9 +877,9 @@ function runHost(deps: NetDeps, initialConfig: GameConfig, resume: HostResume | 
     if (closed) return
     const now = Date.now()
     let changed = false
-    // The host chose another shuffle since the room opened.
+    // The host chose another shuffle since the room opened, or no longer smells.
     const mine = deps.shuffle?.()
-    if (mine && setShuffle(0, mine)) {
+    if ((mine || deps.smelly) && setLooks(0, mine, !!deps.smelly?.())) {
       changed = true
       if (!state) broadcastLobby()
       save()
@@ -1096,11 +1103,13 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
 
   /** The shuffle the host was last told of. */
   let toldShuffle: ShuffleStyle | undefined
+  let toldSmelly = false
   const hello = (p: string) => {
     toldShuffle = deps.shuffle?.()
+    toldSmelly = !!deps.smelly?.()
     transport?.send({
       t: 'hello', protocol: PROTOCOL, profile: deps.profile, daily: deps.dailyPicks(), again: found || hostUser !== null,
-      ...(toldShuffle && { shuffle: toldShuffle }),
+      ...(toldShuffle && { shuffle: toldShuffle }), ...(toldSmelly && { smelly: true as const }),
     }, p)
   }
   const toHost = (m: WireMessage) => {
@@ -1389,11 +1398,13 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
       toHost({ t: 'ping' })
     }
     if (pending && now - pending.sentAt >= RESEND_MS) sendPending()
-    // Another shuffle was chosen on this phone since the host last heard.
+    // Another shuffle was chosen on this phone since the host last heard, or its owner no longer smells.
     const mine = deps.shuffle?.()
-    if (found && mine && mine !== toldShuffle) {
+    const smelly = !!deps.smelly?.()
+    if (found && mine && (mine !== toldShuffle || smelly !== toldSmelly)) {
       toldShuffle = mine
-      toHost({ t: 'style', shuffle: mine })
+      toldSmelly = smelly
+      toHost({ t: 'style', shuffle: mine, ...(smelly && { smelly: true as const }) })
     }
     const silentWake = wakeCheck && now >= wakeCheck.at && lastHeard === wakeCheck.heard
     if (wakeCheck && now >= wakeCheck.at) wakeCheck = null

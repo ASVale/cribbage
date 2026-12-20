@@ -6,9 +6,10 @@ import {
   type Cup as CupData, type CupFormat, type CupMatch, type CupPlayer,
 } from '../../store/cup'
 import { useFestive } from '../festive'
-import { Avatar, Icon, STARTER_AVATARS, Sheet } from '../kit'
+import { Avatar, Icon, Sheet } from '../kit'
 import { keepBoard, loadBoard, MAX_PLAYER_NAME, newBoard, started, winnerOf } from '../scoreboard/model'
 import { recordGame, setActive } from './active'
+import { pictureFor } from './who'
 import { createLocalSession, nameError, useAppData } from './deps'
 import { go, Page, Section, Segmented, TopBar } from './parts'
 import { guardStart } from './StartGuard'
@@ -120,11 +121,6 @@ function CupSetup({ onStart }: { onStart: (c: CupData) => void }) {
   const typed = name.trim()
   const error = nameError(typed) ?? ([...typed].length > MAX_PLAYER_NAME ? `Use 2 to ${MAX_PLAYER_NAME} characters.` : null)
     ?? (taken(typed) ? 'That name is already in the cup.' : null)
-  const freeAvatar = () => {
-    const used = new Set(people.map(p => p.avatar))
-    const pick = STARTER_AVATARS.find(a => !used.has(`preset:${a.id}`)) ?? STARTER_AVATARS[n % STARTER_AVATARS.length]
-    return `preset:${pick.id}`
-  }
   const freeId = () => {
     let i = 1
     while (people.some(p => p.id === `cup-${i}`)) i++
@@ -133,7 +129,7 @@ function CupSetup({ onStart }: { onStart: (c: CupData) => void }) {
   const add = () => {
     setTried(true)
     if (error || full) return
-    setPeople(p => [...p, { id: freeId(), name: typed, avatar: freeAvatar() }])
+    setPeople(p => [...p, { id: freeId(), name: typed, avatar: pictureFor(typed) }])
     setName('')
     setTried(false)
   }

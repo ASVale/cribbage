@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { test } from './phones'
 import { JOKES } from '../src/ui/game/jokes'
 import { HELLO_LINES } from '../src/ui/game/voices'
-import { isOver, newPhone, step, type Phone } from './driver'
+import { enterAs, isOver, newPhone, step, type Phone } from './driver'
 
 /**
  * Christmas: the look, the Cup, crackers, snow and sprouts, Father Christmas and the twelve days.
@@ -11,9 +11,8 @@ import { isOver, newPhone, step, type Phone } from './driver'
 const KEY = 'cribbage.data.v1'
 const on = (page: Page, date: string) => page.addInitScript(d => localStorage.setItem('cribbage.clock', d), date)
 async function join(page: Page, name = 'Sam') {
+  await enterAs(page, name)
   await page.goto('./')
-  await page.locator('input').first().fill(name)
-  await page.locator('button[type=submit]').click()
   await expect(page.getByRole('heading', { name })).toBeVisible()
 }
 /** Changes what is saved on the phone, then opens the app again so it reads it. */
@@ -86,13 +85,9 @@ test('at Christmas only the people wear a hat, and a locked ? stands where the s
   // All seven wear a red hat that fits. Alex's hat of beans comes off first.
   for (const name of ['Alex', 'Rachel', 'Jack', 'Adam', 'Simon', 'Helena', 'Richard']) await expect(hatOn(name)).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'Alex', exact: true }).locator('path[fill="#f0964a"]')).toHaveCount(0)
-  for (const name of ['Fox', 'Owl', 'Spade', 'Diamond']) {
-    await expect(page.getByRole('button', { name, exact: true })).toBeVisible()
-    await expect(hatOn(name)).toHaveCount(0)
-  }
   // The hat is the size of the head, not of the whole picture.
   const size = await page.getByRole('button', { name: 'Rachel', exact: true }).evaluate(el => {
-    const hat = el.querySelector('path[fill="#d42b2b"]')!.getBoundingClientRect(), all = el.getBoundingClientRect()
+    const hat = el.querySelector('path[fill="#d42b2b"]')!.getBoundingClientRect(), all = el.querySelector('.avatar')!.getBoundingClientRect()
     return hat.width / all.width
   })
   expect(size).toBeGreaterThan(0.4)
@@ -100,12 +95,11 @@ test('at Christmas only the people wear a hat, and a locked ? stands where the s
 
   // Somebody is hiding: a ? that is not a button and chooses nothing.
   const secret = page.getByRole('img', { name: /A secret picture/ })
-  await expect(secret).toHaveText('?')
+  await expect(secret).toHaveText('?Locked')
   await expect(page.locator('button.avatar-secret')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'The Muggins' })).toHaveCount(0)
-  const before = await page.locator('.avatar-choice[aria-pressed="true"]').getAttribute('aria-label')
   await secret.click({ force: true })
-  expect(await page.locator('.avatar-choice[aria-pressed="true"]').getAttribute('aria-label')).toBe(before)
+  await expect(page.locator('.who-pick[aria-pressed="true"]')).toHaveCount(0)
   await shot(page, 'welcome-december', true)
   expect(errors).toEqual([])
 })

@@ -9,7 +9,7 @@ const choose = async (page: Page, ...choices: [string, string][]) => {
 }
 const open = async (page: Page) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Make one from a photo' }).click()
+  await page.getByRole('button', { name: 'Or make your own from a photo' }).click()
 }
 const use = (page: Page) => page.getByRole('button', { name: 'Use this avatar' })
 const saved = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('cribbage.data.v1')!).profile.avatar as string)

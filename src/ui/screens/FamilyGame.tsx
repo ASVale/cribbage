@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BOSS_ID, GUEST_ID, HEAD_START, LADDER, OPPONENTS, opponentSeat, type OpponentId } from '../../ai/family'
+import { BOSS_ID, GUEST_ID, HEAD_START, LADDER, OPPONENTS, opponentSeat, SKUNKS_ID, type OpponentId } from '../../ai/family'
 import { useFestive } from '../festive'
 import type { GameConfig, SeatInfo } from '../../engine/types'
 import { nextRung } from '../../store/store'
@@ -23,17 +23,19 @@ const tick = <span className="family-tick"><Icon name="check" size={14} strokeWi
  * Only the next one, and those already beaten, can be played. Beating all six brings out one more.
  * Progress is kept on this phone.
  */
-export function FamilyGame() {
+export function FamilyGame({ first }: { first?: OpponentId }) {
   const data = useAppData()
   const me: SeatInfo = { ...data.profile!, kind: 'human' }
   const { beaten, boss } = data.family
   const festive = useFestive()
+  // Not a step on the ladder, and never mentioned: they are here only for somebody who has met them and beaten them.
+  const skunks = data.skunks.beaten !== null
   const done = (id: OpponentId) => (id === BOSS_ID ? boss !== null : beaten[id] !== undefined)
   const next = nextRung(data.family)
   const count = LADDER.filter(done).length
   const [config, setConfig] = useState<GameConfig>(() => ({ players: 2, target: data.settings.lastConfig.target, scoring: data.settings.lastConfig.scoring }))
   // Start on whoever is next: the visitor first, while he is here and unbeaten.
-  const [pick, setPick] = useState<OpponentId>(() => (festive && beaten[GUEST_ID] === undefined ? GUEST_ID : next ?? BOSS_ID))
+  const [pick, setPick] = useState<OpponentId>(() => (first === SKUNKS_ID && skunks ? first : festive && beaten[GUEST_ID] === undefined ? GUEST_ID : next ?? BOSS_ID))
   const vsBoss = pick === BOSS_ID
   const shown = vsBoss ? BOSS_CONFIG : config
   const step = STEPS.indexOf(pick)
@@ -90,6 +92,13 @@ export function FamilyGame() {
               </button>
             )
           })}
+          {skunks && (
+            <button type="button" className="family-pick is-skunks" aria-pressed={pick === SKUNKS_ID} aria-label={`${OPPONENTS[SKUNKS_ID].name}, beaten`} onClick={() => setPick(SKUNKS_ID)}>
+              <Avatar profile={face(SKUNKS_ID)} size={56} ring="#8fbf35" />
+              Cam & Bert
+              {tick}
+            </button>
+          )}
           {festive && (
             <button type="button" className="family-pick is-guest" aria-pressed={pick === GUEST_ID}
               aria-label={`${OPPONENTS[GUEST_ID].name}${beaten[GUEST_ID] !== undefined ? ', beaten' : ''}`} onClick={() => setPick(GUEST_ID)}>
@@ -107,7 +116,7 @@ export function FamilyGame() {
           <span className="row-title">{OPPONENTS[pick].name}</span>
           <span className="row-sub" style={{ whiteSpace: 'normal' }}>{OPPONENTS[pick].says}</span>
         </div>
-        <span className="chip">{step < 0 ? 'Visitor' : `Level ${step + 1} of ${STEPS.length}`}</span>
+        <span className="chip">{pick === SKUNKS_ID ? 'Any time' : step < 0 ? 'Visitor' : `Level ${step + 1} of ${STEPS.length}`}</span>
       </div>
 
       {vsBoss

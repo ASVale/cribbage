@@ -249,3 +249,25 @@ test('a guest on a slow connection still gets into the room', async ({ browser, 
   console.log(`slow guest in the lobby after ${Date.now() - t0} ms`)
   await expect(host.page.locator('.who-row').filter({ hasText: 'Slowy' })).toBeVisible({ timeout: 10_000 })
 })
+
+test('everybody at the table sees who wore it home, and two people can both be Jack', async ({ browser, baseURL }) => {
+  const host = await newPhone(browser, 'Jack', baseURL!, 'Jack')
+  await host.page.evaluate(k => {
+    const d = JSON.parse(localStorage.getItem(k)!)
+    localStorage.setItem(k, JSON.stringify({ ...d, skunks: { stunk: null, visits: 2, beaten: null, smelly: 3, scene: null } }))
+  }, 'cribbage.data.v1')
+  await host.page.reload()
+  const code = await openRoom(host)
+  const guest = await newPhone(browser, 'Jack', `${baseURL!.replace(/\/$/, '')}/#join=${code}`, 'Jack')
+  await guest.page.getByRole('button', { name: /ready/i }).first().click({ timeout: 40_000 })
+  // In the room already, on the other phone too, and on one of the two Jacks only.
+  await expect(guest.page.locator('.avatar-reek')).toHaveCount(1)
+  const start = host.page.getByRole('button', { name: 'Start with 2 players' })
+  await expect(start).toBeEnabled({ timeout: 20_000 })
+  await start.click()
+  for (const p of [host, guest]) {
+    await expect(p.page.locator('.gs')).toBeVisible({ timeout: 20_000 })
+    await expect(p.page.locator('[data-moment] .avatar-reek').first()).toBeAttached({ timeout: 10_000 })
+  }
+  expect([...host.errors, ...guest.errors]).toEqual([])
+})

@@ -1,13 +1,11 @@
 import { useCallback, useState, type FormEvent } from 'react'
 import { GoogleSignIn, type GoogleResult } from '../../auth/GoogleSignIn'
-import { Avatar, STARTER_AVATARS } from '../kit'
-import { AvatarPicker } from './AvatarPicker'
+import { Avatar } from '../kit'
+import { CharacterPicker, OwnName } from './Character'
 import { squarePhoto } from './squarePhoto'
-import { nameError, saveProfile } from './deps'
+import { nameError, saveProfile, useAppData } from './deps'
 import { Page, PegTrack } from './parts'
-
-export const NAME_MIN = 2
-export const NAME_MAX = 16
+import type { Who } from './who'
 
 export function BrandMark({ size = 88 }: { size?: number }) {
   return (
@@ -23,61 +21,63 @@ export function BrandMark({ size = 88 }: { size?: number }) {
   )
 }
 
-/** First run: name and avatar. `next` is where to go afterwards, for example a room link. */
+/**
+ * First run: who somebody is. `next` is where to go afterwards, for example a room link.
+ * Also for a player from before everybody was somebody, who still has an animal or a suit: everything else of theirs stays.
+ */
 export function Welcome({ next, continueText }: { next: string; continueText?: string }) {
-  const [name, setName] = useState('')
-  const [avatar, setAvatar] = useState(() => `preset:${STARTER_AVATARS[Math.floor(Math.random() * STARTER_AVATARS.length)].id}`)
+  const before = useAppData().profile
+  const [who, setWho] = useState<Who>({ name: '', avatar: '' })
   const [tried, setTried] = useState(false)
   const [googleId, setGoogleId] = useState<string | null>(null)
-  const error = nameError(name)
+  const go = continueText ?? (before ? 'Carry on' : 'Start playing')
+  const error = who.avatar ? nameError(who.name) : 'Pick somebody first.'
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
     setTried(true)
     if (error) return
-    saveProfile({ name: name.trim(), avatar, ...(googleId ? { googleId } : {}) })
+    saveProfile({ name: who.name.trim(), avatar: who.avatar, ...(googleId ? { googleId } : {}) })
     location.hash = next
   }
 
   // Google only fills in the form; nothing is saved until Start playing.
   const fromGoogle = useCallback(async (g: GoogleResult) => {
     setGoogleId(g.id)
-    if (g.name) setName(g.name)
+    // The name goes with a picture of their own; the family come with theirs.
+    if (g.name) setWho(w => (w.avatar ? w : { ...w, name: g.name! }))
     if (!g.picture) return
     try {
       const res = await fetch(g.picture, { credentials: 'omit', referrerPolicy: 'no-referrer' })
       const blob = await res.blob()
       if (!res.ok || !blob.type.startsWith('image/')) return
-      setAvatar(await squarePhoto(blob))
-    } catch { /* keep the preset */ }
+      const avatar = await squarePhoto(blob)
+      setWho(w => ({ name: g.name || w.name, avatar }))
+    } catch { /* they can still pick somebody */ }
   }, [])
 
   return (
     <Page className="welcome">
-      <div className="brand">
-        <BrandMark />
-        <h1>Cribbage</h1>
-        <p className="dim">Play with friends, phone to phone. No account needed.</p>
-      </div>
-      <PegTrack filled={0} total={24} />
-      {googleId
-        ? <p className="note">Signed in with Google. Check your name and picture, then press {continueText ?? 'Start playing'}. Games and stats stay on this phone.</p>
-        : <GoogleSignIn onSignIn={fromGoogle} />}
-      <form className="stack" onSubmit={submit} noValidate>
-        <div className="avatar-preview"><Avatar profile={{ name: name || '?', avatar }} size={88} ring="var(--green)" /></div>
-        <div>
-          <label className="field-label" htmlFor="name">Your name</label>
-          <input
-            id="name" className="field" value={name} maxLength={NAME_MAX} autoComplete="nickname" enterKeyHint="done"
-            placeholder="How friends will see you" onChange={e => setName(e.target.value)}
-            aria-invalid={tried && !!error} aria-describedby="name-help"
-          />
-          <p id="name-help" className={tried && error ? 'field-error' : 'dim small'} style={{ marginTop: 6 }}>
-            {tried && error ? error : `${NAME_MIN} to ${NAME_MAX} characters. You can change it later.`}
-          </p>
+      {before
+        ? <div className="brand">
+          <Avatar profile={before} size={88} />
+          <h1>Who are you?</h1>
+          <p className="dim">Everybody at the table is somebody now. Pick one of the family and take their name, or make your own picture. Your games, stats, friends and badges all stay, {before.name}.</p>
         </div>
-        <AvatarPicker name={name || '?'} value={avatar} onChange={setAvatar} />
-        <button className="btn primary big wide" type="submit">{continueText ?? 'Start playing'}</button>
+        : <div className="brand">
+          <BrandMark />
+          <h1>Cribbage</h1>
+          <p className="dim">Play with friends, phone to phone. No account needed.</p>
+        </div>}
+      <PegTrack filled={0} total={24} />
+      {!before && (googleId
+        ? <p className="note">Signed in with Google. Check who you are, then press {go}. Games and stats stay on this phone.</p>
+        : <GoogleSignIn onSignIn={fromGoogle} />)}
+      <form className="stack" onSubmit={submit} noValidate>
+        <CharacterPicker value={who} onChange={setWho} />
+        <OwnName value={who} onChange={setWho} tried={tried} />
+        {tried && !who.avatar && <p className="field-error" role="alert">{error}</p>}
+        <button className="btn primary big wide" type="submit">{go}</button>
       </form>
       <p className="dim small" style={{ textAlign: 'center' }}><a href="./privacy.html" style={{ color: 'inherit', textDecoration: 'underline' }}>Privacy policy</a></p>
     </Page>

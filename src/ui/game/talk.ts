@@ -4,7 +4,7 @@ import type { GameConfig, GameView, Mate, SeatInfo } from '../../engine/types'
 import { spoken, type Moment, type SpokenLine, type VsSide } from './Moments'
 import { TRIO_ENDS, TRIOS } from './trios'
 import {
-  CAST, DOUBLE_SKUNKED_LINES, HELLO_LINES, isCast, LOST_LINES, NO_BEANS, pick, SKUNKED_LINES, voiceOf, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES,
+  CAST, DOUBLE_SKUNKED_LINES, HELLO_LINES, isCast, LOST_LINES, NO_BEANS, pick, SKUNKED_LINES, TRIO_CAST, voiceOf, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES,
   type CastId, type Line, type VoiceId,
 } from './voices'
 
@@ -135,6 +135,54 @@ export const BANTER: Record<string, [Exchange, Exchange]> = {
     ['Nobody takes points at my table.', 'Then nobody had better miss any.'],
     ['Glasses on, Richard? Shame.', 'Clean ones. I see every point.'],
   ],
+  'alex|camandbert': [
+    ['Did somebody leave the cheese out?', "No. That's us."],
+    ['Nice hat. We have one each.', 'Mine has more dinner in it.'],
+  ],
+  'rachel|camandbert': [
+    ['I have a plan for you two.', 'We have a Cheddar. It lasts longer.'],
+    ['You look organised. It worries us.', 'I made a list. You are on it.'],
+  ],
+  'jack|camandbert': [
+    ['Which one of you is playing?', 'Whoever is winning.'],
+    ['Your hair has been out in the wind.', 'So has your shop, by the smell.'],
+  ],
+  'adam|camandbert': [
+    ['You two smile a lot.', 'It is the cheese. Try some.'],
+    ['Say cheese, Adam.', 'Cheese.'],
+  ],
+  'simon|camandbert': [
+    ['What are your qualifications?', 'Nine generations and a slicer.'],
+    ['Is that a degree in cheese?', 'It covers most things.'],
+  ],
+  'helena|camandbert': [
+    ['Did you two wipe your feet?', 'Yes, Helena. All eight of them.'],
+    ['We brought you a nice Stilton.', 'How kind. Leave it outside.'],
+  ],
+  'richard|camandbert': [
+    ['One score between the two of you?', 'We share everything. Even the blame.'],
+    ['Want us to keep count, Richard?', 'I would sooner ask the cheese.'],
+  ],
+  'themuggins|camandbert': [
+    ['I can smell a missed point.', 'That is not what you can smell.'],
+    ['Hands off the cheese, thief.', 'I only take what is left on the board.'],
+  ],
+}
+
+/**
+ * Two people at one table playing as the same person. Two exchanges before a game, whichever of them opens, and one
+ * after it: the winner speaks and the other one answers.
+ */
+export const SELF: Record<CastId, { before: [Exchange, Exchange]; after: Exchange }> = {
+  alex: { before: [['That is my hat.', 'I think you will find it is mine.'], ['Good looking table, this.', 'I was about to say that.']], after: ['Well played, me.', 'I let me win.'] },
+  rachel: { before: [['I know exactly what you are planning.', 'I know that you know.'], ['Whose photo goes on the wall?', 'Mine. It is the better one.']], after: ['My plan beat my plan.', 'I will be having words with myself.'] },
+  jack: { before: [['Nice curls.', 'Thanks. Grew them myself.'], ['I will be quick.', 'I will be quicker.']], after: ['Too fast for myself.', 'I did not see me coming.'] },
+  adam: { before: [['Excited?', 'Beside myself.'], ['You look cheerful.', 'So do you.']], after: ['I beat me. Hooray.', 'I am happy for me.'] },
+  simon: { before: [['I have read your notes.', 'I wrote your notes.'], ['One of us is the better student.', 'We sat next to each other.']], after: ['Top of a class of two.', 'I copied the wrong answers.'] },
+  helena: { before: [['What a sensible face you have, dear.', 'I was thinking the same about yours.'], ['After you, dear.', 'No, no. After you, dear.']], after: ['Well played, dear. Both of us.', 'I brought myself up very well.'] },
+  richard: { before: [['I shall keep count.', 'I have already started.'], ['Are you any good?', 'Not as good as I was.']], after: ['I taught me everything I know.', 'I should have kept something back.'] },
+  themuggins: { before: [['What is yours is mine.', 'What is mine is also mine.'], ['Empty your pockets.', 'You first.']], after: ['I robbed myself blind.', 'I never saw a thing. I was busy.'] },
+  camandbert: { before: [['There are four of us now.', 'We will need more cheese.'], ['Which one are you?', 'We were hoping you knew.']], after: ['We won. And we lost. Busy day.', 'Same time tomorrow, us.'] },
 }
 
 /**
@@ -170,10 +218,24 @@ export const AFTER: Record<string, [Exchange, Exchange]> = {
   'helena|richard': [['Same as always, dear.', 'I am grumbling already.'], ['I won! Did you see that, Helena?', 'I did, dear. I let you.']],
   'helena|themuggins': [['Off you go now. Mind the step.', 'Beaten by good manners. The shame.'], ['So kind of you to leave me those.', 'You are welcome. It will not happen twice.']],
   'richard|themuggins': [['Not a single point went missing.', 'I checked. He is right. Sadly.'], ['You missed one, Richard. Then another.', 'My glasses were steamed up.']],
+  'alex|camandbert': [['Two of you, one of me. Never close.', 'We were outnumbered.'], ['Hats off to us. Both of them.', 'Mine is staying on.']],
+  'rachel|camandbert': [['Crossed off the list. Both of you.', 'Can we keep the list?'], ['Your plan had holes. Like the Swiss.', 'I am planning a rematch.']],
+  'jack|camandbert': [['One of me was plenty.', 'Two of us was not enough.'], ['We took our time. Cheese does.', 'I could have aged a Cheddar.']],
+  'adam|camandbert': [['I won. Cheese.', 'That was nearly a grin, Bert.'], ['Cheer up. Have some Edam.', 'I am cheerful. No, thank you.']],
+  'simon|camandbert': [['A pass with merit. For me.', 'We never did like exams.'], ['Nine generations beat one certificate.', 'I shall be reading up on cheese.']],
+  'helena|camandbert': [['Never mind, dears. Lovely manners.', 'Thank you, Helena. We practised.'], ['Sorry, Helena. Have a Stilton.', 'I have already opened a window.']],
+  'richard|camandbert': [['I kept count. You were behind.', 'We thought it looked far away.'], ['We counted it twice. Once each.', 'And you were both right. Twice.']],
+  'themuggins|camandbert': [['Your points and your Brie. Thank you.', 'He can keep the Brie.'], ['Check your pockets, Bert. We won.', 'I did not touch a thing. Nearly.']],
 }
 
 const order = (id: CastId) => CAST.indexOf(id)
 const pairKey = (a: CastId, b: CastId) => (order(a) < order(b) ? `${a}|${b}` : `${b}|${a}`)
+/** What two people say before a game: the lines of that pair, or those of one person facing themselves. */
+const beforeOf = (a: CastId, b: CastId): [Exchange, Exchange] => (a === b ? SELF[a].before : BANTER[pairKey(a, b)])
+/** What the winner of two says, and the answer. */
+const afterOf = (won: CastId, lost: CastId): Exchange => (won === lost ? SELF[won].after : AFTER[pairKey(won, lost)][order(won) < order(lost) ? 0 : 1])
+/** These three have lines of their own as a three. */
+const isTrio = (ids: CastId[]) => new Set(ids).size === 3 && ids.every(id => TRIO_CAST.includes(id))
 
 interface Seated { seat: number; id: VoiceId }
 interface CastSeat { seat: number; id: CastId }
@@ -227,7 +289,7 @@ export const WITHOUT_BEANS: Record<string, string> = {
 const wording = (beans: boolean) => (beans ? (text: string) => text : (text: string) => WITHOUT_BEANS[text] ?? text)
 
 const trioOf = (seats: SeatInfo[], cast: CastSeat[]) =>
-  seats.length === 3 && cast.length === 3 && new Set(cast.map(x => x.id)).size === 3 ? [...cast].sort((a, b) => order(a.id) - order(b.id)) : null
+  seats.length === 3 && cast.length === 3 && isTrio(cast.map(x => x.id)) ? [...cast].sort((a, b) => order(a.id) - order(b.id)) : null
 
 /**
  * What is said before the first cut. Three of the people at a table for three all speak, with the lines of that three.
@@ -240,16 +302,19 @@ export function openingLines(seats: SeatInfo[], gameId: string, beans = true): L
   const cast = castOf(here)
   const trio = trioOf(seats, cast)
   if (trio) return TRIOS[trio.map(x => x.id).join('|')].map(([who, text]) => ({ ...trio.find(x => x.id === who)!, text: T(text) }))
-  const pairs = cast.flatMap((a, i) => cast.slice(i + 1).map(b => [a, b] as const)).filter(([a, b]) => a.id !== b.id)
+  const twos = cast.flatMap((a, i) => cast.slice(i + 1).map(b => [a, b] as const))
+  // Two different people if there are any; otherwise somebody has sat down opposite themselves.
+  const mixed = twos.filter(([a, b]) => a.id !== b.id)
+  const pairs = mixed.length ? mixed : twos
   if (!pairs.length) {
     const alone = here.find(x => opponentOf(seats[x.seat]))
     return alone ? [{ ...alone, text: T(HELLO_LINES[alone.id][pick(gameId, 2)]) }] : null
   }
   const turn = pick(gameId, pairs.length * 2)
   const [p, q] = pairs[turn >> 1]
-  const [first, second] = order(p.id) < order(q.id) ? [p, q] : [q, p]
+  const [first, second] = order(p.id) <= order(q.id) ? [p, q] : [q, p]
   const which = turn & 1
-  const [opener, reply] = BANTER[pairKey(p.id, q.id)][which]
+  const [opener, reply] = beforeOf(p.id, q.id)[which]
   const [a, b] = which === 0 ? [first, second] : [second, first]
   return [{ ...a, text: T(opener) }, { ...b, text: T(reply) }]
 }
@@ -268,7 +333,9 @@ export function closingLines(seats: SeatInfo[], winner: number, skunks: number[]
   const here = seated(seats)
   const cast = castOf(here)
   const won = cast.find(x => x.seat === winner)
-  const rivals = won ? cast.filter(x => x.id !== won.id) : []
+  const others = won ? cast.filter(x => x.seat !== won.seat) : []
+  // Somebody else first: a winner only talks to themselves when there is nobody else to talk to.
+  const rivals = won && others.some(x => x.id !== won.id) ? others.filter(x => x.id !== won.id) : others
   const level = (s: number) => (s === winner ? 0 : Math.min(2, Math.max(0, skunks[s] ?? 0)))
   const worst = Math.max(0, ...seats.map((_, s) => level(s)))
 
@@ -276,7 +343,7 @@ export function closingLines(seats: SeatInfo[], winner: number, skunks: number[]
     const trio = trioOf(seats, cast)
     if (trio) return TRIO_ENDS[trio.map(x => x.id).join('|')][trio.indexOf(won)].map(([who, text]) => ({ ...trio.find(x => x.id === who)!, text: T(text) }))
     const lost = rivals[0]
-    const [boast, answer] = AFTER[pairKey(won.id, lost.id)][order(won.id) < order(lost.id) ? 0 : 1]
+    const [boast, answer] = afterOf(won.id, lost.id)
     return [{ ...won, text: T(boast) }, { ...lost, text: T(answer) }]
   }
 
@@ -352,9 +419,10 @@ const say = (p: Person, text: string, id: VoiceId, mySeats: number[]): SpokenLin
 
 /** Pairs of people with lines for each other, on different sides, in an order every phone agrees on. */
 function rivalsAt(people: Voiced[], ok: (a: Voiced, b: Voiced) => boolean) {
-  return people.flatMap((a, i) => people.slice(i + 1).map(b => [a, b] as const))
-    .filter(([a, b]) => a.side !== b.side && a.id !== b.id && ok(a, b))
-    .map(([a, b]) => (order(a.id) < order(b.id) ? [a, b] as const : [b, a] as const))
+  const twos = people.flatMap((a, i) => people.slice(i + 1).map(b => [a, b] as const)).filter(([a, b]) => a.side !== b.side && ok(a, b))
+  const mixed = twos.filter(([a, b]) => a.id !== b.id)
+  return (mixed.length ? mixed : twos)
+    .map(([a, b]) => (order(a.id) <= order(b.id) ? [a, b] as const : [b, a] as const))
     .sort(([a, b], [c, d]) => pairKey(a.id, b.id).localeCompare(pairKey(c.id, d.id)) || a.seat - c.seat || b.seat - d.seat)
 }
 
@@ -366,7 +434,7 @@ function threesAt(people: Voiced[], ok: (three: Voiced[]) => boolean = () => tru
   const out: Voiced[][] = []
   for (let i = 0; i < people.length; i++) for (let j = i + 1; j < people.length; j++) for (let k = j + 1; k < people.length; k++) {
     const three = [people[i], people[j], people[k]].sort((a, b) => order(a.id) - order(b.id))
-    if (new Set(three.map(p => p.id)).size === 3 && new Set(three.map(p => p.side)).size === 3 && ok(three)) out.push(three)
+    if (isTrio(three.map(p => p.id)) && new Set(three.map(p => p.side)).size === 3 && ok(three)) out.push(three)
   }
   const key = (three: Voiced[]) => trioKey(three) + three.map(p => `|${p.seat}`).join('')
   return out.sort((a, b) => key(a).localeCompare(key(b)))
@@ -395,7 +463,7 @@ export function tableOpening(t: Table, gameId: string, mySeats: number[], beans 
   const turn = pick(gameId, pairs.length * 2)
   const [first, second] = pairs[turn >> 1]
   const which = turn & 1
-  const [opener, reply] = BANTER[pairKey(first.id, second.id)][which]
+  const [opener, reply] = beforeOf(first.id, second.id)[which]
   const [a, b] = which === 0 ? [first, second] : [second, first]
   return [say(a, T(opener), a.id, mySeats), say(b, T(reply), b.id, mySeats)]
 }
@@ -432,11 +500,11 @@ export function tableClosing(t: Table, winner: number, skunks: number[], gameId:
       const three = threes[pick(gameId, threes.length)]
       return trioSays(three, TRIO_ENDS[trioKey(three)][three.indexOf(w)], mySeats, T)
     }
-    const rivals = losers.filter(p => p.id !== w.id)
+    const rivals = (losers.some(p => p.id !== w.id) ? losers.filter(p => p.id !== w.id) : [...losers])
       .sort((a, b) => pairKey(w.id, a.id).localeCompare(pairKey(w.id, b.id)) || a.seat - b.seat || Number(a.mate) - Number(b.mate))
     if (rivals.length) {
       const lost = rivals[pick(gameId, rivals.length)]
-      const [boast, answer] = AFTER[pairKey(w.id, lost.id)][order(w.id) < order(lost.id) ? 0 : 1]
+      const [boast, answer] = afterOf(w.id, lost.id)
       return [say(w, T(boast), w.id, mySeats), say(lost, T(answer), lost.id, mySeats)]
     }
   }

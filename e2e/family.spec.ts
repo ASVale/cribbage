@@ -169,7 +169,7 @@ test('the last opponent: unlocked by beating them all, plays muggins with a head
   // Before: his picture is not offered, and the looks that are won are locked.
   await page.getByRole('link', { name: 'Profile', exact: true }).click()
   await page.getByRole('button', { name: 'Edit' }).click()
-  await expect(page.getByRole('button', { name: 'Fox', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Richard', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'The Muggins' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: /^Skunk, locked/ }).click()

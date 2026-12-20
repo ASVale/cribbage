@@ -118,6 +118,7 @@ function cleanPerson(v: unknown): Mate | null {
   // A computer player's shuffle goes with who it is, so only a person's is taken from the wire.
   const shuffle = v.kind === 'human' ? cleanShuffle(v.shuffle) : null
   if (shuffle) seat.shuffle = shuffle
+  if (v.kind === 'human' && v.smelly === true) seat.smelly = true
   return seat
 }
 

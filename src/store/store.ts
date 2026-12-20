@@ -6,10 +6,11 @@ import {
   MAX_FRIENDS, MAX_RECORDS, cleanName, compactRecord, emptyData, isCompacted, nameError, presetFor, readData, readPicks,
   readRecord, readSettings, serialize, validAvatar, validDate,
 } from './persist'
-import { BOSS_ID, GUEST_ID, LADDER, beatenIn, type OpponentId } from '../ai/family'
+import { BOSS_ID, GUEST_ID, LADDER, SKUNKS_ID, beatenIn, type OpponentId } from '../ai/family'
 import { today } from './season'
 import { withTwelve } from './twelve'
 import { withBadges } from './badges'
+import { afterGame, SMELLY_GAMES } from './skunks'
 import type { AppData, DailyResult, FamilyProgress, Settings } from './types'
 
 /**
@@ -205,9 +206,11 @@ export function saveProfile(p: { name: string; avatar: string; googleId?: string
 
 export function updateSettings(patch: Partial<Settings>) {
   const d = getData()
+  // Only one hat fits: putting one on takes the other off.
+  const hats = patch.hat ? { boater: false } : patch.boater ? { hat: false } : {}
   let next: Settings
   try {
-    next = readSettings({ ...d.settings, ...patch })
+    next = readSettings({ ...d.settings, ...patch, ...hats })
   } catch {
     return
   }
@@ -313,20 +316,38 @@ export function addRecord(r: GameRecord) {
   const family = withBeaten(d.family, beatenIn(rec), rec.endedAt)
   // Beating Father Christmas for the first time puts his hat on straight away. It can be taken off under Profile.
   const hatWon = family.beaten[GUEST_ID] !== undefined && d.family.beaten[GUEST_ID] === undefined
-  const settings = hatWon ? { ...d.settings, hat: true } : d.settings
+  // Only the owner's own games count, not one they passed the phone round for.
+  const skunks = d.profile && rec.seats[rec.mySeat]?.id === d.profile.id ? afterGame(d.skunks, rec) : d.skunks
+  // Anybody who beats Cam and Bert gets a hat. House rule. One hat at a time.
+  const boaterWon = skunks.beaten !== null && d.skunks.beaten === null
+  const settings = hatWon ? { ...d.settings, hat: true, boater: false } : boaterWon ? { ...d.settings, boater: true, hat: false } : d.settings
   const twelve = withTwelve(d.twelve, records, today())
-  commit(withBadges(compactOld({ ...d, settings, records, family, twelve }, FULL_RECORDS), rec.endedAt))
+  commit(withBadges(compactOld({ ...d, settings, records, family, skunks, twelve }, FULL_RECORDS), rec.endedAt))
 }
 
 /** Marks opponents as beaten. The first time stands; the last opponent only counts once the family has all been beaten. */
 function withBeaten(family: FamilyProgress, ids: OpponentId[], at: number): FamilyProgress {
   let next = family
   for (const id of ids) {
+    // Cam and Bert are kept on their own (store/skunks.ts).
+    if (id === SKUNKS_ID) continue
     if (id === BOSS_ID) {
       if (next.boss === null && bossUnlocked(next)) next = { ...next, boss: at }
     } else if (next.beaten[id] === undefined) next = { ...next, beaten: { ...next.beaten, [id]: at } }
   }
   return next
+}
+
+/** The scene in the shop has been watched, or skipped. */
+export function skunkSceneSeen() {
+  const d = getData()
+  if (d.skunks.scene !== null) commit({ ...d, skunks: { ...d.skunks, scene: null } })
+}
+
+/** Leaves the shop without beating anybody, and smells for the next few games. Only when they have offered it. */
+export function wearItHome() {
+  const d = getData()
+  if (d.skunks.stunk?.wear) commit({ ...d, skunks: { ...d.skunks, stunk: null, scene: null, smelly: SMELLY_GAMES } })
 }
 
 /** True once everyone on the ladder has been beaten: the last opponent can be played. */
@@ -460,11 +481,12 @@ export function recoverCorrupt(): { ok: true; added: number } | { ok: false } {
     for (const k of Object.keys(b)) out[k] = out[k] === undefined ? b[k] : Math.min(out[k], b[k])
     return out
   }
+  const early = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.min(a, b))
   const family: FamilyProgress = {
     beaten: first(d.family.beaten, old.family.beaten),
-    boss: d.family.boss === null ? old.family.boss : old.family.boss === null ? d.family.boss : Math.min(d.family.boss, old.family.boss),
+    boss: early(d.family.boss, old.family.boss),
   }
-  commit(withBadges(compactOld({ ...d, profile, records, friends, daily, family, badges: first(d.badges, old.badges), twelve: first(d.twelve, old.twelve) }, FULL_RECORDS)))
+  commit(withBadges(compactOld({ ...d, profile, records, friends, daily, family, skunks: { ...d.skunks, beaten: early(d.skunks.beaten, old.skunks.beaten), visits: Math.max(d.skunks.visits, old.skunks.visits) }, badges: first(d.badges, old.badges), twelve: first(d.twelve, old.twelve) }, FULL_RECORDS)))
   if (storageOk) dropCorrupt()
   return { ok: true, added }
 }

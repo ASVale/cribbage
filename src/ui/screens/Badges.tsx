@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { BADGES, evaluateBadges, unlockedBy, type BadgeDef } from '../../store/badges'
+import { evaluateBadges, shownBadges, unlockedBy, type BadgeDef } from '../../store/badges'
 import { useCribName } from '../cribName'
 import { Medal } from '../kit/Medal'
 import { useAppData } from './deps'
@@ -35,14 +35,15 @@ function BadgeRow({ b, at, progress }: { b: BadgeDef; at: number | undefined; pr
 export function Badges() {
   const data = useAppData()
   const { progress } = useMemo(() => evaluateBadges(data.records, data.daily, data.family), [data.records, data.daily, data.family])
-  const earned = BADGES.filter(b => data.badges[b.id] !== undefined).sort((a, b) => data.badges[b.id] - data.badges[a.id])
-  const rest = BADGES.filter(b => data.badges[b.id] === undefined)
+  const shown = shownBadges(data.badges)
+  const earned = shown.filter(b => data.badges[b.id] !== undefined).sort((a, b) => data.badges[b.id] - data.badges[a.id])
+  const rest = shown.filter(b => data.badges[b.id] === undefined)
   return (
     <Page>
       <TopBar title="Badges" back="#/stats" />
       <div className="panel badge-count">
         <Medal earned size={48} />
-        <p><b className="num">{earned.length}</b> of <span className="num">{BADGES.length}</span> earned</p>
+        <p><b className="num">{earned.length}</b> of <span className="num">{shown.length}</span> earned</p>
       </div>
       {earned.length > 0 && (
         <Section title="Earned">
@@ -61,11 +62,12 @@ export function Badges() {
 /** A link to the badges, with how many are earned. For the stats and profile screens. */
 export function BadgesLink() {
   const { badges } = useAppData()
-  const n = BADGES.filter(b => badges[b.id] !== undefined).length
+  const shown = shownBadges(badges)
+  const n = shown.filter(b => badges[b.id] !== undefined).length
   return (
     <a className="list-row" href="#/badges">
       <Medal earned={n > 0} size={36} />
-      <span className="grow"><span className="row-title">Badges</span><span className="row-sub">{n} of {BADGES.length} earned</span></span>
+      <span className="grow"><span className="row-title">Badges</span><span className="row-sub">{n} of {shown.length} earned</span></span>
     </a>
   )
 }

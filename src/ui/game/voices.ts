@@ -1,4 +1,4 @@
-import { BOSS_ID, FAMILY_IDS, GUEST_ID, isFamilyId, opponentOf, type OpponentId } from '../../ai/family'
+import { BOSS_ID, FAMILY_IDS, isOpponentId, opponentOf, SKUNKS_ID, type OpponentId } from '../../ai/family'
 import type { SeatInfo } from '../../engine/types'
 
 /**
@@ -8,8 +8,10 @@ import type { SeatInfo } from '../../engine/types'
  * This file is public along with the rest of the code: keep it kind, first names only, nothing private.
  */
 export const VOICE_IDS = FAMILY_IDS
-/** Everyone with lines for whoever they sit down with: the family, and The Muggins. */
-export const CAST = [...FAMILY_IDS, BOSS_ID] as const
+/** Everyone with lines for whoever they sit down with: the family, The Muggins, and Cam and Bert, who speak as one. */
+export const CAST = [...FAMILY_IDS, BOSS_ID, SKUNKS_ID] as const
+/** Those with lines of their own for every three. At a table with Cam and Bert two people trade the lines of that pair. */
+export const TRIO_CAST: readonly string[] = [...FAMILY_IDS, BOSS_ID]
 export type CastId = (typeof CAST)[number]
 export const isCast = (id: string): id is CastId => (CAST as readonly string[]).includes(id)
 /** Everyone who can speak: the drawn people, and the one who turns up once they have all been beaten. */
@@ -26,6 +28,7 @@ export const VOICE_STYLE: Record<VoiceId, { pitch: number; rate: number }> = {
   richard: { pitch: 0.65, rate: 0.95 },
   themuggins: { pitch: 1.4, rate: 1.1 },
   santa: { pitch: 0.6, rate: 0.9 },
+  camandbert: { pitch: 0.9, rate: 1 },
 }
 
 /** Said by the winner on the result screen, when there are no lines for the people at the table (see AFTER). */
@@ -39,6 +42,7 @@ export const WIN_LINES: Record<VoiceId, [string, string]> = {
   richard: ["Experience, that's all it is.", "And that's why I keep count."],
   themuggins: ['Finders keepers.', 'Every point counts. Mostly mine.'],
   santa: ['Ho ho ho! Better luck next year.', 'I do this every Christmas.'],
+  camandbert: ['Nine generations. Still got it.', 'Hard cheese.'],
 }
 
 /** Said by a computer opponent before the first cut, when nobody at the table has an exchange with them. */
@@ -52,6 +56,7 @@ export const HELLO_LINES: Record<VoiceId, [string, string]> = {
   richard: ["I'll keep count. You keep up.", 'Pay attention. You might learn something.'],
   themuggins: ['Miss a point. Go on. I dare you.', 'You beat the family. I only want your points.'],
   santa: ['Ho ho ho! One quick game, then I must fly.', 'I know who has been counting properly.'],
+  camandbert: ['Evening. Cam. And Bert.', 'Two heads, one hand. Your cut.'],
 }
 
 /** Said by somebody who lost without being skunked, in a game where somebody else was, and by a computer opponent who lost. */
@@ -65,6 +70,7 @@ export const LOST_LINES: Record<VoiceId, string> = {
   richard: "Beginner's luck.",
   themuggins: 'You counted every one. No fun at all.',
   santa: 'Well played. You are on the nice list.',
+  camandbert: 'And we had the crackers out and everything.',
 }
 
 /** Said by a skunked player. */
@@ -78,6 +84,7 @@ export const SKUNKED_LINES: Record<VoiceId, string> = {
   richard: 'I was testing you.',
   themuggins: 'Robbed! Me! The cheek of it.',
   santa: 'Not a word of this to the reindeer.',
+  camandbert: 'Skunked? That is our job.',
 }
 
 /** Said by a player who was skunked twice over. */
@@ -91,6 +98,7 @@ export const DOUBLE_SKUNKED_LINES: Record<VoiceId, string> = {
   richard: 'Nobody saw that. Nobody.',
   themuggins: 'Twice robbed. I shall be writing to someone.',
   santa: 'Straight to the naughty list with me.',
+  camandbert: 'A double skunk. That is just us, that is.',
 }
 
 /** Said by the winner of a game somebody was skunked in. {name} is the player who was skunked. */
@@ -104,6 +112,7 @@ export const WIN_SKUNK_LINES: Record<VoiceId, string> = {
   richard: 'A skunk, {name}. Count it and weep.',
   themuggins: 'A skunk, {name}! You did half my job for me.',
   santa: 'Ho ho ho! A skunk for {name} this year.',
+  camandbert: 'A skunk, {name}. We smelt that from here.',
 }
 
 /** Said by the winner of a game somebody was skunked twice over in. */
@@ -117,6 +126,7 @@ export const WIN_DOUBLE_LINES: Record<VoiceId, string> = {
   richard: 'A double skunk, {name}. In all my years.',
   themuggins: 'Double skunk, {name}! I did not need to steal.',
   santa: 'A double skunk, {name}! Coal, I am afraid.',
+  camandbert: 'A double skunk, {name}. Fetch the peg, Bert.',
 }
 
 /** Said by an opponent when someone else counts 20 or more. */
@@ -130,6 +140,7 @@ export const BIG_HAND_LINES: Record<VoiceId, string> = {
   richard: 'In my day we called that luck.',
   themuggins: 'All that, and none left for me?',
   santa: 'Somebody has been very good this year.',
+  camandbert: 'Now that is a well kept hand.',
 }
 
 export interface Line { seat: number; id: VoiceId; text: string }
@@ -140,7 +151,7 @@ export function voiceOf(s: SeatInfo | undefined): VoiceId | null {
   if (s.kind === 'bot') return opponentOf(s)?.id ?? null
   if (!s.avatar.startsWith('preset:')) return null
   const id = s.avatar.slice(7)
-  return id === BOSS_ID || id === GUEST_ID || isFamilyId(id) ? id : null
+  return isOpponentId(id) ? id : null
 }
 
 /** Same on every phone in the game, and different from one game to the next. */

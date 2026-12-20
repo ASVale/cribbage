@@ -34,6 +34,7 @@ export function netDeps(): NetDeps {
   return {
     profile: data.profile as PlayerProfile,
     shuffle: () => getData().settings.shuffleStyle,
+    smelly: () => getData().skunks.smelly > 0,
     turn: data.settings.turn,
     dailyPicks,
     onPeer: (p, daily) => updatePeer(p, daily),

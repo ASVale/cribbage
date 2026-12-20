@@ -16,6 +16,8 @@ export interface BadgeDef {
   how: string
   /** Not named in the list until it is earned. */
   secret?: true
+  /** Left out of the list and of the number to earn, until it is earned. */
+  hidden?: true
 }
 
 export const BADGES: BadgeDef[] = [
@@ -43,10 +45,14 @@ export const BADGES: BadgeDef[] = [
   { id: 'daily-best-10', title: 'Good thrower', how: 'Find the best throw in 10 daily hands.' },
   { id: 'family', title: 'Head of the table', how: 'Beat every member of the family.' },
   { id: 'beat-muggins', title: 'Caught red-handed', how: 'Beat the one who waits behind the family.', secret: true },
+  { id: 'beat-skunks', title: 'Fresh air', how: 'Beat Cam and Bert at their own counter.', hidden: true },
   { id: 'christmas', title: 'Christmas cribbage', how: 'Finish a game between 1 December and 5 January.' },
   { id: 'beat-santa', title: 'On the nice list', how: 'Beat Father Christmas. He visits in December.' },
   { id: 'twelve-days', title: 'Twelve days', how: 'Do all twelve days of cribbage in one Christmas.' },
 ]
+
+/** The badges a player can see: every one except the hidden ones they do not have. */
+export const shownBadges = (badges: Record<string, number>) => BADGES.filter(b => !b.hidden || badges[b.id] !== undefined)
 
 export interface BadgeFacts {
   /** Badge id, to when it was earned. */
@@ -58,10 +64,12 @@ export interface BadgeFacts {
 const COMEBACK = 30
 
 /** Everything earned by these games, daily hands and family progress. A daily play-out is not a game. */
-export function evaluateBadges(records: GameRecord[], daily: Record<string, DailyResult>, family: FamilyProgress, now: number = Date.now(), twelve: Record<string, number> = {}): BadgeFacts {
+export function evaluateBadges(records: GameRecord[], daily: Record<string, DailyResult>, family: FamilyProgress, now: number = Date.now(), twelve: Record<string, number> = {}, skunksBeaten: number | null = null): BadgeFacts {
   const earned: Record<string, number> = {}
   const earn = (id: string, at: number) => { if (earned[id] === undefined) earned[id] = at }
   const list = records.filter(r => r.mode !== 'daily').sort((a, b) => a.endedAt - b.endedAt || a.startedAt - b.startedAt)
+
+  if (skunksBeaten !== null) earn('beat-skunks', skunksBeaten)
 
   let wins = 0, games = 0, streak = 0, bestStreak = 0, mugs = 0
   for (const r of list) {
@@ -140,7 +148,7 @@ export function evaluateBadges(records: GameRecord[], daily: Record<string, Dail
 
 /** The saved badges plus anything newly earned. Returns the same object when nothing is new. */
 export function withBadges(d: AppData, now: number = Date.now()): AppData {
-  const { earned } = evaluateBadges(d.records, d.daily, d.family, now, d.twelve)
+  const { earned } = evaluateBadges(d.records, d.daily, d.family, now, d.twelve, d.skunks.beaten)
   const fresh = Object.keys(earned).filter(id => d.badges[id] === undefined)
   if (!fresh.length) return d
   const badges = { ...d.badges }
@@ -200,6 +208,7 @@ export function unlockedBy(id: string): string | null {
     ...CUT_CHOICES.filter(u => u.needs === id).map(u => `the ${u.label.toLowerCase()} cut`),
   ]
   if (id === 'beat-santa') got.push('a Santa hat for your picture')
+  if (id === 'beat-skunks') got.push('a boater for your picture')
   if (got.length < 3) return got.length ? got.join(' and ') : null
   return `${got.slice(0, -1).join(', ')} and ${got[got.length - 1]}`
 }

@@ -1,15 +1,17 @@
 import { lazy, Suspense, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
 import type { PlayerProfile, Players } from '../engine/types'
 import { whenIdle } from './idle'
-import { Avatar, Icon, Sheet, type IconName } from './kit'
+import { Avatar, Icon, Sheet } from './kit'
 import { getActive, netDeps, onActiveChange, setActive } from './screens/active'
 import { codeFromUrl, dateKey, friendFromUrl, getData, joinSession, openInbox, useAppData } from './screens/deps'
 import { Home } from './screens/Home'
 import { go } from './screens/parts'
+import { TABS } from './screens/places'
 import { guardStart, StartGuard } from './screens/StartGuard'
-import { Toaster } from './screens/toast'
+import { toast, Toaster } from './screens/toast'
 import { applyUpdate, onUpdateChange, updateWaiting } from './screens/update'
 import { Welcome } from './screens/Welcome'
+import { isSomebody } from './screens/who'
 import { isStored, syncBadges } from '../store/store'
 import './screens/screens.css'
 
@@ -47,6 +49,8 @@ const BoardSetup = screenOf(() => import('./scoreboard/BoardSetup'), 'BoardSetup
 const PlayBoard = screenOf(() => import('./scoreboard/PlayBoard'), 'PlayBoard', false)
 const Cup = screenOf(() => import('./screens/Cup'), 'Cup', false)
 const Twelve = screenOf(() => import('./screens/Twelve'), 'Twelve', false)
+const SkunkGate = screenOf(() => import('./skunk/SkunkGate'), 'SkunkGate', false)
+const Escape = screenOf(() => import('./skunk/Stunk'), 'Escape', false)
 
 const readHash = () => location.hash.replace(/^#\/?/, '')
 function useHash() {
@@ -62,13 +66,6 @@ export function routeIncomingLink() {
   if (code) history.replaceState(null, '', `${location.pathname}${location.search}#/join/${code}`)
 }
 
-const TABS: { path: string; label: string; icon: IconName }[] = [
-  { path: '', label: 'Home', icon: 'home' },
-  { path: 'daily', label: 'Daily', icon: 'daily' },
-  { path: 'friends', label: 'Friends', icon: 'friends' },
-  { path: 'stats', label: 'Stats', icon: 'stats' },
-  { path: 'profile', label: 'Profile', icon: 'profile' },
-]
 const TAB_OF: Record<string, string> = { badges: 'stats', league: 'friends', twelve: '', cup: '', new: '', board: '', online: '', join: '', history: 'stats', friend: 'friends', add: 'friends', rules: 'profile', install: 'profile' }
 
 function TabBar({ current, dailyDot }: { current: string; dailyDot: boolean }) {
@@ -97,6 +94,13 @@ export function App() {
   const session = useSyncExternalStore(onActiveChange, getActive)
   const update = useSyncExternalStore(onUpdateChange, updateWaiting)
   const [invite, setInvite] = useState<Invite | null>(null)
+  // Just let out: the skunks run off over the home screen.
+  const [freed, setFreed] = useState(false)
+  useEffect(() => {
+    if (!freed) return
+    const t = setTimeout(() => setFreed(false), 4000)
+    return () => clearTimeout(t)
+  }, [freed])
   const [route, ...rest] = hash.split('/')
   const param = decodeURIComponent(rest.join('/'))
   const inGame = route === 'game' || route === 'lobby' || (route === 'board' && param === 'play')
@@ -111,7 +115,12 @@ export function App() {
     const friend = (id: string) => getData().friends.find(f => f.id === id) ?? null
     // Connecting takes real work, so let the screen draw first.
     let close = () => {}
-    const cancel = whenIdle(() => { close = openInbox(profile, turn, i => setInvite(i), { friend }) })
+    const cancel = whenIdle(() => { close = openInbox(profile, turn, i => {
+      // Nobody gets out of Cam and Bert's shop by being asked to play somewhere else.
+      if (getData().skunks.stunk === null) return setInvite(i)
+      i.reply(false)
+      toast(`${i.from.name} asked you to play, but the smell got to them first.`)
+    }, { friend }) })
     return () => { cancel(); close() }
   }, [profile, turn, hasFriends, session, inGame])
 
@@ -128,7 +137,9 @@ export function App() {
     return () => cancel()
   }, [])
 
-  if (!data.profile) {
+  const { stunk, scene } = data.skunks
+  // Nobody yet, or a player from before everybody was somebody. Never in the middle of a game.
+  if (!data.profile || (!isSomebody(data.profile.avatar) && !inGame && stunk === null && scene === null)) {
     const next = hash && route !== 'welcome' ? `#/${hash}` : '#/'
     return (
       <div className="app">
@@ -138,10 +149,22 @@ export function App() {
     )
   }
 
+  // Skunked twice over: locked in until they win their way out. The game they are playing for it, and the result on the
+  // screen just now, are the only other things that show.
+  if ((stunk !== null || scene !== null) && !(route === 'game' && (session || scene === null))) {
+    return (
+      <div className="app is-stunk">
+        <Suspense fallback={null}><SkunkGate route={route} onFree={() => setFreed(true)} /></Suspense>
+        <StartGuard />
+        <Toaster />
+      </div>
+    )
+  }
+
   let screen
   switch (route) {
     case '': case 'welcome': screen = <Home />; break
-    case 'new': screen = param === 'family' ? <FamilyGame /> : <NewGame key={param} kind={param === 'bot' ? 'bot' : 'local'} />; break
+    case 'new': screen = param === 'family' || param === 'skunks' ? <FamilyGame key={param} first={param === 'skunks' ? 'camandbert' : undefined} /> : <NewGame key={param} kind={param === 'bot' ? 'bot' : 'local'} />; break
     case 'online': screen = <Online />; break
     case 'join': screen = <Online key={param} joinCode={param} />; break
     case 'lobby': screen = <LobbyRoute />; break
@@ -205,6 +228,7 @@ export function App() {
           </div>
         )}
       </Sheet>
+      {freed && <Suspense fallback={null}><Escape /></Suspense>}
       <StartGuard />
       <Toaster />
     </div>

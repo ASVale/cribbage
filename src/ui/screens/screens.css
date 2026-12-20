@@ -134,25 +134,16 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 36px;
 .google-button { min-height: 44px; display: flex; justify-content: center; }
 .or-divider { display: flex; align-items: center; gap: var(--s3); width: 100%; color: var(--text-dim); font-size: 14px; }
 .or-divider::before, .or-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
-.avatar-preview { display: flex; justify-content: center; }
-.avatar-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: var(--s2) 10px; }
-.avatar-choice {
-  aspect-ratio: 1; min-height: 48px; padding: 0; border: 0; border-radius: 50%; background: none; position: relative;
-  display: grid; place-items: center; transition: transform 120ms var(--ease);
-}
-.avatar-choice .avatar { width: 100% !important; height: 100% !important; }
-.avatar-choice[aria-pressed='true'] { transform: scale(1.06); }
 .avatar-secret { display: grid; place-items: center; border-radius: 50%; border: 2px dashed var(--line); background: var(--bg-deep); color: var(--text-dim); font-size: 26px; font-weight: 900; line-height: 1; cursor: default; user-select: none; }
 .avatar-secret:focus-visible { outline: 2px solid var(--green-hi); outline-offset: 2px; }
 .secret-tip { position: absolute; left: 0; right: 0; z-index: 3; display: flex; justify-content: center; pointer-events: none; animation: tip-in .14s ease-out; }
 .secret-tip > span { max-width: 100%; padding: 8px 12px; border-radius: 10px; background: #fffdf8; color: #1d1b19; font-size: 14px; font-weight: 700; line-height: 1.25; text-align: center; box-shadow: 0 4px 14px rgb(0 0 0 / .45); }
 .secret-tip-arrow { position: absolute; z-index: 3; width: 10px; height: 10px; margin-left: -5px; background: #fffdf8; transform: rotate(45deg); pointer-events: none; animation: tip-in .14s ease-out; }
 @keyframes tip-in { from { opacity: 0; } }
-.avatar-choice[aria-pressed='true']::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid var(--green-hi); }
 .avatar-photo { display: grid; place-items: center; background: var(--raised); color: var(--text-dim); border-radius: 50%; }
 
 /* Make your avatar */
-.maker-open { margin-bottom: var(--s3); }
+.maker-open { margin: var(--s3) 0; }
 .center-text { text-align: center; margin: 0; }
 .maker-top { display: flex; align-items: center; justify-content: center; gap: var(--s4); }
 .maker-photo { width: 92px; height: 92px; border-radius: 50%; object-fit: cover; }
@@ -384,3 +375,16 @@ button.who-main:focus-visible, .who-edit:focus-visible { outline: 3px solid var(
 .who-add { flex: none; margin-right: var(--s3); }
 .pairs-outcome { color: var(--green-hi); font-weight: 800; }
 .who-room .row-title { white-space: normal; }
+
+/* A way to play that nobody talks about, and what is left of a visit to the people behind it. */
+.mystery { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 2px dashed var(--line); background: var(--bg-deep); color: var(--text-dim); font-size: 24px; font-weight: 900; line-height: 1; }
+.smelly-tag { display: inline-block; margin-top: 6px; padding: 3px 12px; border-radius: 99px; border: 2px solid #8fbf35; background: #0f0e0d; font-size: 13px; font-weight: 800; }
+
+/* Who somebody is: a face with its name under it. */
+.who-grid { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2) var(--s1); }
+.who-pick {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; min-height: 92px; padding: 6px 0 4px; border: 0; border-radius: var(--r-md);
+  background: none; color: var(--text-dim); font-size: 13px; font-weight: 800; line-height: 1.15; text-align: center; overflow-wrap: anywhere;
+}
+.who-pick[aria-pressed='true'] { background: var(--raised); color: var(--text); box-shadow: 0 0 0 2px var(--green-hi); }
+.who-blank { width: 60px; height: 60px; }

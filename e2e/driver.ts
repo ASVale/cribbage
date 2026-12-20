@@ -2,6 +2,7 @@ import type { Browser, Page } from '@playwright/test'
 import { handCombos, matchSelection, pegCombos, comboKey } from '../src/engine/score'
 import type { Combo, Players } from '../src/engine/types'
 import { rankThrows } from '../src/ai/discard'
+import { emptyData, serialize } from '../src/store/persist'
 
 /** A phone-sized player in its own browser profile, driven only through what is on screen. */
 export interface Phone {
@@ -10,16 +11,20 @@ export interface Phone {
   smart?: boolean
 }
 
+/** Opens the app as somebody who has played before. `avatar` is one of the family; without it, a face made in the app. Call before the page loads. */
+export const enterAs = (page: Page, name: string, avatar?: string) => page.addInitScript(([k, v]) => { if (localStorage.getItem(k) === null) localStorage.setItem(k, v) }, [
+  'cribbage.data.v1',
+  serialize({ ...emptyData(), profile: { id: crypto.randomUUID(), name: name.slice(0, 16).trim(), avatar: avatar ? `preset:${avatar.toLowerCase()}` : 'preset:me1-12200000400' } }),
+] as const)
+
 export async function newPhone(browser: Browser, name: string, url: string, avatar?: string): Promise<Phone> {
   const context = await browser.newContext({ viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true })
   const page = await context.newPage()
   const phone: Phone = { page, name, errors: [], taps: 0, seen: new Set(), missed: '' }
   page.on('pageerror', e => phone.errors.push(String(e)))
   page.on('console', m => { if (m.type() === 'error' && !/WebSocket|ERR_|Failed to load resource/.test(m.text())) phone.errors.push(m.text()) })
+  await enterAs(page, name, avatar)
   await page.goto(url)
-  await page.locator('input').first().fill(name)
-  if (avatar) await page.getByRole('button', { name: avatar, exact: true }).click()
-  await page.locator('button[type=submit]').click()
   return phone
 }
 

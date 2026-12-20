@@ -4,13 +4,13 @@ import { lazy, Suspense, useRef, useState, type FormEvent } from 'react'
 import type { Settings } from '../../store/types'
 import { BoardStyles } from '../board/BoardStyles'
 import { Avatar, Icon, Sheet } from '../kit'
-import { AvatarPicker } from './AvatarPicker'
 import { BadgesLink } from './Badges'
+import { CharacterPicker, OwnName } from './Character'
 import { CardBackPicker, CutPicker, PegPicker, ShufflePicker } from './Looks'
 import { dateKey, nameError, exportBackup, importBackup, saveProfile, updateSettings, useAppData } from './deps'
 import { Page, Section, Segmented, Toggle, TopBar } from './parts'
 import { copy, toast } from './toast'
-import { NAME_MAX } from './Welcome'
+import { isOwnPicture, type Who } from './who'
 
 const DeckTry = lazy(() => import('./DeckTry').then(m => ({ default: m.DeckTry })))
 
@@ -55,6 +55,7 @@ export function Profile() {
           <Toggle icon="cards" label="Shake to shuffle" hint="Shake the phone, or tap the deck, before a cut and before you deal" checked={st.shuffle} onChange={shuffle => updateSettings({ shuffle })} />
           {inSeason() && <Toggle icon="palette" label="Christmas" hint="Snow, hats, crackers and Christmas games, until 5 January" checked={st.festive} onChange={festive => updateSettings({ festive })} />}
           {data.family.beaten[GUEST_ID] !== undefined && <Toggle icon="profile" label="Wear your Santa hat" hint="Won from Father Christmas. Shows on this phone." checked={st.hat} onChange={hat => updateSettings({ hat })} />}
+          {data.skunks.beaten !== null && <Toggle icon="profile" label="Wear your boater" hint="Won from Cam and Bert. Shows on this phone." checked={st.boater} onChange={boater => updateSettings({ boater })} />}
         </div>
         <div className="panel stack">
           <Segmented label="Animation speed" value={st.speed} onChange={speed => updateSettings({ speed })}
@@ -98,7 +99,7 @@ export function Profile() {
         <RelayFields turn={st.turn} />
       </details>
 
-      {editing && <EditSheet open onClose={() => setEditing(false)} />}
+      {editing && <WhoSheet open onClose={() => setEditing(false)} />}
       <RestoreSheet open={restoring} onClose={() => setRestoring(false)} />
     </Page>
   )
@@ -132,26 +133,22 @@ function RelayFields({ turn }: { turn: Settings['turn'] }) {
   )
 }
 
-function EditSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const data = useAppData()
-  const [name, setName] = useState(data.profile!.name)
-  const [avatar, setAvatar] = useState(data.profile!.avatar)
-  const err = nameError(name)
+function WhoSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { name, avatar } = useAppData().profile!
+  const [who, setWho] = useState<Who>({ name, avatar })
+  const err = nameError(who.name)
   const save = (e: FormEvent) => {
     e.preventDefault()
     if (err) return
-    saveProfile({ name: name.trim(), avatar })
-    toast('Profile saved')
+    saveProfile({ name: who.name.trim(), avatar: who.avatar })
+    toast(isOwnPicture(who.avatar) ? 'Profile saved' : `You are ${who.name}`)
     onClose()
   }
   return (
-    <Sheet open={open} onClose={onClose} title="Edit profile">
+    <Sheet open={open} onClose={onClose} title="Who are you?">
       <form className="stack" onSubmit={save}>
-        <div className="avatar-preview"><Avatar profile={{ name, avatar }} size={72} /></div>
-        <label><span className="field-label">Name</span>
-          <input className="field" value={name} maxLength={NAME_MAX} onChange={e => setName(e.target.value)} aria-invalid={!!err} /></label>
-        {err && <p className="field-error">{err}</p>}
-        <AvatarPicker name={name} value={avatar} onChange={setAvatar} />
+        <CharacterPicker value={who} onChange={setWho} legend="Pick somebody, and take their name" />
+        <OwnName value={who} onChange={setWho} tried />
         <button className="btn primary wide" type="submit" disabled={!!err}>Save</button>
       </form>
     </Sheet>

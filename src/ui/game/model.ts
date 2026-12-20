@@ -197,7 +197,7 @@ type ShuffleStyle = Settings['shuffleStyle']
 /** How each of the family shuffles when it is their deal. */
 const FAMILY_SHUFFLE: Record<string, ShuffleStyle> = {
   jack: 'wash', adam: 'overhand', simon: 'bridge', rachel: 'wash', helena: 'overhand', richard: 'bridge',
-  alex: 'bridge', themuggins: 'wash', santa: 'bridge',
+  alex: 'bridge', themuggins: 'wash', santa: 'bridge', camandbert: 'overhand',
 }
 const LEVEL_SHUFFLE: Record<string, ShuffleStyle> = { easy: 'overhand', medium: 'wash', hard: 'bridge' }
 

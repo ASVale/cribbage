@@ -1,4 +1,4 @@
-/** Everything the screens use from other modules, in one place. */
+/** Everything the screens use from other modules, in one place. Not the game screen: it is large, and would join the first download. */
 export {
   getData, subscribe, useAppData, saveProfile, updateSettings, addFriend, removeFriend, updatePeer,
   addRecord, saveDaily, nameError, exportBackup, importBackup, friendCode, parseFriendCode, friendUrl, friendFromUrl,
@@ -11,5 +11,4 @@ export {
 export { openInbox, sendInvite } from '../../net/invites'
 export { dailyHand, dateKey, FIRST_DAY, type DailyHand } from '../../daily/daily'
 export { rankThrows, type ThrowEval } from '../../ai/discard'
-export { GameScreen } from '../game/GameScreen'
 export { PlayingCard } from '../cards/PlayingCard'

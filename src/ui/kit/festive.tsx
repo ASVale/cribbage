@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { lookOf } from './look'
+import { boater, PEG, STINK, WON_BAND } from './skunks'
 
 const CREAM = '#fffdf8'
 
@@ -20,6 +22,17 @@ const crown: ReactNode = <g transform="rotate(-6)">
   <circle cx="-8.6" cy="2.2" r="1" fill="#ff4fa3" /><circle cx="0" cy="2.2" r="1" fill="#ff4fa3" /><circle cx="8.6" cy="2.2" r="1" fill="#ff4fa3" />
 </g>
 
+/** The boater won from Cam and Bert, around the same point. */
+const straw: ReactNode = <g transform="translate(0 17.8) rotate(-5) scale(1.3)" dangerouslySetInnerHTML={{ __html: boater(WON_BAND) }} />
+
+const wisp = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) scale(${s})">${STINK}</g>`
+const peg = (x: number, y: number, s: number) => `<g transform="translate(${x} ${y}) rotate(5) scale(${s})">${PEG}</g>`
+const REEK = wisp(12, 10, .46) + wisp(32, 4, .5) + wisp(52, 10, .46)
+/** A peg on the nose and a smell that can be seen: for somebody who wore it home. Over any picture, 64 by 64. */
+export const reek = (avatar: string): string => REEK + pegs(avatar)
+/** Just the peg, or one for each nose. */
+export const pegs = (avatar: string): string => (avatar === 'preset:camandbert' ? peg(20, 42, .85) + peg(44, 42, .85) : peg(32, 34, 1.15))
+
 /**
  * Where the crown of each drawn person's head is on the 64 by 64 picture, and how big their hat is: [x, y, size].
  * Big hair takes a bigger hat, set a little lower so the hair shows beneath it.
@@ -39,13 +52,17 @@ export const HEADS: Record<string, [number, number, number]> = {
 const MADE: [number, number, number] = [32, 13.4, 1]
 const OTHER: [number, number, number] = [32, 13, 1.06]
 
+/** Who is in a picture: a drawn person or the Muggins by id, 'made' for a face made in the app, or null for an animal, a suit, a photo or initials. */
+export const personIn = (avatar: string): string | null =>
+  !avatar.startsWith('preset:') ? null : HEADS[avatar.slice(7)] ? avatar.slice(7) : lookOf(avatar) ? 'made' : null
+
 /**
  * Something to wear, fitted to the head in the picture. `who` is a drawn person's id, 'made' for a face made in the app,
  * or null for any other picture. A person drawn in a hat of their own is drawn without it first (`bareArt`).
  */
-export function headwear(kind: 'hat' | 'crown', who: string | null): ReactNode {
+export function headwear(kind: 'hat' | 'crown' | 'boater', who: string | null): ReactNode {
   const [x, y, size] = who === null ? OTHER : who === 'made' ? MADE : HEADS[who] ?? MADE
-  return <g transform={`translate(${x} ${y}) scale(${size})`}>{kind === 'hat' ? hat : crown}</g>
+  return <g transform={`translate(${x} ${y}) scale(${size})`}>{kind === 'hat' ? hat : kind === 'crown' ? crown : straw}</g>
 }
 
 /** The paper crown from a cracker, worn the same way. */

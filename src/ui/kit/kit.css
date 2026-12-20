@@ -54,3 +54,10 @@
 .snow i { position: absolute; top: -12px; border-radius: 50%; background: #fff; animation: snow linear infinite; will-change: transform; }
 @keyframes snow { to { transform: translate(24px, calc(100vh + 24px)); } }
 @media (prefers-reduced-motion: reduce) { .snow { display: none; } }
+
+/* Somebody who wore it home: a peg on the nose, and a smell that can be seen. */
+.avatar-reek { overflow: visible; }
+.avatar-reek.is-live .rise { animation: reek-rise 2.2s linear infinite; }
+.avatar-reek.is-live g:nth-child(2) .rise { animation-delay: -.8s; }
+.avatar-reek.is-live g:nth-child(3) .rise { animation-delay: -1.5s; }
+@keyframes reek-rise { 0% { transform: translateY(12px); opacity: 0; } 25%, 60% { opacity: 1; } 100% { transform: translateY(-16px); opacity: 0; } }

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test } from './phones'
-import { step, type Phone } from './driver'
+import { enterAs, step, type Phone } from './driver'
 
 /** Reactions and celebrations, on the development gallery's fixed positions. Needs the dev server, so skipped against a published site. */
 test.skip(!!process.env.BASE_URL, 'uses the development gallery')
@@ -263,10 +263,8 @@ test('Easter egg: a hand worth nothing is nineteen', async ({ page }) => {
 
 test('Easter egg: keep tapping your own name', async ({ page }) => {
   await recordSpeech(page)
+  await enterAs(page, 'Alex', 'Alex')
   await page.goto('/')
-  await page.locator('input').first().fill('Alex')
-  await page.getByRole('button', { name: 'Alex', exact: true }).click()
-  await page.locator('button[type=submit]').click()
   const name = page.getByRole('heading', { name: 'Alex' })
   await name.click()
   await expect(page.locator('.hello .mood-hello')).toBeVisible()

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Avatar } from './Avatar'
 import { beanHatOn, type Decor } from './decor'
 
-const plain: Decor = { festive: false, hatId: null, crownId: null }
+const plain: Decor = { festive: false, hatId: null, crownId: null, boaterId: null, smellyId: null }
 const alex = { id: 'a1', name: 'Alex', avatar: 'preset:alex' }
 const rachel = { id: 'r1', name: 'Rachel', avatar: 'preset:rachel' }
 
