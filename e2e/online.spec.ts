@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './phones'
 import { isOver, newPhone, scoresOf, step, type Phone } from './driver'
 
 /** Complete games through the real app and the real public relays, one browser profile per player. */
@@ -54,7 +55,7 @@ async function openRoom(host: Phone) {
 }
 
 for (const players of [2, 3] as const) {
-  test(`${players} players finish an online game, with both a guest and the host reloading`, async ({ browser, baseURL }) => {
+  test(`${players} players finish an online game, with both a guest and the host reloading`, { tag: '@long' }, async ({ browser, baseURL }) => {
     test.setTimeout(600_000)
     const host = await newPhone(browser, 'Hosty', baseURL!, 'Alex')
     const code = await openRoom(host)
@@ -227,4 +228,24 @@ test('the host takes someone out of the room: the next person gets the seat, and
   await expect(host.page.locator('.who-row').filter({ hasText: 'Firsty' })).toBeVisible({ timeout: 20_000 })
   await expect(host.page.getByText('Room for 3 more')).toBeVisible()
   for (const p of [host, first, second]) expect(p.errors).toEqual([])
+})
+
+// A join on a slow network takes 4 to 15 seconds. The app used to start it again at 4 and 9 seconds, which lost it: the
+// guest was told there is no room with that code.
+test('a guest on a slow connection still gets into the room', async ({ browser, baseURL }) => {
+  const host = await newPhone(browser, 'Hosty', baseURL!)
+  const code = await openRoom(host)
+  const guest = await newPhone(browser, 'Slowy', baseURL!)
+  // Everything to and from the relays that introduce the phones is held back, both ways.
+  await guest.page.routeWebSocket(/^wss:/, ws => {
+    const relay = ws.connectToServer()
+    ws.onMessage(m => { setTimeout(() => relay.send(m), 1500) })
+    relay.onMessage(m => { setTimeout(() => ws.send(m), 1500) })
+  })
+  await guest.page.goto(`./#/join/${code}`)
+  await guest.page.reload()
+  const t0 = Date.now()
+  await expect(guest.page.getByRole('button', { name: /ready/i }).first()).toBeVisible({ timeout: 25_000 })
+  console.log(`slow guest in the lobby after ${Date.now() - t0} ms`)
+  await expect(host.page.locator('.who-row').filter({ hasText: 'Slowy' })).toBeVisible({ timeout: 10_000 })
 })

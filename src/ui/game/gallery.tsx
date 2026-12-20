@@ -12,11 +12,14 @@ import { Board } from '../board/Board'
 import { PlayingCard } from '../cards/PlayingCard'
 import { FIXTURES, fixtureSession, SEATS, SIX_SEATS } from './fixtures'
 import { GameScreen } from './GameScreen'
+import { keepMomentsUp } from './Moments'
 import { ShufflePanel } from './ShufflePanel'
 
 const params = new URLSearchParams(location.search)
 const f = params.get('f') ?? 'index'
 if (params.get('fast')) updateSettings({ speed: 'fast' })
+// `stay=1`: the versus screen and the perfect hand stay until tapped, so tests do not race their timers.
+if (params.get('stay')) keepMomentsUp(true)
 if (params.get('board')) updateSettings({ board: params.get('board') as Settings['board'] })
 if (params.get('four')) updateSettings({ fourColour: params.get('four') === '1' })
 if (params.get('family')) updateSettings({ familyDeck: params.get('family') === '1' })

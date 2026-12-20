@@ -10,7 +10,8 @@ import { scores, type BoardGame } from './model'
 const REACH = 40
 const LIFT = 46
 
-interface Grab { id: number; seat: number; peg: 0 | 1; x: number; y: number; left: number; top: number }
+/** `held` is where the peg is now. The state of the same name is what is drawn, and can be a movement behind. */
+interface Grab { id: number; seat: number; peg: 0 | 1; x: number; y: number; left: number; top: number; held?: Held }
 interface Held { seat: number; peg: 0 | 1; at: Pt; to: number; x: number; y: number }
 
 /** The board turned lengthways, as large as the space allows, with pegs that can be dragged. */
@@ -72,7 +73,7 @@ export function Stage({ game, colours, names, moves, speed, skunks, locked, onDr
     if (!g || g.id !== e.pointerId) return
     const x = e.clientX - g.left, y = e.clientY - g.top
     const gone = Math.hypot(x - g.x, y - g.y)
-    if (!held && gone < 6) return
+    if (!g.held && gone < 6) return
     // Hold the peg above the finger, rising as the drag begins.
     const px = Math.max(0, Math.min(w, x)), py = Math.max(0, Math.min(h, y - Math.min(LIFT, gone)))
     const at = toBoard(px, py)
@@ -81,14 +82,16 @@ export function Stage({ game, colours, names, moves, speed, skunks, locked, onDr
       const d = (p.x - at.x) ** 2 + (p.y - at.y) ** 2
       if (d < near) { near = d; to = s }
     })
-    if (held && held.to !== to) buzz('light')
-    setHeld({ seat: g.seat, peg: g.peg, at, to, x: px, y: py })
+    if (g.held && g.held.to !== to) buzz('light')
+    g.held = { seat: g.seat, peg: g.peg, at, to, x: px, y: py }
+    setHeld(g.held)
   }
   const end = (e: PointerEvent, drop: boolean) => {
-    if (grab.current?.id !== e.pointerId) return
+    const g = grab.current
+    if (g?.id !== e.pointerId) return
     grab.current = null
     setHeld(null)
-    if (drop && held) onDrop(held.seat, held.peg, held.to)
+    if (drop && g.held) onDrop(g.held.seat, g.held.peg, g.held.to)
   }
 
   const goal = held && toScreen(holes[held.seat][held.to])

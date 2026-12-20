@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, type Browser, type Page } from '@playwright/test'
+import { test } from './phones'
 
 /**
  * Google sign in on the first run screen, with Google's script replaced by a fake. Nothing reaches Google.

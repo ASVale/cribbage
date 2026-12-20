@@ -1,4 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, type Browser, type Page } from '@playwright/test'
+import { test } from './phones'
 import { isOver, step, type Phone } from './driver'
 
 /**
@@ -102,7 +103,7 @@ async function playUntil(phones: Phone[], done: () => Promise<boolean>, what: st
   throw new Error('Did not get there')
 }
 
-test('a game survives the guest and then the host losing their network', async ({ browser, baseURL }) => {
+test('a game survives the guest and then the host losing their network', { tag: '@long' }, async ({ browser, baseURL }) => {
   test.setTimeout(540_000)
   const host = await trackedPhone(browser, 'Hosty', baseURL!, 'Alex')
   await host.page.goto('./#/online')

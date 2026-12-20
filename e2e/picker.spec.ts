@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './phones'
 
 /** The picture list: seven people, five animals, four suits, and a locked ? that turns into the Muggins once he is beaten. */
 const KEY = 'cribbage.data.v1'

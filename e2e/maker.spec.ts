@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './phones'
 
 const choose = async (page: Page, ...choices: [string, string][]) => {
   for (const [tab, name] of choices) {

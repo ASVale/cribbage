@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './phones'
 
 /** The crib must never be taken for the hand counted before it. On the development gallery, so skipped against a published site. */
 test.skip(!!process.env.BASE_URL, 'uses the development gallery')
@@ -21,7 +22,8 @@ for (const size of [{ width: 390, height: 780 }, { width: 320, height: 568 }])
     expect(await fits()).toBe(true)
     // The button waits a moment after it appears, like every button that moves the game on.
     await page.waitForTimeout(700)
-    await page.getByRole('button', { name: 'Next: your crib' }).click()
+    // It also presses itself after four seconds, which a busy computer may reach before this tap.
+    await page.getByRole('button', { name: 'Next: your crib' }).click({ timeout: 4000 }).catch(() => {})
 
     // The crib: its own tray, label and colour, and an announcement.
     const panel = page.locator('.count-panel[data-count="crib"]')
@@ -71,13 +73,13 @@ test('three players: every hand in turn on the strip, then the crib', async ({ p
 
 test("somebody else's count: the cards of each combination are held up as it is scored", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
-  // The computer scores a combination every 1.5 seconds.
-  await page.goto('/src/ui/game/gallery.html?f=theirCount2&pause=1500')
+  // The computer scores a combination every 6 seconds: slower than in a game, so each can be looked at in turn.
+  await page.goto('/src/ui/game/gallery.html?f=theirCount2&pause=6000')
   await expect(page.locator('.count-title')).toContainText("Sam's hand")
   const up = page.locator('.count-panel .pc-selected')
   await expect(up).toHaveCount(0)
   // The first combination: its cards rise, and the row it made is marked.
-  await expect(page.locator('.tally-row')).toHaveCount(1)
+  await expect(page.locator('.tally-row')).toHaveCount(1, { timeout: 15_000 })
   const first = await page.locator('.tally-row .pc').count()
   await expect(up).toHaveCount(first)
   await expect(page.locator('.tally-row.is-fresh')).toHaveCount(1)
@@ -88,7 +90,7 @@ test("somebody else's count: the cards of each combination are held up as it is 
     return Math.min(...cards.filter(c => !c.on).map(c => c.top)) - Math.max(...cards.filter(c => c.on).map(c => c.top))
   }), { timeout: 1200 }).toBeGreaterThan(6)
   // The second: the marked row moves on, and only that combination's cards are up.
-  await expect(page.locator('.tally-row')).toHaveCount(2)
+  await expect(page.locator('.tally-row')).toHaveCount(2, { timeout: 15_000 })
   await expect(page.locator('.tally-row.is-fresh')).toHaveCount(1)
   await expect(page.locator('.tally-row').nth(1)).toHaveClass(/is-fresh/)
   await expect(up).toHaveCount(await page.locator('.tally-row').nth(1).locator('.pc').count())
@@ -148,7 +150,9 @@ for (const size of [{ width: 320, height: 568 }, { width: 375, height: 548 }, { 
       await note()
       const client = await page.context().newCDPSession(page)
       const x = box.x + box.width / 2, from = box.y + box.height - 12
-      for (let i = 0; i < 60 && (await listState(page)).more !== 'up'; i++) {
+      // The list counts as at its end from 2 px away, so one more drag after that takes it all the way.
+      for (let i = 0, atEnd = false; i < 60 && !atEnd; i++) {
+        atEnd = (await listState(page)).more === 'up'
         await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: from }] })
         for (let k = 1; k <= 6; k++) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: from - k * 6 }] })
         // The finger rests before it lifts, so the list stops where it was put and does not coast on.

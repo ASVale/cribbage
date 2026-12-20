@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-20, a guest on a slow connection gets into the room
+Asked for: the cause of "No room with that code" for a room that is open, fixed.
+- **Cause**, shown by holding back the relay messages of a guest on purpose: the app joined the room afresh at 4 and 9 seconds when nobody had answered. On a slow network a join takes longer than that, and the host goes on waiting for the one that was dropped and ignores the next for up to 23 seconds. With 1.3 seconds of delay each way one join took 4 to 5.5 seconds, and with the restarts up to 21, past the 15 at which the app gave up. The restarts came in with the rejoining fix of 2026-12-19.
+- **Fix** (`retryFinding` in `net/session.ts`): on a first visit to a room the join is left to finish, and hello is only said again to whoever is there. A page that was connected in that room before (removed, then Try again) still joins afresh, because there the host can hold the old connection. The search ends after 20 seconds, 15 before, so a wrong code takes five seconds longer to be told.
+- Checked over the real relays with 1.5 seconds of delay each way: 8 of 8 got in, in 6 to 7.5 seconds; with the old code 2 of 4. Removed and back in: 8 of 8.
+- Tests: `net/rejoin.test.ts` (a slow first join is left alone; back in a known room it is made afresh), `e2e/online.spec.ts` (a guest on a slow connection).
+- **Also fixed, found by the full run**: in Just the board a peg dragged and dropped quickly could land short of the finger (on 107 for 120), because the drop used the last position drawn, not the last one touched (`scoreboard/Stage.tsx`). New test in `e2e/board.spec.ts`.
+- Full run with all of this: 18 minutes on a quiet computer, 130 passed, 4 skipped (they need the live site or are switched off), and one passed on its second go, the peg above.
+- Not done: a page coming back to a room on a slow connection is still restarted, and can take more than one Try again. Not tried on a real phone.
+
+## 2026-12-19, a quick set of browser tests, and a faster full run
+Asked for: checks before publishing that take less time.
+- **Two commands**: `npm run e2e:quick` leaves out the 12 tests tagged `@long` (they play long games); `npm run e2e` runs all 134. Unit tests and the publish step are unchanged.
+- **Side by side** (`playwright.config.ts`): the computer is looked at for a second and one to five tests run at a time, fewer the busier it is (`workersFor`); those that open online rooms at most two at a time, so the public relays are not flooded. `WORKERS`, `ROOM_WORKERS` and `RETRIES` set it by hand. A failed test is run once more and listed as flaky if it then passes.
+- **Timing**: full run 56 minutes before, 33 after (four at a time, computer about half busy). Quick set about 4 minutes at five at a time on a quieter computer, 17 one at a time on one already 83% busy. Four at a time on that busy computer gave false failures, which is why the number is chosen at the start.
+- **Tests that raced a timer**: the gallery takes `stay=1`, which keeps the versus screen and the perfect hand up until tapped (`keepMomentsUp` in `Moments.tsx`, off in the app). The versus, perfect hand, count list and Santa hat tests wait for the thing itself instead of a fixed time.
+- **Phones are closed** (`e2e/phones.ts`): every spec takes `test` from there. It closes the phones a test opened, which before stayed open until the run ended.
+
 ## 2026-12-19, beans only with the bean hat, his nob in the daily hand, +1 and +2 on the board, a 31 that stays, and no jolt at a new deal
 Asked for: no beans falling while Alex is not wearing the bean hat; "nob" in place of "nobs" in the daily hand's explanation, with all text in UK English; quick +1 and +2 buttons in the board-only mode, for the pegging; a moment on a 31 before the game moves on; and the flash or stutter at the end of the crib gone.
 - **Beans** (`momentsIn(events, view, mySeats, festive, hatOn)` in `Moments.tsx`): the game screen passes `beanHatOn(people)`, so a win or a 29 with Alex's picture in a Santa hat, a crown or another hat gets snow at Christmas and confetti otherwise. The same rule on Home (the hidden beans) and on Just the board. A player only named Alex, with another picture, still gets beans.

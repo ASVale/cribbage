@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './phones'
 import { newPhone } from './driver'
 
 // For a built copy or the published site: BASE_URL=https://asvale.github.io/cribbage/ npx playwright test e2e/live.spec.ts

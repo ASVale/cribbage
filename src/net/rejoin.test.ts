@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SeatInfo } from '../engine/types'
 import { memoryNet, type MemoryNet } from './memory'
 import { createLocalSession, hostSession, joinSession, memoryKV } from './session'
+import { openLater } from './transport'
 import { CONFIG3, CONFIG6, phone, tick, until, view } from './testkit'
 import type { GameSession } from './types'
 
@@ -21,7 +22,7 @@ const seats = (s: GameSession) => s.getSnapshot().lobby!.seats.map(x => x?.id ??
 const hellosFrom = (user: string) => net.log.filter(m => m.message.t === 'hello' && net.userOf(m.from) === user).length
 
 describe('finding the host', () => {
-  it('a host that does not answer the first join is found on a fresh one, without no-host', async () => {
+  it('a host that does not answer the first hello is asked again on the same join, without no-host', async () => {
     const [a, b] = [phone(net, 1), phone(net, 2)]
     const host = hostSession(a.deps, CONFIG6)
     const code = host.getSnapshot().code!
@@ -34,20 +35,45 @@ describe('finding the host', () => {
     expect(guest.getSnapshot().status).toBe('lobby')
     expect(Date.now() - t0).toBeLessThan(FIND)
     expect(seats(host).slice(0, 2)).toEqual(['player1', 'player2'])
-    // Found: no more fresh joins or hellos.
+    // Found on the one join, and no more hellos after it.
     const hellos = hellosFrom(b.user)
     const rooms = b.ids.size
+    expect(rooms).toBe(1)
     await tick(30_000)
     expect(hellosFrom(b.user)).toBe(hellos)
     expect(b.ids.size).toBe(rooms)
     expect(guest.getSnapshot().status).toBe('lobby')
   })
 
-  it('a first join that meets nobody at all is retried', async () => {
+  it('a slow first join is left to finish: no fresh join cuts it off', async () => {
     const [a, b] = [phone(net, 1), phone(net, 2)]
     const host = hostSession(a.deps, CONFIG6)
     const code = host.getSnapshot().code!
     await tick(10)
+    // On a bad connection the phones meet only after twelve seconds. Every join begun again would take as long again.
+    const connect = b.deps.connect!
+    let joins = 0
+    b.deps.connect = (room, turn) => {
+      joins++
+      return openLater(room, turn, () => new Promise(done => { setTimeout(() => done({ openRoom: connect }), 12_000) }))
+    }
+    const t0 = Date.now()
+    const guest = joinSession(b.deps, code)
+    await until(() => guest.getSnapshot().status !== 'connecting', 30_000)
+    expect(guest.getSnapshot().status).toBe('lobby')
+    expect(Date.now() - t0).toBeLessThan(13_000)
+    expect(joins).toBe(1)
+  })
+
+  it('back in a room this page was in before, a join that meets nobody is made afresh', async () => {
+    const [a, b] = [phone(net, 1), phone(net, 2)]
+    const host = hostSession(a.deps, CONFIG6)
+    const code = host.getSnapshot().code!
+    const before = joinSession(b.deps, code)
+    await until(() => before.getSnapshot().status === 'lobby')
+    before.leave()
+    await tick(1_000)
+    b.ids.clear()
     const connect = b.deps.connect!
     let first = true
     b.deps.connect = (room, turn) => {
@@ -63,7 +89,7 @@ describe('finding the host', () => {
     expect(b.ids.size).toBe(2)
   })
 
-  it('a code with no host still fails at fifteen seconds with no-host', async () => {
+  it('a code with no host fails at twenty seconds with no-host, after one join', async () => {
     const b = phone(net, 2)
     const t0 = Date.now()
     const guest = joinSession(b.deps, 'BCDFG')
@@ -71,14 +97,13 @@ describe('finding the host', () => {
     expect(guest.getSnapshot().error).toBe('no-host')
     expect(Date.now() - t0).toBeGreaterThanOrEqual(FIND)
     expect(Date.now() - t0).toBeLessThan(FIND + 200)
-    // It tried fresh joins on the way, and stops once it has failed.
-    expect(b.ids.size).toBe(3)
+    expect(b.ids.size).toBe(1)
     await tick(30_000)
-    expect(b.ids.size).toBe(3)
+    expect(b.ids.size).toBe(1)
     expect(net.peers('game:BCDFG')).toHaveLength(0)
   })
 
-  it('leaving while still looking stops the fresh joins', async () => {
+  it('leaving while still looking stops the search', async () => {
     const b = phone(net, 2)
     const guest = joinSession(b.deps, 'BCDFG')
     await tick(1_000)
@@ -137,4 +162,4 @@ describe('a computer sharing a person\'s seat on one phone', () => {
   })
 })
 
-const FIND = 15_000
+const FIND = 20_000

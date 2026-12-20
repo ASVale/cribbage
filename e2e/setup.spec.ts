@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './phones'
 import { newPhone } from './driver'
 
 /** The new game screen with two to six players, and with pairs. Screens are saved to SHOTS when it is set. */

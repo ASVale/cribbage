@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './phones'
 import { boardLayout, holeFor, type Tracks } from '../src/ui/board/layout'
 import { newPhone } from './driver'
 
@@ -115,6 +116,28 @@ test('just the board: three players, 121 holes, every board style', async ({ bro
   // The last hole, reached by dragging from the far side of the board.
   await drag(page, await hole(page, 1, 88, 3, 121), await hole(page, 1, 120, 3, 121))
   expect(await scores(page)).toBe('47,120,31')
+  expect(p.errors).toEqual([])
+})
+
+// A quick flick on a slow phone: the finger moves and lifts before the page has drawn the movement.
+test('just the board: a peg lands where the finger lifted, even before it was drawn there', async ({ browser, baseURL }) => {
+  const p = await newPhone(browser, 'Owner', baseURL!)
+  const { page } = p
+  await page.goto(`${baseURL!.replace(/\/$/, '')}/#/board`)
+  await page.getByRole('button', { name: 'Start', exact: true }).click()
+  await type(page, /Owner/, '20')
+  await page.waitForTimeout(1800)
+  const [from, half, to] = [await hole(page, 0, 20, 2, 121), await hole(page, 0, 50, 2, 121), await hole(page, 0, 90, 2, 121)]
+  await page.locator('.sb-board').evaluate((el, [from, half, to]) => {
+    el.setPointerCapture = () => {}
+    const fire = (type: string, x: number, y: number) =>
+      el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y }))
+    fire('pointerdown', from.x, from.y)
+    fire('pointermove', half.x, half.y + 46)
+    fire('pointermove', to.x, to.y + 46)
+    fire('pointerup', to.x, to.y + 46)
+  }, [from, half, to])
+  expect(await scores(page)).toBe('90,0')
   expect(p.errors).toEqual([])
 })
 

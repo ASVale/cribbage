@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './phones'
 import { newPhone } from './driver'
 
 test('daily hand: Explain says why the best throw beats yours, and fits a small phone', async ({ browser, baseURL }) => {

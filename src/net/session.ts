@@ -47,9 +47,11 @@ export interface NetDeps {
 const TICK_MS = 1_000
 const PING_MS = 4_000
 const LOST_MS = 12_000
-const FIND_MS = 15_000
-/** While finding the host, a fresh join at these times after the first if nobody has answered. */
-const FIND_RETRY_MS = [4_000, 9_000]
+const FIND_MS = 20_000
+/** While finding the host, another try at these times if nobody has answered: see retryFinding. */
+const FIND_RETRY_MS = [4_000, 9_000, 14_000]
+/** Rooms this page has been connected in, by player and code. */
+const beenIn = new Set<string>()
 /** A guest stops waiting for a silent host after this long online. Offline time does not count. */
 const GIVE_UP_MS = 600_000
 const BLOCKED_GRACE_MS = 4_000
@@ -1086,6 +1088,9 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   let endMsg: unknown = null
   let findTimer: ReturnType<typeof setTimeout> | null = null
   let findRetry: ReturnType<typeof setTimeout> | null = null
+  const visit = `${deps.profile.id} ${code}`
+  /** This page was connected in this room before this session. */
+  const returning = beenIn.has(visit)
   let tick: ReturnType<typeof setInterval> | null = null
   let stopWake = () => {}
 
@@ -1143,16 +1148,22 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
   }
 
   /**
-   * While no host has answered, join the room afresh a couple of times before the verdict. A first join can meet a
-   * host that still holds this page's previous connection (Trystero reuses one peer id per page, as after being
-   * removed and tapping Try again), and then nothing ever answers that join. Stops as soon as a host answers.
+   * While no host has answered, try again a few times before the verdict. Stops as soon as a host answers.
+   *
+   * A page that has been in this room before joins it afresh: the host may still hold the old connection (Trystero
+   * reuses one peer id per page, as after being removed and tapping Try again) and then never answers the new one.
+   *
+   * On a first visit the join is left alone, and hello is only said again to whoever is there. On a slow network a join
+   * takes 4 to 15 seconds, and one that is dropped halfway is worse than none: the host goes on waiting for it and
+   * ignores the next ones for up to 23 seconds, so the guest was told there is no room with that code.
    */
   function retryFinding(i = 0) {
     if (i >= FIND_RETRY_MS.length) return
     findRetry = setTimeout(() => {
       findRetry = null
       if (closed || found) return
-      freshRoom()
+      if (returning) freshRoom()
+      else roomPeers.forEach(hello)
       retryFinding(i + 1)
     }, FIND_RETRY_MS[i] - (FIND_RETRY_MS[i - 1] ?? 0))
   }
@@ -1165,6 +1176,7 @@ export function joinSession(deps: NetDeps, rawCode: string): GameSession {
     t.onPeerJoin((p, user) => {
       if (t !== transport || (hostUser && user !== hostUser)) return
       lastJoin = Date.now()
+      beenIn.add(visit)
       roomPeers.add(p)
       hello(p)
     })

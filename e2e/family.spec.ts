@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './phones'
 import { DOUBLE_SKUNKED_LINES, HELLO_LINES, LOST_LINES, SKUNKED_LINES, WIN_DOUBLE_LINES, WIN_LINES, WIN_SKUNK_LINES } from '../src/ui/game/voices'
 import { isOver, newPhone, scoresOf, step, type Phone } from './driver'
 
@@ -32,7 +33,7 @@ const game = (id: string, me: { id: string; name: string; avatar: string }, othe
 
 test.describe.configure({ timeout: 320_000 })
 
-test('play the family: a real game against one of them, and what a win saves', async ({ browser, baseURL }) => {
+test('play the family: a real game against one of them, and what a win saves', { tag: '@long' }, async ({ browser, baseURL }) => {
   const p = await newPhone(browser, 'Solo', baseURL!)
   p.smart = true
   const { page } = p
@@ -100,7 +101,7 @@ test('play the family: a real game against one of them, and what a win saves', a
   expect(p.errors).toEqual([])
 })
 
-test('the ladder: youngest first, only the next one can be played, and a win opens the one after', async ({ browser, baseURL }) => {
+test('the ladder: youngest first, only the next one can be played, and a win opens the one after', { tag: '@long' }, async ({ browser, baseURL }) => {
   const p = await newPhone(browser, 'Solo', baseURL!)
   p.smart = true
   const { page } = p

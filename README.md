@@ -109,9 +109,12 @@ Node 20.12 works. Do not move to Vite 7 or Vitest 4 without a newer Node.
 |---|---|
 | `npm test` | Rules, scoring, computer players, daily hand, networking, saved data |
 | `npm run build` | Types and the production build |
-| `npm run e2e` | Full games played by tapping the real screens. Needs Chrome and internet, and takes over ten minutes |
+| `npm run e2e:quick` | Every screen, and online rooms, in a real browser, without the 12 tests that play long games. For small changes. Needs Chrome and internet |
+| `npm run e2e` | The same and the long games too. For changes to the rules, online play or the number of players |
 | `npx tsx scripts/verify-scoring.ts` | Every possible hand against the published score distribution |
 | `npx tsx scripts/simulate.ts` | Thousands of random games against the rules |
+
+Browser tests run up to five at a time, and those that open online rooms up to two. The number depends on how busy the computer is when they start, and is printed first; a game or a video open at the same time makes them slower. `WORKERS=1` runs them one by one. A test that fails is run once more; if it then passes it is listed as flaky. Read that list: a test that is flaky again and again has a cause.
 
 If the tests cannot clear the `test-results` folder (OneDrive can lock it), add `-- --output` and a folder outside the project.
 

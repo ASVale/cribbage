@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './phones'
 import { isOver, newPhone, scoresOf, step, type Phone } from './driver'
 
 // A whole game to 121 at the computer's own pace: it holds each score it counts, and waits on a 31, so that they can be read.
@@ -19,7 +20,7 @@ const saved = (p: Phone) => p.page.evaluate(() => JSON.parse(localStorage.getIte
 test.describe.configure({ timeout: 500_000 })
 
 for (const [players, scoring, target] of [[3, 'Muggins', 61], [2, 'Points lost', 121]] as const) {
-  test(`${players} players against the computer, ${scoring}, ${target}`, async ({ browser, baseURL }) => {
+  test(`${players} players against the computer, ${scoring}, ${target}`, { tag: '@long' }, async ({ browser, baseURL }) => {
     const p = await newPhone(browser, 'Solo', baseURL!)
     await p.page.getByText('Play the computer').click()
     await pick(p, `${players} players`); await pick(p, `${target} points`); await pick(p, scoring)
@@ -71,7 +72,7 @@ test('pass and play with a guest covers private hands', async ({ browser, baseUR
     look()
   })
   let covers = 0
-  const end = Date.now() + 280_000
+  const end = Date.now() + 440_000
   while (Date.now() < end && !(await isOver(p))) {
     if (await p.page.locator('.gs-cover').isVisible()) {
       covers++
@@ -87,7 +88,7 @@ test('pass and play with a guest covers private hands', async ({ browser, baseUR
   expect(p.errors).toEqual([])
 })
 
-test('daily hand: throw, ranked results, play it out', async ({ browser, baseURL }) => {
+test('daily hand: throw, ranked results, play it out', { tag: '@long' }, async ({ browser, baseURL }) => {
   const p = await newPhone(browser, 'Daily', baseURL!)
   await p.page.getByRole('link', { name: /Daily/ }).last().click()
   const cards = p.page.locator('button[data-card]')

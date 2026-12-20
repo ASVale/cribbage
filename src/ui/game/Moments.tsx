@@ -232,10 +232,17 @@ function SaidQuip({ line }: { line: SpokenLine }) {
   return <Quip line={line} />
 }
 
+/**
+ * For the development gallery's tests: the scenes a tap closes (the versus screen, the perfect hand) stay until they
+ * are tapped. They close by themselves after a few seconds, which a test on a busy computer can miss.
+ */
+let stayUp = false
+export const keepMomentsUp = (on: boolean) => { stayUp = on }
+
 export function MomentLayer({ moment, onDone }: { moment: Moment | null; onDone: () => void }) {
   const t = useCribName()
   useEffect(() => {
-    if (!moment) return
+    if (!moment || (stayUp && (moment.kind === 'perfect' || moment.kind === 'versus'))) return
     const t = window.setTimeout(onDone, momentMs(moment))
     return () => clearTimeout(t)
   }, [moment, onDone])

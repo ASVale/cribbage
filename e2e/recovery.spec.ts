@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './phones'
 import { isOver, newPhone, step, type Phone } from './driver'
 
 /** Saved games, warnings before replacing them, reloads and the error screen. */
@@ -96,7 +97,7 @@ test('a guest save for a room that is gone is dropped after Back', async ({ brow
   expect(await save(p.page)).toBeNull()
 })
 
-test('a daily play-out resumed after a reload still records won or lost', async ({ browser, baseURL }) => {
+test('a daily play-out resumed after a reload still records won or lost', { tag: '@long' }, async ({ browser, baseURL }) => {
   test.setTimeout(320_000)
   const p = await newPhone(browser, 'Dee', baseURL!)
   await p.page.getByRole('link', { name: /Daily/ }).last().click()

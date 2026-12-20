@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './phones'
 
 /** Every way to shuffle and to cut, run for real in a browser on the development gallery. Needs the dev server, so skipped against a published site. */
 test.skip(!!process.env.BASE_URL, 'uses the development gallery')

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './phones'
 import { isOver, newPhone, scoresOf, step, type Phone } from './driver'
 
 /** The online room for up to six, with pairs: real separate phones through the real public relays. */
@@ -179,7 +180,7 @@ async function playToEnd(phones: Phone[]) {
 }
 
 for (const people of [4, 5] as const) {
-  test(`${people} phones in pairs play a whole game to the end`, async ({ browser, baseURL }) => {
+  test(`${people} phones in pairs play a whole game to the end`, { tag: '@long' }, async ({ browser, baseURL }) => {
     test.setTimeout(900_000)
     const host = await newPhone(browser, 'Hosty', baseURL!)
     const code = await openRoom(host)

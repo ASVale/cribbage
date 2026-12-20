@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { test } from './phones'
 import { step, type Phone } from './driver'
 
 /** Reactions and celebrations, on the development gallery's fixed positions. Needs the dev server, so skipped against a published site. */
@@ -13,9 +14,15 @@ const open = async (page: Page, f: string): Promise<Phone> => {
   return phone
 }
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+// Taps through the count until a scene comes up. By the clock, not by a number of taps: on a busy computer many taps
+// land while the screen is still settling and do nothing.
 const countHand = async (p: Phone) => {
-  for (let i = 0; i < 12 && !(await p.page.locator('[data-moment]').count()); i++) { await step(p); await p.page.waitForTimeout(60) }
+  const end = Date.now() + 25_000
+  while (Date.now() < end && !(await p.page.locator('[data-moment]').count())) { await step(p); await p.page.waitForTimeout(60) }
 }
+/** Waits until everything that moves into place on the scene has arrived (the falling pieces never end, so not those). */
+const settled = (scene: Locator) => scene.evaluate(el => Promise.all(el.getAnimations({ subtree: true })
+  .filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => null))).then(() => null))
 
 test.use({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true })
 
@@ -56,7 +63,7 @@ test('a 24 hand is celebrated with a word from the other player, then clears by 
 })
 
 test('a 29 takes over the screen, and a tap closes it', async ({ page }) => {
-  const p = await open(page, 'perfect')
+  const p = await open(page, 'perfect&stay=1')
   await countHand(p)
   const m = page.locator('[data-moment="perfect"]')
   await expect(m).toContainText('29')
@@ -137,7 +144,8 @@ for (const local of [true, false])
 for (const [w, h] of [[320, 568], [375, 548], [393, 852]])
   test(`versus screen for three at ${w} by ${h}: all three are on it, whole, with the phone's owner among them`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h })
-    const p = await open(page, 'versus3')
+    // `stay=1`: the screen waits for the tap, so a busy computer cannot miss it.
+    const p = await open(page, 'versus3&stay=1')
     const v = page.locator('[data-moment="versus"]')
     await expect(v.locator('.vs-side')).toHaveCount(3)
     for (const name of ['Rachel', 'Richard', 'Helena']) await expect(v.locator('.vs-name', { hasText: name })).toBeVisible()
@@ -145,9 +153,8 @@ for (const [w, h] of [[320, 568], [375, 548], [393, 852]])
     await expect(v.locator('.vs-line')).toHaveCount(3)
     await expect(v.locator('.vs-mark')).toHaveCount(2)
     for (const name of ['Rachel', 'Richard', 'Helena']) await expect(v.locator('.vs-side', { hasText: name }).locator('.vs-line')).toHaveCount(1)
-    // The third line comes last, and the screen stays up for it.
-    await page.waitForTimeout(5300)
-    await expect(v).toBeVisible()
+    // The third line comes last.
+    await settled(v)
     for (const l of await v.locator('.vs-line').all()) await expect(l).toBeVisible()
     const boxes = await v.locator('.vs-side, .vs-mark').evaluateAll(els => els.map(e => {
       const r = e.getBoundingClientRect()
@@ -175,18 +182,18 @@ for (const [f, faces, sides] of [['versus4p', 4, 2], ['versus5p', 5, 3], ['versu
   for (const [w, h] of [[320, 568], [390, 844]] as const)
     test(`versus screen for ${f} at ${w} by ${h}: every face whole and on the screen, grouped by side`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h })
-      const p = await open(page, f)
+      const p = await open(page, `${f}&stay=1`)
       const v = page.locator('[data-moment="versus"]')
       await expect(v.locator('.avatar').first()).toBeVisible()
-      // The third line comes last.
-      await page.waitForTimeout(sides >= 3 && f !== 'versus6quiet' ? 5200 : 2900)
       const people = v.locator('.vs-team .vs-faces > .avatar, .vs-seat > .avatar')
       await expect(people).toHaveCount(faces)
       await expect(v.locator('.vs-team, .vs-seat')).toHaveCount(sides)
       const said = v.locator('.vs-say')
-      if (f === 'versus6quiet') await expect(said).toHaveCount(0)
+      if (f === 'versus6quiet') { await expect(said).toHaveCount(0); await settled(v) }
       else {
         await expect(said).toHaveCount(sides >= 3 ? 3 : 2)
+        // The third line comes last.
+        await settled(v)
         for (const line of await said.all()) await expect(line).toBeVisible()
         expect(new Set(await said.evaluateAll(els => els.map(e => (e as HTMLElement).dataset.speaker))).size).toBe(sides >= 3 ? 3 : 2)
       }

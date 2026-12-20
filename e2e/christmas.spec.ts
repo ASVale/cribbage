@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
+import { test } from './phones'
 import { JOKES } from '../src/ui/game/jokes'
 import { HELLO_LINES } from '../src/ui/game/voices'
 import { isOver, newPhone, step, type Phone } from './driver'
@@ -122,6 +123,8 @@ test('the Muggins swaps his own hat for a Santa hat at Christmas, and has it bac
   await expect(mine.locator(santa)).toHaveCount(1)
   await expect(mine.locator(own)).toHaveCount(0)
   // The hat sits on his head: its brim is above his mask, and it is no wider than the picture.
+  // Wait until the picture has its size: on a busy computer the page can be there before it is laid out.
+  await expect.poll(() => mine.evaluate(el => el.getBoundingClientRect().width)).toBeGreaterThan(0)
   const fit = await mine.evaluate(el => {
     const hat = el.querySelector('path[fill="#d42b2b"]')!.getBoundingClientRect(), all = el.getBoundingClientRect()
     return { width: hat.width / all.width, bottom: (hat.bottom - all.top) / all.height }
@@ -255,7 +258,7 @@ test('the Cup: three players, every game, a final and a winner', async ({ page }
   expect(errors).toEqual([])
 })
 
-test('the Cup: a game played on this phone is added to the cup by itself', async ({ page }) => {
+test('the Cup: a game played on this phone is added to the cup by itself', { tag: '@long' }, async ({ page }) => {
   test.setTimeout(320_000)
   const errors = watch(page)
   await on(page, '2026-12-25')

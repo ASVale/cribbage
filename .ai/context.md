@@ -8,7 +8,7 @@ Cribbage web app for phones. Full plan and decisions: `docs/PLAN.md`. Read it be
 | Language | TypeScript 5.9, strict |
 | Build | Vite 6, vite-plugin-pwa 1 (Node 20.12 cannot run Vite 7+ or Vitest 4+) |
 | Peer to peer | Trystero 0.27 (WebRTC, public relays) |
-| Tests | Vitest 3 (`npm test`), Playwright with installed Chrome (`npm run e2e`) |
+| Tests | Vitest 3 (`npm test`), Playwright with installed Chrome (`npm run e2e:quick` for small changes, `npm run e2e` for all) |
 
 ## Contracts
 - `src/engine/types.ts`: cards, actions, state, views, records
@@ -28,6 +28,8 @@ Cribbage web app for phones. Full plan and decisions: `docs/PLAN.md`. Read it be
 - Who speaks before and after a game: two or three at a small table as before; at a bigger table or in pairs, three when there are three or more sides (one from each of three sides, never more), two when there are two. A new line that mentions beans needs an entry in `WITHOUT_BEANS` (`talk.ts`) or `NO_BEANS` (`voices.ts`): the tests fail without one. Callers pass `beanHatOn(people)` from `kit/decor.ts`.
 - His heels are pegged in the cut by the engine. Nothing new should wait in the `heels` phase; it exists only for old saved games.
 - A card that makes 31 starts the next series in the engine at once. The screen shows it for a moment first: `useHeld31` in `ui/game/hold31.ts` gives the game screen the view as it stood on the 31, and `naturalPause(action, state)` makes a computer player wait as long. Keep the two times together.
+- Never restart a join that may still be under way: the host ignores the next ones for up to 23 seconds. Only a page that was in that room before joins afresh while looking for the host (`retryFinding`).
+- Browser tests take `test` from `e2e/phones.ts`, which closes the phones a test opened. They run side by side (`playwright.config.ts`: `screens` and `rooms`). Tag a test that plays a long game `@long`. Do not wait a fixed time for something that goes away by itself: wait for the thing, and open the gallery with `stay=1` to keep the versus screen and the perfect hand up until tapped.
 - The top bar of the game screen must keep one height in every state: the board sits under it, and any change there moves the whole screen.
 - Online, a "place" is a person in the room and a "seat" is a seat in the game: after the start the person in place i plays seat `i % config.players` (`seatOf` in `net/session.ts`). Per-seat things the screens read (`links`, `emotes`, `rematch`) are by game seat.
 - An online room always has six places (`roomConfig` in `screens/Online.tsx`). `start()` in `net/session.ts` needs two filled, ready seats; an empty one is closed with `resize()`, so the game's `config.players` is settled at the start, not in the room. Do not bring back a Players choice in the room.
