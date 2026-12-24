@@ -10,6 +10,10 @@ A cribbage game for phones. Play friends online, pass one phone round, or play t
 
 **Android:** open the link in Chrome, open the three-dot menu, then tap Install app or Add to Home screen.
 
+## On an iPad or tablet
+
+Turn it on its side. The board stands down the left, the table fills the rest of the screen and the cards are larger. Held upright, it looks as it does on a phone.
+
 ## Play a friend online
 
 1. One player opens Online and creates a room. Their phone runs the game, so it must stay on and open.

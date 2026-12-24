@@ -23,6 +23,8 @@ interface ShufflePanelProps {
   demo?: boolean
   /** The shuffle of whoever is dealing: a computer player's own, or the one another person chose on their phone. Otherwise the one chosen under Looks here. */
   by?: Settings['shuffleStyle'] | null
+  /** How much larger than on a phone the deck may be: more than 1 on a wide screen. */
+  big?: number
 }
 
 /**
@@ -31,10 +33,10 @@ interface ShufflePanelProps {
  * still; a tap on the deck is one pass.
  * This is the ritual only. The order of the cards is drawn afresh from the secure source when they are dealt.
  */
-export function ShufflePanel({ mine, name, width, height, k, wait, onDone, demo, by }: ShufflePanelProps) {
+export function ShufflePanel({ mine, name, width, height, k, wait, onDone, demo, by, big = 1 }: ShufflePanelProps) {
   const { settings } = useAppData()
   const style = by ?? settings.shuffleStyle
-  const w = Math.round(Math.max(44, Math.min(96, (width - 40) / 2.9, (height - 150) / 1.7)))
+  const w = Math.round(Math.max(44, Math.min(96 * big, (width - 40) / 2.9, (height - 150) / 1.7)))
   const len = w * 1.4
   const thick = Math.max(.7, w * .012)
   const els = useRef<(HTMLElement | null)[]>([])

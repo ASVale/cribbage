@@ -32,8 +32,10 @@ export function Profile() {
   }
 
   return (
-    <Page>
+    <Page className="is-two">
       <TopBar title="Profile" />
+      {/* On a wide screen everything runs down one column and on down a second. */}
+      <div className="flow">
       <div className="profile-head">
         <Avatar profile={profile} size={72} ring="var(--green)" />
         <div className="grow" style={{ minWidth: 0 }}>
@@ -98,6 +100,7 @@ export function Profile() {
         <summary style={{ minHeight: 44, display: 'flex', alignItems: 'center', cursor: 'pointer', fontWeight: 800 }}>Advanced: relay server</summary>
         <RelayFields turn={st.turn} />
       </details>
+      </div>
 
       {editing && <WhoSheet open onClose={() => setEditing(false)} />}
       <RestoreSheet open={restoring} onClose={() => setRestoring(false)} />

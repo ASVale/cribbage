@@ -42,10 +42,13 @@ export function BoardSetup() {
   }
 
   return (
-    <Page>
+    <Page className="is-two">
       <TopBar title="Just the board" back="#/" />
       <p className="dim sb-intro">For a game with real cards. Drag the pegs, or type the points and they move themselves.</p>
 
+      {/* On a wide screen: who is playing on the left, the board to play on and Start on the right. */}
+      <div className="cols">
+      <div className="col">
       {going && (
         <a className="continue" href="#/board/play">
           <span className="play-dot"><Icon name="play" size={20} /></span>
@@ -61,10 +64,14 @@ export function BoardSetup() {
       {count >= 4 && <p className="dim small sb-intro">One set of pegs each. Playing in pairs? A pair is one player.</p>}
       <Segmented label="Length" value={target} onChange={setTarget} options={[{ value: 121, label: '121 holes' }, { value: 61, label: '61 holes' }]} />
       <PlayerFields players={players} onChange={change} />
+      </div>
+      <div className="col">
       <BoardStyles value={style} onChange={setStyle} colours={colours} target={target} />
 
       <button className="btn primary big wide" onClick={() => (going ? setSure(true) : start())}>{going ? 'Start a new board' : 'Start'}</button>
       <p className="dim small sb-intro">These games are not counted in your stats, because the app does not see the cards.</p>
+      </div>
+      </div>
 
       <Sheet open={sure} onClose={() => setSure(false)} title="Start a new board?">
         <div className="stack">

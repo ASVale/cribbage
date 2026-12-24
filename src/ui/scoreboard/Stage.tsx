@@ -4,6 +4,7 @@ import { useFestive } from '../festive'
 import { boardLayout, holeFor, type Pt, type Tracks } from '../board/layout'
 import { buzz, play } from '../feedback'
 import { SkunkWalk } from '../game/Moments'
+import { useWide } from '../wide'
 import { scores, type BoardGame } from './model'
 
 /** How near a finger must land to pick a peg up, and how far above the finger the peg is held so it can be seen. Pixels. */
@@ -14,7 +15,10 @@ const LIFT = 46
 interface Grab { id: number; seat: number; peg: 0 | 1; x: number; y: number; left: number; top: number; held?: Held }
 interface Held { seat: number; peg: 0 | 1; at: Pt; to: number; x: number; y: number }
 
-/** The board turned lengthways, as large as the space allows, with pegs that can be dragged. */
+/**
+ * The board as large as the space allows, with pegs that can be dragged. On a phone it is turned lengthways; on a
+ * wide screen it lies on its side, as it is drawn.
+ */
 
 export function Stage({ game, colours, names, moves, speed, skunks, locked, onDrop }: {
   game: BoardGame; colours: string[]; names: string[]; moves: Move[]; speed: number; skunks: number; locked: boolean
@@ -29,8 +33,10 @@ export function Stage({ game, colours, names, moves, speed, skunks, locked, onDr
   const seats = game.players.length
   const layout = boardLayout(target, Math.max(2, Math.min(6, seats)) as Tracks, true)
   const look = useMemo(() => festivePegs(seats), [seats])
-  const k = Math.min((size.w - 24) / layout.h, (size.h - 16) / layout.w)
-  const w = layout.h * k, h = layout.w * k
+  const lying = useWide()
+  const k = lying ? Math.min((size.w - 32) / layout.w, (size.h - 20) / layout.h) : Math.min((size.w - 24) / layout.h, (size.h - 16) / layout.w)
+  // How much of the screen the board takes: across and down.
+  const w = (lying ? layout.w : layout.h) * k, h = (lying ? layout.h : layout.w) * k
   const points = scores(game)
 
   useLayoutEffect(() => {
@@ -42,9 +48,9 @@ export function Stage({ game, colours, names, moves, speed, skunks, locked, onDr
     return () => ro.disconnect()
   }, [])
 
-  // The board is turned a quarter clockwise: its length runs down the screen and its top edge is on the right.
-  const toBoard = (x: number, y: number): Pt => ({ x: y / k, y: (w - x) / k })
-  const toScreen = (p: Pt) => ({ x: w - p.y * k, y: p.x * k })
+  // Turned a quarter clockwise, the board's length runs down the screen and its top edge is on the right.
+  const toBoard = (x: number, y: number): Pt => (lying ? { x: x / k, y: y / k } : { x: y / k, y: (w - x) / k })
+  const toScreen = (p: Pt) => (lying ? { x: p.x * k, y: p.y * k } : { x: w - p.y * k, y: p.x * k })
   /** Every place a peg can go, per player: the index is the score. */
   const holes = useMemo(
     () => Array.from({ length: seats }, (_, seat) => Array.from({ length: target + 1 }, (_, s) => holeFor(layout, seat, s, 0, target))),
@@ -102,7 +108,7 @@ export function Stage({ game, colours, names, moves, speed, skunks, locked, onDr
         <div className="sb-board" style={{ width: w, height: h }} role="group" aria-label={`Board. ${names.map((n, i) => `${n} ${points[i]}`).join(', ')}`}
           onPointerDown={down} onPointerMove={move} onPointerUp={e => end(e, true)} onPointerCancel={e => end(e, false)}>
           {/* Laid out sideways and turned upright, so the normal board drawing can be used as it is. */}
-          <div className="sb-turned" style={{ width: h, height: w, left: (w - h) / 2, top: (h - w) / 2 }}>
+          <div className={`sb-turned${lying ? ' is-flat' : ''}`} style={lying ? { width: w, height: h, left: 0, top: 0 } : { width: h, height: w, left: (w - h) / 2, top: (h - w) / 2 }}>
             <BoardArt layout={layout} theme={game.style} colours={colours} />
             <PegLayer layout={layout} pegs={game.pegs} colours={colours} target={target} moves={moves} speed={speed} held={held} shapes={festive ? look.shapes : undefined} gilded={festive ? look.gilded : undefined} />
           </div>

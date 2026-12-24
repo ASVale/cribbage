@@ -175,6 +175,8 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
 
   return (
     <div className="over">
+      {/* Two halves. On a phone they are one column; on a wide screen the result stays on the left beside the rest. */}
+      <div className="over-main">
       <section className={`over-hero${iWon ? ' is-win' : ''}`}>
         <span className="over-faces">
           {winFaces.map((s, i) => <Faces key={i} seat={s} size={winFaces.length > 1 || s.mate ? 72 : 88} ring={`var(--peg-${top.side})`} mood="gg" />)}
@@ -220,7 +222,9 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
       {snap.record && <News at={snap.record.endedAt} />}
 
       {festive && !wait && <Cracker key={view.id} gameId={view.id} startedAt={view.startedAt} seats={view.seats} />}
+      </div>
 
+      <div className="over-more">
       <BestHand history={history} seats={view.seats} me={snap.mySeats.length === 1 ? me : -1} config={view.config} />
 
       <section className="panel over-stats">
@@ -249,6 +253,7 @@ export function GameOver({ view, me, snap, wait, onRematch, onExit, onAddFriend 
           {history.filter(d => d.dealt.some(x => x.length)).map((d, i) => <ReviewDeal key={i} deal={d} no={i + 1} view={view} me={me} single={single} />)}
         </ol>
       </section>
+      </div>
     </div>
   )
 }

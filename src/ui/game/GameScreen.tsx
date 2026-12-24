@@ -6,7 +6,7 @@ import type { Action, Card, GameEvent, GameView, PlayerProfile } from '../../eng
 import type { GameSession, SessionSnapshot } from '../../net/types'
 import { useAppData } from '../../store/store'
 import { cribNamed } from '../cribName'
-import { Board } from '../board/Board'
+import { Board, boardShape } from '../board/Board'
 import { PlayingCard } from '../cards/PlayingCard'
 import { buzz, hush, play } from '../feedback'
 import { CountPanel } from './CountPanel'
@@ -27,6 +27,7 @@ import { ShufflePanel } from './ShufflePanel'
 import { BAD_CLAIM, describeEvent, tallyPhrase, tallyRows } from './speech'
 import { Table } from './Table'
 import { useWakeLock } from '../wakeLock'
+import { useWide, WIDE_SCALE } from '../wide'
 import './game.css'
 
 interface GameScreenProps {
@@ -85,6 +86,9 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   const snap = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
   const { settings } = useAppData()
   const k = motionScale(settings.speed)
+  // A tablet held sideways: the board stands on end beside the table, and cards and faces are drawn larger.
+  const wide = useWide()
+  const big = wide ? WIDE_SCALE : 1
 
   // Pass-and-play: which seat is shown, and whose private cards were last revealed.
   const [shown, setShown] = useState(() => snap.mySeats[0] ?? 0)
@@ -439,15 +443,20 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   // Card sizes from the space available.
   const tableH = Math.max(120, mid.h - handSize.h)
   const roomy = mid.w >= 360 && tableH >= 300
+  // On a wide screen the deck, the pile and the crib keep together in the middle of the felt.
+  const tableW = wide ? Math.min(mid.w, 820) : mid.w
   // With four or more at the table a line under the pile says who laid the last card: it needs room of its own, and the
   // prompt over the pile must still clear the count.
   const lastLine = view.config.players > 3 || !!view.seats.some(s => s.mate) ? 84 : 0
-  const tw = Math.round(Math.max(42, Math.min(roomy ? 92 : 74, (tableH - 34 - lastLine) / 1.4 / 1.12, mid.w / (roomy ? 4.6 : 5.4))))
+  // On a wide screen the height is what limits the cards, and the count and the prompt are larger: they take this much.
+  const reserve = wide ? (lastLine ? 165 : 130) : 34 + lastLine
+  const tw = Math.round(Math.max(42, Math.min((roomy ? 92 : 74) * big, (tableH - reserve) / 1.4 / 1.12, tableW / (roomy ? 4.6 : 5.4))))
   const handCards = [...view.hand].sort(byRank)
   const n = Math.max(handCards.length, 4)
+  const handW = wide ? Math.min(handSize.w, 860) : handSize.w
   // Four cards always sit side by side; five or six overlap.
-  const hw = Math.round(Math.max(48, Math.min(98, (handSize.h - 24) / 1.4, (handSize.w - 16) / (1 + (n - 1) * 0.72), (handSize.w - 34) / 4)))
-  const hstep = handCards.length > 1 ? Math.min(hw * 1.07, (handSize.w - 16 - hw) / (handCards.length - 1)) : 0
+  const hw = Math.round(Math.max(48, Math.min(98 * big, (handSize.h - 24) / 1.4, (handW - 16) / (1 + (n - 1) * 0.72), (handW - 34) / 4)))
+  const hstep = handCards.length > 1 ? Math.min(hw * 1.07, (handW - 16 - hw) / (handCards.length - 1)) : 0
 
   const onHandTap = (c: Card) => {
     if (phase === 'discard' && waiting) return toggle(c, need)
@@ -538,7 +547,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   const lostSeats = view.seats.map((_, s) => snap.links[s] === 'lost')
   const layout: SeatLayout = others.length === 1 ? 'wide' : others.length === 2 ? 'compact' : 'stack'
   // Along a full top bar every pixel goes to the players: the reactions button moves down beside your own face.
-  const emoteBelow = layout === 'stack' || view.seats.some(x => !!x.mate)
+  const emoteBelow = !wide && (layout === 'stack' || view.seats.some(x => !!x.mate))
   const emoteButton = (
     <IconButton label="Send a reaction" onClick={() => setEmotes(true)} className="gs-emote">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M4 5.5 H20 V16 H11 L6.5 20 V16 H4 Z" /><path d="M8.5 10.5 H8.6 M12 10.5 H12.1 M15.5 10.5 H15.6" strokeWidth="2.6" strokeLinecap="round" /></svg>
@@ -546,18 +555,20 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
   )
   const midContent = shuf
     ? <ShufflePanel key={shuf.key} mine={shufMine} name={shuf.dealer === null ? null : view.seats[shuf.dealer].name}
-      width={mid.w} height={mid.h} k={k} wait={covered || mid.w === 0} onDone={shuffled}
+      width={mid.w} height={mid.h} k={k} wait={covered || mid.w === 0} onDone={shuffled} big={big}
       by={shufMine || shuf.dealer === null ? null : shuffleOf(view.seats[shuf.dealer])} />
     : showCut
     ? <CutPanel view={view} me={me} width={mid.w} height={mid.h} cuts={cutShow?.cuts ?? view.cuts} dealer={cutShow?.dealer ?? null}
-      canCut={phase === 'cutForDeal' && waiting} onCut={tapCut}
+      canCut={phase === 'cutForDeal' && waiting} onCut={tapCut} big={big}
       note={msg?.text ?? null} onDone={() => setCutShow(null)} />
     : countPhase && claim
-      ? <CountPanel view={view} me={me} width={mid.w} height={mid.h} selected={sel} onPick={tapPick} message={msg?.text ?? null} unscored={unscored} />
+      ? <CountPanel view={view} me={me} width={mid.w} height={mid.h} selected={sel} onPick={tapPick} message={msg?.text ?? null} unscored={unscored} big={big} />
       : null
 
   return (
-    <div className={`gs gs-p${view.config.players}${pairs ? ' is-pairs' : ''}`} data-phase={phase}>
+    <div className={`gs gs-p${view.config.players}${pairs ? ' is-pairs' : ''}`} data-phase={phase}
+      // How wide the board is for its height when stood on end: the wide layout gives it a column of that shape.
+      style={wide ? { ['--board-r' as string]: (1 / boardShape(view.config.target, view.config.players, !!view.config.pairs, true)).toFixed(4) } : undefined}>
       {snap.status === 'reconnecting' && <div className="gs-banner" role="status">Reconnecting to the game</div>}
       <header className="gs-top">
         <IconButton label="Game menu" onClick={() => setMenu(true)} className="gs-menu">
@@ -565,7 +576,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
         </IconButton>
         <div className={`gs-opps is-${layout}`}>
           {others.map((s, i) => (
-            <SeatChip key={s} view={view} seat={s} me={me} layout={layout} right={others.length > 1 && i >= others.length / 2}
+            <SeatChip key={s} view={view} seat={s} me={me} layout={layout} big={big} right={others.length > 1 && i >= others.length / 2}
               score={!pairs} tag={pairs && sameSide(view.config, s, me) ? 'Partner' : undefined}
               ref={el => { if (el) seatEls.current.set(s, el); else seatEls.current.delete(s) }}
               // During the shuffle the next deal is already made underneath. Nobody is shown thinking, or holding
@@ -582,12 +593,12 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
       </header>
 
       <div className="gs-board">
-        <Board scores={view.scores} prevScores={view.prevScores} seats={view.seats} target={view.config.target} theme={settings.board} pairs={view.config.pairs} />
+        <Board scores={view.scores} prevScores={view.prevScores} seats={view.seats} target={view.config.target} theme={settings.board} pairs={view.config.pairs} turned={wide} />
       </div>
 
       <div className="gs-mid" ref={midRef}>
         {midContent ?? <>
-          <Table view={view} me={me} tw={tw} width={mid.w}
+          <Table view={view} me={me} tw={tw} width={tableW}
             canCut={canCut} onCut={tapCut}
             canHeels={canHeels} onHeels={() => view.starter !== null && act({ type: 'claim', cards: [view.starter] })}
             setDeck={el => { deckEl.current = el }} setCrib={el => { cribEl.current = el }} prompt={msg?.text ?? prompt} />
@@ -612,7 +623,7 @@ function Game({ session, onExit, onAddFriend, onMoments, cardUp, covered }: Game
       <footer className="gs-bar">
         <div className={`me-chip${!multi && myTeamName(view, me) !== 'You' ? ' is-team' : ''}`} ref={el => { if (el) seatEls.current.set(me, el); else seatEls.current.delete(me) }} data-seat={me}>
           <span className="seat-av">
-            <Faces seat={view.seats[me]} size={36} ring={sideColour(view, me)} />
+            <Faces seat={view.seats[me]} size={Math.round(36 * (wide ? 1.35 : 1))} ring={sideColour(view, me)} />
             {view.dealer === me && phase !== 'cutForDeal' && <span className="dealer-mark" aria-label="Dealer">D</span>}
           </span>
           <span className="me-info">

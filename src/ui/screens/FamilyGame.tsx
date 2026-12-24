@@ -48,9 +48,11 @@ export function FamilyGame({ first }: { first?: OpponentId }) {
   })
 
   return (
-    <Page>
+    <Page className="is-two">
       <TopBar title="Play the family" back="#/" />
-
+      {/* On a wide screen: the family to choose from on the left, the one chosen, the game and Start on the right. */}
+      <div className="cols">
+      <div className="col">
       <div className="panel stack" style={{ gap: 'var(--s2)' }}>
         <div className="family-progress">
           <b className="num">{count} of {LADDER.length} beaten</b>
@@ -109,7 +111,9 @@ export function FamilyGame({ first }: { first?: OpponentId }) {
           )}
         </div>
       </fieldset>
+      </div>
 
+      <div className="col">
       <div className="seat-row family-who">
         <Avatar profile={face(pick)} size={56} ring="var(--peg-1)" />
         <div className="grow">
@@ -129,6 +133,8 @@ export function FamilyGame({ first }: { first?: OpponentId }) {
       )}
 
       <button className="btn primary big wide" onClick={start}>Start game</button>
+      </div>
+      </div>
     </Page>
   )
 }

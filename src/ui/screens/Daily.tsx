@@ -15,6 +15,7 @@ import { botSeat } from './NewGame'
 import { fixed, go, longDate, Page, pct, Section, Tile, TopBar } from './parts'
 import { guardStart } from './StartGuard'
 import { shareOrCopy } from './toast'
+import { isWide } from '../wide'
 
 const sameSet = (a: Card[], b: Card[]) => a.length === b.length && a.every(c => b.includes(c))
 
@@ -27,12 +28,19 @@ export function Daily({ date }: { date?: string }) {
   const isToday = day === today
 
   return (
-    <Page>
+    <Page className="is-two">
       <TopBar title={isToday ? 'Daily hand' : 'Past hand'} back={isToday ? undefined : '#/daily'} />
       <p className="dim" style={{ textAlign: 'center', marginTop: -12 }}>{longDate(day)}</p>
-      {result ? <Results day={day} hand={hand} thrown={result.thrown} /> : <Choose day={day} hand={hand} />}
-      <Summary today={today} />
-      <Calendar today={today} current={day} />
+      {/* On a wide screen: the hand on the left, your record and the other days on the right. */}
+      <div className="cols">
+        <div className="col">
+          {result ? <Results day={day} hand={hand} thrown={result.thrown} /> : <Choose day={day} hand={hand} />}
+        </div>
+        <div className="col">
+          <Summary today={today} />
+          <Calendar today={today} current={day} />
+        </div>
+      </div>
     </Page>
   )
 }
@@ -56,7 +64,8 @@ function Choose({ day, hand }: { day: string; hand: Hand }) {
   const cn = useCribName()
   const [picked, setPicked] = useState<Card[]>([])
   const [ref, width] = useWidth<HTMLDivElement>()
-  const cardW = Math.max(36, Math.min(64, Math.floor((width - 5 * 4) / 6)))
+  // A wide screen has room for larger cards.
+  const cardW = Math.max(36, Math.min(isWide() ? 92 : 64, Math.floor((width - 5 * 4) / 6)))
 
   const tap = useCallback((c: Card) => setPicked(p => p.includes(c) ? p.filter(x => x !== c) : p.length < 2 ? [...p, c] : [p[1], c]), [])
   const submit = () => {

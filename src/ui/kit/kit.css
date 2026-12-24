@@ -61,3 +61,10 @@
 .avatar-reek.is-live g:nth-child(2) .rise { animation-delay: -.8s; }
 .avatar-reek.is-live g:nth-child(3) .rise { animation-delay: -1.5s; }
 @keyframes reek-rise { 0% { transform: translateY(12px); opacity: 0; } 25%, 60% { opacity: 1; } 100% { transform: translateY(-16px); opacity: 0; } }
+
+/* A wide screen (ui/wide.ts): a sheet is a panel in the middle of the screen instead of one rising from the bottom. */
+.wide .sheet-layer { justify-content: center; padding: 24px; }
+.wide .sheet { max-width: 540px; max-height: min(88vh, 760px); border-radius: 20px; padding-bottom: var(--s2); animation: sheet-pop 220ms var(--ease); box-shadow: 0 12px 44px rgb(0 0 0 / .55); }
+.wide .sheet-grip { display: none; }
+.wide .sheet-head { padding-top: var(--s3); }
+@keyframes sheet-pop { from { opacity: 0; transform: scale(.94); } }

@@ -2,6 +2,9 @@
   position: relative; display: block; width: 100%; padding: 0; border: 0; border-radius: 10px;
   background: none; cursor: zoom-in; box-shadow: 0 4px 10px rgb(0 0 0 / .45);
 }
+.board-lie { position: absolute; inset: 0; display: block; }
+/* Stood on end: the drawing keeps its own shape and is turned a quarter clockwise about the middle of the button. */
+.board.is-turned .board-lie { inset: auto; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(90deg); }
 .board-art, .board-pegs { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .board-art { border-radius: 10px; }
 /* Each peg's box is as big as the board, so a moved one reaches past the edge. Cut that off, or the screen could scroll sideways. */

@@ -85,3 +85,19 @@
 }
 .sb-disc::before { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px rgb(255 255 255 / .3); }
 .sb-disc[aria-expanded="true"]::before { box-shadow: 0 0 0 3px #fff; }
+
+/* A wide screen (ui/wide.ts): the board lies on its side across the screen, with every player in one row under it. */
+.sb-turned.is-flat { transform: none; }
+.wide .sb-top { padding: calc(var(--safe-t) + 10px) 14px 4px; }
+.wide .sb-hint { font-size: 18px; padding-left: 48px; }
+.wide .sb-players, .wide .sb-players.many { display: flex; gap: 14px; padding: 12px 20px calc(var(--safe-b) + 16px); }
+.wide .sb-players.many .sb-seat { flex: 1; gap: 6px; }
+.wide .sb-player, .wide .sb-players.many .sb-player { min-height: 0; padding: 10px 8px 8px; border-radius: 18px; }
+.wide .sb-name, .wide .sb-players.many .sb-name { font-size: 18px; gap: 8px; }
+.wide .sb-player > b, .wide .sb-players.many .sb-player > b { font-size: 46px; }
+.wide .sb-players.many .sb-to-go { display: block; }
+.wide .sb-to-go { font-size: 14px; }
+.wide .sb-quick { gap: 8px; }
+.wide .sb-add, .wide .sb-players.many .sb-add { min-height: 54px; font-size: 23px; border-radius: 15px; }
+.wide .sb-result { width: 100%; max-width: 760px; margin: 0 auto; padding: 18px 20px calc(var(--safe-b) + 20px); }
+.wide .sb-tip b { font-size: 34px; }

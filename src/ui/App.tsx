@@ -14,6 +14,8 @@ import { Welcome } from './screens/Welcome'
 import { isSomebody } from './screens/who'
 import { isStored, syncBadges } from '../store/store'
 import './screens/screens.css'
+// Marks the page as wide on a tablet held sideways, before anything is drawn.
+import './wide'
 
 /**
  * Only the first screen is in the file the app starts from. Every other screen is its own small file, fetched when

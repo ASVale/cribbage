@@ -124,3 +124,19 @@
   .moment-hand, .moment-perfect, .moment-versus { animation: none; }
   .vs-seat, .vs-team { animation: none; }
 }
+
+/* A wide screen (ui/wide.ts): the celebration covers all of it, and the people facing off keep to the middle. */
+.wide .moment { max-width: none; }
+.wide .versus { max-width: 780px; padding: 0 28px; }
+.wide .vs-name { font-size: 30px; }
+.wide .vs-line { font-size: 21px; padding: 9px 16px; }
+.wide .is-three .vs-name, .wide .vs-team .vs-name { font-size: 25px; }
+.wide .is-three .vs-line { font-size: 19px; }
+.wide .vs-say .vs-line { font-size: 18px; }
+.wide .vs-seat .vs-name { font-size: 18px; }
+.wide .quip-text { font-size: 17px; max-width: 320px; }
+.wide .moment-title { font-size: 26px; }
+.wide .moment-sub { font-size: 17px; }
+/* The skunk has a longer board to cross. */
+.wide .skunk-lane { animation-name: skunk-cross-wide; }
+@keyframes skunk-cross-wide { from { transform: translateX(-110px); } to { transform: translateX(760px); } }

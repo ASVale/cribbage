@@ -95,8 +95,11 @@ export function NewGame({ kind }: { kind: 'local' | 'bot' }) {
   const heading = pairs ? 'Who is with whom' : kind === 'bot' ? 'Opponents' : 'Who sits where'
 
   return (
-    <Page>
+    <Page className="is-two">
       <TopBar title={kind === 'bot' ? 'Play the computer' : 'Same phone'} back="#/" />
+      {/* On a wide screen: the choices on the left, who is playing and Start on the right. */}
+      <div className="cols">
+      <div className="col">
       <ConfigFields config={config} onChange={choose} />
 
       {kind === 'bot' && bots > 0 && (
@@ -110,7 +113,9 @@ export function NewGame({ kind }: { kind: 'local' | 'bot' }) {
             </>}
         </section>
       )}
+      </div>
 
+      <div className="col">
       <section className="stack" aria-labelledby="seats-h" style={{ gap: 'var(--s2)' }}>
         <h2 id="seats-h" className="field-label" style={{ marginBottom: 0 }}>{heading}</h2>
         {pairs ? <>
@@ -129,6 +134,8 @@ export function NewGame({ kind }: { kind: 'local' | 'bot' }) {
       </section>
 
       <button className="btn primary big wide" disabled={!localReady || !meSeated} onClick={start}>Start game</button>
+      </div>
+      </div>
 
       {kind === 'local' && (
         <SeatSheet

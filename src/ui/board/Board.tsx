@@ -23,6 +23,14 @@ interface BoardProps {
   theme: Settings['board']
   /** Partners share one track (four or six seats). Without it every seat has its own. */
   pairs?: boolean
+  /** Stood on end, its length running down the screen: beside the table on a wide screen. */
+  turned?: boolean
+}
+
+/** Width over height of the board a game is drawn on, lying on its side. Stood on end it is the other way up. */
+export function boardShape(target: 121 | 61, players: number, pairs: boolean, tall: boolean) {
+  const l = boardLayout(target, Math.max(2, Math.min(6, sideCount({ players: players as Players, pairs }))) as Tracks, tall)
+  return l.w / l.h
 }
 
 const THEMES = {
@@ -89,7 +97,11 @@ const BEANS = Array.from({ length: 36 }, (_, i) => {
 })
 
 /** The wood, inlays and holes. Drawn once per theme and size; pegs live on a separate layer above. */
-export const BoardArt = memo(function BoardArt({ layout, theme, colours }: { layout: BoardLayout; theme: Settings['board']; colours: string[] }) {
+export const BoardArt = memo(function BoardArt({ layout, theme, colours, turned }: {
+  layout: BoardLayout; theme: Settings['board']; colours: string[]
+  /** The drawing is shown turned a quarter clockwise: the letters on it are turned back, so they still read. */
+  turned?: boolean
+}) {
   const id = safeId(useId())
   const t = THEMES[theme]
   const { w, h, holes, start, finish, paths, marks, holeR } = layout
@@ -135,7 +147,10 @@ export const BoardArt = memo(function BoardArt({ layout, theme, colours }: { lay
       {marks.map((m, i) => (
         <g key={i}>
           <line x1={m.x1} y1={m.y1} x2={m.x2} y2={m.y2} stroke={t.brass} strokeWidth="1.3" strokeLinecap="round" />
-          <text x={m.x1} y={m.y1 - 1.8} textAnchor="middle" fontSize="5.5" fontWeight="900" fill={t.brass} className="board-text">{m.label}</text>
+          {turned
+            ? <text x={m.x1} y={m.y1 - 2.2 - m.label.length * 2} textAnchor="middle" dominantBaseline="central" fontSize="5.5" fontWeight="900" fill={t.brass} className="board-text"
+              transform={`rotate(-90 ${m.x1} ${m.y1 - 2.2 - m.label.length * 2})`}>{m.label}</text>
+            : <text x={m.x1} y={m.y1 - 1.8} textAnchor="middle" fontSize="5.5" fontWeight="900" fill={t.brass} className="board-text">{m.label}</text>}
         </g>
       ))}
       <path d={dots(all, r * 1.12, r * 0.28)} fill={t.rim} />
@@ -294,7 +309,7 @@ export function PegLayer({ layout, pegs, colours, target, moves, speed, held, sh
 }
 
 /** Realistic cribbage board with leapfrogging pegs. Tap it to open a large view. */
-export const Board = memo(function Board({ scores: seatScores, prevScores: seatPrev, seats, target, theme: chosen, pairs }: BoardProps) {
+export const Board = memo(function Board({ scores: seatScores, prevScores: seatPrev, seats, target, theme: chosen, pairs, turned }: BoardProps) {
   const { settings, profile } = useAppData()
   // At Christmas the board is the jumper and everybody's pegs are festive, on this phone only.
   const festive = settings.festive && seasonOf(today()) === 'christmas'
@@ -305,7 +320,9 @@ export const Board = memo(function Board({ scores: seatScores, prevScores: seatP
   const scoreKey = seatScores.slice(0, tracks).join(','), prevKey = seatPrev.slice(0, tracks).join(',')
   const scores = useMemo(() => seatScores.slice(0, tracks), [scoreKey, tracks])   // eslint-disable-line react-hooks/exhaustive-deps
   const prevScores = useMemo(() => seatPrev.slice(0, tracks), [prevKey, tracks])   // eslint-disable-line react-hooks/exhaustive-deps
-  const tall = useTall()
+  const roomy = useTall()
+  // Stood on end the board has the whole height of the screen, so it is always the roomier one.
+  const tall = roomy || !!turned
   const layout = boardLayout(target, tracks, tall)
   const colours = useMemo(() => Array.from({ length: tracks }, (_, i) => `var(--peg-${i})`), [tracks])
   // The owner of this phone plays with the pegs they chose; everybody else's stay round.
@@ -356,10 +373,14 @@ export const Board = memo(function Board({ scores: seatScores, prevScores: seatP
   const names = sides.map((n, i) => `${n} ${scores[i] ?? 0}`).join(', ')
   return (
     <>
-      <button type="button" className="board" onClick={() => setZoom(true)} aria-label={`Board. ${names}. Tap to enlarge.`}
-        style={{ aspectRatio: `${layout.w} / ${layout.h}` }}>
-        <BoardArt layout={layout} theme={theme} colours={colours} />
-        <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} moves={moves} speed={speed} shapes={shapes} gilded={festive ? gilded : undefined} />
+      <button type="button" className={`board${turned ? ' is-turned' : ''}`} onClick={() => setZoom(true)} aria-label={`Board. ${names}. Tap to enlarge.`}
+        style={{ aspectRatio: turned ? `${layout.h} / ${layout.w}` : `${layout.w} / ${layout.h}` }}>
+        {/* Stood on end: drawn lying down as always and turned a quarter, like the full-screen board. Its box is as
+            wide as the button is high, so both sizes are given as shares of the button. */}
+        <span className="board-lie" style={turned ? { width: `${(layout.w / layout.h) * 100}%`, height: `${(layout.h / layout.w) * 100}%` } : undefined}>
+          <BoardArt layout={layout} theme={theme} colours={colours} turned={turned} />
+          <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} moves={moves} speed={speed} shapes={shapes} gilded={festive ? gilded : undefined} />
+        </span>
       </button>
       {zoom && <BoardZoom layout={layout} theme={theme} colours={colours} shapes={shapes} gilded={festive ? gilded : undefined} pegs={pegs} target={target} sides={sides} scores={scores} onClose={() => setZoom(false)} />}
     </>
@@ -389,13 +410,17 @@ function BoardZoom({ layout, theme, colours, shapes, gilded, pegs, target, sides
     return () => { window.removeEventListener('resize', onResize); document.removeEventListener('keydown', onKey) }
   }, [onClose])
 
-  // Board turned 90 degrees: its length runs down the screen.
-  const k = Math.min((size.w - 32) / layout.h, (size.h - 150) / layout.w)
+  // On a phone the board is turned 90 degrees, so its length runs down the screen. A screen wider than it is high
+  // (a tablet held sideways) shows it lying down, which is then the larger of the two.
+  const lying = size.w > size.h
+  const k = lying ? Math.min((size.w - 32) / layout.w, (size.h - 150) / layout.h) : Math.min((size.w - 32) / layout.h, (size.h - 150) / layout.w)
   const bw = layout.w * k, bh = layout.h * k
+  // The space the board takes on the screen: across and down.
+  const fw = lying ? bw : bh, fh = lying ? bh : bw
 
   const clamp = (v: { s: number; x: number; y: number }) => {
     const s = Math.min(4, Math.max(1, v.s))
-    const mx = (bh * s - bh) / 2 + 20, my = (bw * s - bw) / 2 + 20
+    const mx = (fw * s - fw) / 2 + 20, my = (fh * s - fh) / 2 + 20
     return { s, x: s === 1 ? 0 : Math.max(-mx, Math.min(mx, v.x)), y: s === 1 ? 0 : Math.max(-my, Math.min(my, v.y)) }
   }
   const down = (e: RPointerEvent) => {
@@ -447,8 +472,8 @@ function BoardZoom({ layout, theme, colours, shapes, gilded, pegs, target, sides
       </div>
       <div className="board-zoom-stage" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <div className="board-zoom-pan" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}>
-          <div className="board-zoom-foot" style={{ width: bh, height: bw }}>
-            <div className="board-zoom-board" style={{ width: bw, height: bh, left: (bh - bw) / 2, top: (bw - bh) / 2, transform: 'rotate(90deg)' }}>
+          <div className="board-zoom-foot" style={{ width: fw, height: fh }}>
+            <div className="board-zoom-board" style={{ width: bw, height: bh, left: (fw - bw) / 2, top: (fh - bh) / 2, transform: lying ? undefined : 'rotate(90deg)' }}>
               <BoardArt layout={layout} theme={theme} colours={colours} />
               <PegLayer layout={layout} pegs={pegs} colours={colours} target={target} shapes={shapes} gilded={gilded} />
             </div>

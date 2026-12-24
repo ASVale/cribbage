@@ -47,8 +47,14 @@ export function Stats() {
   const set = (p: Partial<StatsFilter>) => setFilter(f => ({ ...f, ...p }))
   const filtered = filter.mode !== 'all' || filter.players !== 'all' || filter.days !== 'all'
 
+  const history = (
+    <Section title="Game history">
+      <div className="list">{recent.map(r => <RecordRow key={r.id} r={r} />)}</div>
+    </Section>
+  )
+
   return (
-    <Page>
+    <Page className="is-two">
       <TopBar title="Stats" />
       {data.records.length === 0 ? (
         <Empty icon="stats" title="Nothing to count yet" text="Finish a game and your win rate, hand averages and best scores appear here.">
@@ -71,7 +77,8 @@ export function Stats() {
               {filtered && <button className="btn wide" onClick={() => setFilter({ mode: 'all', players: 'all', days: 'all' })}>Show everything</button>}
             </Empty>
           ) : (
-            <>
+            // On a wide screen these run down one column and on down a second.
+            <div className="flow">
               <div className="panel">
                 <p className="dim small" style={{ fontWeight: 800 }}>Win rate</p>
                 <div className="hero">
@@ -135,12 +142,11 @@ export function Stats() {
                   <Tile label="His heels" value={s.heels} sub={`in ${s.deals} deals`} />
                 </div>
               </Section>
-            </>
-          )}
 
-          <Section title="Game history">
-            <div className="list">{recent.map(r => <RecordRow key={r.id} r={r} />)}</div>
-          </Section>
+              {history}
+            </div>
+          )}
+          {s.games === 0 && history}
         </>
       )}
     </Page>

@@ -388,3 +388,49 @@ button.who-main:focus-visible, .who-edit:focus-visible { outline: 3px solid var(
 }
 .who-pick[aria-pressed='true'] { background: var(--raised); color: var(--text); box-shadow: 0 0 0 2px var(--green-hi); }
 .who-blank { width: 60px; height: 60px; }
+
+/*
+ * A wide screen: a tablet held sideways, or a computer window. The class is set on the root element by ui/wide.ts.
+ * The tabs stand down the left edge, pages are wider, and a page marked `is-two` lays its two halves side by side.
+ */
+/* The two halves of a page. On a phone they are not there: their children are the page's own, in one column. */
+.cols, .col { display: contents; }
+.wide { --rail: calc(92px + env(safe-area-inset-left, 0px)); }
+.wide .app.has-tabs { padding-bottom: 0; padding-left: var(--rail); }
+.wide .tabs {
+  top: 0; right: auto; width: var(--rail); display: flex; flex-direction: column; justify-content: center;
+  border-top: 0; border-right: 1px solid #000; padding: var(--safe-t) 0 var(--safe-b) env(safe-area-inset-left, 0px);
+}
+.wide .tabs ul { width: 100%; max-width: none; grid-template-columns: 1fr; gap: 6px; }
+.wide .tabs a { min-height: 78px; gap: 4px; font-size: 13px; }
+.wide .tabs a svg { width: 30px; height: 30px; }
+.wide .tabs a[aria-current='page']::before { top: 20%; bottom: 20%; left: 0; right: auto; width: 4px; height: auto; border-radius: 0 3px 3px 0; }
+.wide .tabs .tab-dot { top: 14px; left: calc(50% + 10px); }
+.wide .toast { bottom: calc(28px + var(--safe-b)); font-size: 17px; padding: 12px 22px; }
+.wide .has-tabs .toast { left: calc(50% + var(--rail) / 2); }
+
+.wide .page { max-width: 720px; gap: var(--s6); padding: calc(var(--safe-t) + var(--s4)) var(--s8) 40px; }
+.wide .page.is-two { max-width: 1160px; }
+.wide .page.is-two > .cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s8); align-items: start; }
+.wide .page.is-two .col { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
+.wide .app-note { max-width: 656px; }
+.wide .topbar { min-height: 60px; }
+.wide .topbar-title { font-size: 28px; }
+.wide .section-head h2 { font-size: 21px; }
+.wide .hello h1 { font-size: 30px; }
+.wide .hello-stats { font-size: 16px; }
+.wide .mode-card { min-height: 92px; padding: var(--s3) var(--s4); gap: var(--s4); }
+.wide .mode-title { font-size: 21px; }
+.wide .mode-desc { font-size: 15.5px; }
+.wide .row-title { font-size: 17px; }
+.wide .row-sub { font-size: 14.5px; }
+.wide .list-row { min-height: 66px; }
+.wide .teaser { min-height: 112px; }
+/* A run of blocks that fills one column and carries on down a second, keeping its order. Not there on a phone. */
+.flow { display: contents; }
+.wide .page.is-two > .flow { display: block; columns: 2; column-gap: var(--s8); }
+.wide .page.is-two > .flow > * { break-inside: avoid; margin-bottom: var(--s4); }
+/* A long section may carry on in the next column, but none of its parts is cut in two. */
+.wide .page.is-two > .flow > .section { display: block; break-inside: auto; }
+.wide .page.is-two > .flow > .section > * { break-inside: avoid; margin-bottom: var(--s2); }
+.wide .page.is-two > .flow > .section > .section-head { break-after: avoid; }

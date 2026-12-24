@@ -24,6 +24,7 @@ import { continueGame } from './StartGuard'
 import { riskOfSaved } from './startRisk'
 import { toast } from './toast'
 import { Trophy } from './Trophy'
+import { useWide } from '../wide'
 
 function greeting(h = new Date().getHours()) {
   return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
@@ -93,6 +94,7 @@ const CONFETTI = { kind: 'win' } as const
 export function Home() {
   const data = useAppData()
   const cn = useCribName()
+  const wide = useWide()
   const profile = data.profile!
   const stats = useMemo(() => quickStats(data.records, { mode: 'all', players: 'all', days: 'all' }), [data.records])
   const [saved, setSaved] = useState(savedGame)
@@ -149,11 +151,20 @@ export function Home() {
     setConfirmDiscard(false)
   }
 
+  const recentGames = recent.length > 0 && (
+    <Section title="Recent games" action={<a className="link-btn" href="#/stats" style={{ display: 'grid', placeItems: 'center' }}>All stats</a>}>
+      <div className="list">{recent.map(r => <RecordRow key={r.id} r={r} />)}</div>
+    </Section>
+  )
+
   return (
-    <Page>
+    <Page className="is-two">
       {/* Beans belong to the bean hat: an Alex in another hat gets snow at Christmas, or confetti. */}
       <MomentLayer moment={!beans ? null : beanHatOn([profile]) ? BEANS : festive ? SNOW : CONFETTI} onDone={beansDone} />
       {festive && <Snow />}
+      {/* On a wide screen: who you are, today's hand and your last games on the left, the ways to play on the right. */}
+      <div className="cols">
+      <div className="col">
       <header className="hello">
         <a href="#/profile" aria-label="Your profile"><Avatar profile={profile} size={56} ring="var(--green)" mood={EGG[egg - 1]} /></a>
         <div className="grow">
@@ -222,6 +233,10 @@ export function Home() {
         <Icon name="forward" size={20} />
       </a>
 
+      {wide && recentGames}
+      </div>
+
+      <div className="col">
       {festive && (
         <Section title="Christmas">
           <div className="stack" style={{ gap: 'var(--s2)' }}>
@@ -247,11 +262,9 @@ export function Home() {
         </div>
       </Section>
 
-      {recent.length > 0 && (
-        <Section title="Recent games" action={<a className="link-btn" href="#/stats" style={{ display: 'grid', placeItems: 'center' }}>All stats</a>}>
-          <div className="list">{recent.map(r => <RecordRow key={r.id} r={r} />)}</div>
-        </Section>
-      )}
+      {!wide && recentGames}
+      </div>
+      </div>
     </Page>
   )
 }

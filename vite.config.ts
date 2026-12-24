@@ -34,7 +34,7 @@ export default defineConfig({
       manifest: {
         name: 'Cribbage', short_name: 'Cribbage',
         description: 'Play cribbage with friends, phone to phone.',
-        display: 'standalone', orientation: 'portrait',
+        display: 'standalone', orientation: 'any',
         background_color: '#211f1c', theme_color: '#211f1c',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },

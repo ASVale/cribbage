@@ -49,10 +49,10 @@ export function Bubble({ b, place = 'below', profile }: { b: BubbleData | undefi
 }
 
 /** Little face-down fan showing how many cards a player holds. */
-export const MiniBacks = memo(function MiniBacks({ n, seat }: { n: number; seat: number }) {
+export const MiniBacks = memo(function MiniBacks({ n, seat, width = 15 }: { n: number; seat: number; width?: number }) {
   return (
     <span className="mini-backs" data-seat-backs={seat} aria-label={`${n} ${n === 1 ? 'card' : 'cards'}`} role="img">
-      {Array.from({ length: n }, (_, i) => <PlayingCard key={i} card={null} width={15} label="" />)}
+      {Array.from({ length: n }, (_, i) => <PlayingCard key={i} card={null} width={width} label="" />)}
     </span>
   )
 })
@@ -93,11 +93,13 @@ interface SeatChipProps {
   right?: boolean
   /** Off while the deck is being shuffled: the new cards are not out yet, so none are drawn beside the name. */
   dealt?: boolean
+  /** How much larger than on a phone the faces and little cards are drawn: more than 1 on a wide screen. */
+  big?: number
 }
 
 /** Opponent panel: face with the side's ring, name, score, cards held, dealer marker, turn and connection state. */
 export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatChip(
-  { view, seat, me, active, lost, bubble, children, layout = 'wide', score = true, tag, right, dealt = true }, ref,
+  { view, seat, me, active, lost, bubble, children, layout = 'wide', score = true, tag, right, dealt = true, big = 1 }, ref,
 ) {
   const s = view.seats[seat]
   const dealer = view.dealer === seat && view.phase !== 'cutForDeal'
@@ -115,9 +117,9 @@ export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatC
     return (
       <div ref={ref} className={cls} data-seat={seat} role="group" aria-label={label} style={{ ['--c' as string]: ring }}>
         <span className="seat-av" aria-hidden>
-          <Faces seat={s} size={30} ring={ring} />
+          <Faces seat={s} size={big > 1 ? 42 : 30} ring={ring} />
           {dealer && <span className="dealer-mark">D</span>}
-          {held > 0 && <span className="seat-held" data-seat-backs={seat}><PlayingCard card={null} width={13} label="" /><b className="num">{held}</b></span>}
+          {held > 0 && <span className="seat-held" data-seat-backs={seat}><PlayingCard card={null} width={big > 1 ? 17 : 13} label="" /><b className="num">{held}</b></span>}
           {lost && <span className="seat-lost">!</span>}
         </span>
         <span className="seat-name" aria-hidden>{name}</span>
@@ -130,7 +132,7 @@ export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatC
   return (
     <div ref={ref} className={cls} data-seat={seat}>
       <span className="seat-av">
-        <Faces seat={s} size={layout === 'compact' ? 34 : 40} ring={ring} />
+        <Faces seat={s} size={Math.round((layout === 'compact' ? 34 : 40) * (big > 1 ? 1.35 : 1))} ring={ring} />
         {dealer && <span className="dealer-mark" title="Dealer" aria-label="Dealer">D</span>}
       </span>
       <span className="seat-info">
@@ -141,7 +143,7 @@ export const SeatChip = forwardRef<HTMLDivElement, SeatChipProps>(function SeatC
         <span className="seat-sub">
           {score && <b className="seat-score num" aria-label={`${pts} points`}>{pts}</b>}
           {tag && <span className="seat-tag" style={{ ['--c' as string]: ring }}>{tag}</span>}
-          {held > 0 && <MiniBacks n={held} seat={seat} />}
+          {held > 0 && <MiniBacks n={held} seat={seat} width={big > 1 ? 20 : 15} />}
         </span>
         {/* The line keeps its room when it is empty. Otherwise the whole screen below moves down and back up
             every time this player starts and stops thinking, which shows most as a jolt at each new deal. */}

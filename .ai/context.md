@@ -1,6 +1,6 @@
 # Project context
 
-Cribbage web app for phones. Full plan and decisions: `docs/PLAN.md`. Read it before changing anything.
+Cribbage web app for phones, with a layout for a tablet on its side. Full plan and decisions: `docs/PLAN.md`. Read it before changing anything.
 
 | Layer | Technology |
 |---|---|
@@ -60,6 +60,7 @@ Cribbage web app for phones. Full plan and decisions: `docs/PLAN.md`. Read it be
 - Everybody is somebody: a player is one of the family and takes their name, or has a picture of their own and a typed name (`ui/screens/who.ts`, `Character.tsx`). An older profile with an animal, a suit or initials is asked once, outside a game, to choose again (`isSomebody`). The old drawings stay for old games and friends.
 - Family progress and badges (`AppData.family`, `AppData.badges`) are kept apart from the saved games on purpose, so deleting games or reaching the storage limit never takes them away.
 - The count: a crib must never look like the hand before it. `CountPanel` gives it its own tray, colour and announcement, and `GameScreen` asks before a hand or crib with nothing scored is given up (`bare`, `ASK_MS`). The check is in the screen, not the rules, and must not depend on whether points exist.
+- A tablet on its side has its own layout, called wide. `ui/wide.ts` is the one place that decides when (landscape, at least 900 by 560) and puts the class `wide` on `<html>` while it holds. Never write that media query again: put wide rules under `.wide` at the end of the component's own stylesheet, and in code ask `useWide()`, or `isWide()` outside a component. A phone, a phone on its side and a tablet held upright must look exactly as they did: nothing outside `.wide` may change for this. In the game the board stands on end down the left (`turned` on `Board`, `--board-r` on `.gs` for its width) and every size worked out in code takes `big` (`WIDE_SCALE`): `GameScreen`, `SeatChip`, `CountPanel` (which has its own short layout numbers, `WIDE_TIGHT`, `WIDE_TIGHT_REST`, `WIDE_ROW`), `CutPanel`, `ShufflePanel`. On the menus the tabs are a rail on the left, and a page with `is-two` has two columns: `.cols` holding two `.col` (two halves, written in the order a phone stacks them) or `.flow` (blocks run down one column and on into the next). On a phone those wrappers are `display: contents`, so they change nothing there. Check anything new on its side as well: `e2e/landscape.spec.ts` goes through the game and the menus at four sizes, so add new gallery fixtures and routes to its lists.
 - Do not name two files the same apart from capitals (`bestHand.ts` beside `BestHand.tsx`): Windows treats them as one.
 
 ## Interfaces between modules

@@ -16,19 +16,23 @@ interface CutPanelProps {
   onCut: (i: number) => void
   note: string | null
   onDone?: () => void
+  /** How much larger than on a phone the cards may be: more than 1 on a wide screen. */
+  big?: number
 }
 
 /** Cut for first deal: the deck fanned across the felt; lowest card deals. */
-export function CutPanel({ view, me, width, height, cuts, dealer, canCut, onCut, note, onDone }: CutPanelProps) {
+export function CutPanel({ view, me, width, height, cuts, dealer, canCut, onCut, note, onDone, big = 1 }: CutPanelProps) {
   // Up to four cut cards stand in one row; five or six in two rows of three.
   const n = view.config.players
   const perRow = n > 4 ? 3 : n
   const rows = Math.ceil(n / perRow)
-  const tw = Math.max(40, Math.min(64, width / 6.5, (height - 190 - (rows - 1) * 60) / 2.8))
+  // The title, the note and the names are larger on a wide screen, so they take more of the height.
+  const k = big > 1 ? 1.4 : 1
+  const tw = Math.max(40, Math.min(64 * big, width / 6.5, (height - 190 * k - (rows - 1) * 60 * k) / 2.8))
   // With two rows of cut cards the fanned deck is only drawn while it is this phone's turn to cut: it is the thing cut.
   const spread = (dealer === null && canCut) || rows === 1
   // Height left for the cut cards: the title, the note, the deck and a name under each row take the rest.
-  const cw = Math.max(34, Math.min(84, (width - 40) / (perRow + 0.6), (height - 96 - (spread ? tw * 1.4 + 30 : 0) - rows * 34) / rows / 1.4))
+  const cw = Math.max(34, Math.min(84 * big, (width - 40) / (perRow + 0.6), (height - 96 * k - (spread ? tw * 1.4 + 30 : 0) - rows * 34 * k) / rows / 1.4))
   let head: string
   if (dealer !== null) head = dealer === me ? 'You deal first' : `${seatName(view, dealer)} ${view.seats[dealer].mate ? 'deal' : 'deals'} first`
   else if (canCut) head = 'Cut for deal'
@@ -58,7 +62,7 @@ export function CutPanel({ view, me, width, height, cuts, dealer, canCut, onCut,
                   : <span className="cut-slot" style={{ width: cw, height: cw * 1.4 }}>{view.cutPending.includes(seat) ? '?' : ''}</span>}
               </span>
               <span className="cut-name">
-                <Faces seat={s} size={22} ring={sideColour(view, seat)} />
+                <Faces seat={s} size={Math.round(22 * (big > 1 ? 1.35 : 1))} ring={sideColour(view, seat)} />
                 <span className="cut-who">{seat === me ? 'You' : s.mate ? `${s.name} & ${s.mate.name}` : s.name}</span>
               </span>
               {dealer === seat && <span className="cut-badge">Dealer</span>}

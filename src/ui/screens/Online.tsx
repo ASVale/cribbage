@@ -89,14 +89,19 @@ export function Online({ joinCode }: { joinCode?: string }) {
   }, [joinCode]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Page>
+    <Page className="is-two">
       <TopBar title="Play online" back="#/" />
+      {/* On a wide screen: start a room on the left, join one on the right. */}
+      <div className="cols">
+      <div className="col">
       <div className="panel stack" style={{ alignItems: 'center', textAlign: 'center' }}>
         <span className="mode-art" style={{ width: 72, height: 72 }}><ArtOnline /></span>
         <h2>Start a room</h2>
         <p className="dim">You host. Friends join with the code, a link or the QR code.</p>
         <button className="btn primary big wide" onClick={create}>Create a room</button>
       </div>
+      </div>
+      <div className="col">
       <form className="panel stack" onSubmit={submit} noValidate>
         <h2>Join a room</h2>
         <label className="field-label" htmlFor="code" style={{ marginBottom: -4 }}>Room code</label>
@@ -108,6 +113,8 @@ export function Online({ joinCode }: { joinCode?: string }) {
         <p id="code-err" className={error ? 'field-error' : 'dim small'}>{error || 'Ask the host for the 5 letters on their screen.'}</p>
         <button className="btn primary wide" type="submit" disabled={code.trim().length < 5}>Join</button>
       </form>
+      </div>
+      </div>
       <p className="dim small" style={{ textAlign: 'center' }}>Phones connect directly. Nothing is stored on a server.</p>
     </Page>
   )
@@ -248,11 +255,14 @@ function Lobby({ session }: { session: GameSession }) {
   const mix = () => { for (const [x, y] of mixSwaps(taken)) session.swapSeats(x, y); setPicked(null) }
 
   return (
-    <Page>
+    <Page className="is-two">
       <TopBar title={snap.isHost ? 'Your room' : 'Room'} back="#/online" right={
         <button className="icon-btn" onClick={leave} aria-label="Leave the room"><Icon name="close" /></button>} />
       {snap.status === 'reconnecting' && <div className="note bad" role="status"><Icon name="wifi" size={20} />Lost the host. Reconnecting.</div>}
 
+      {/* On a wide screen: the code to share on the left, who is here and Start on the right. */}
+      <div className="cols">
+      <div className="col">
       <div className="panel stack" style={{ alignItems: 'center', textAlign: 'center' }}>
         <p className="dim small">Room code</p>
         <RoomCode code={code} />
@@ -263,7 +273,9 @@ function Lobby({ session }: { session: GameSession }) {
             <button className="btn grow" onClick={() => setInviteOpen(true)}><Icon name="user_plus" size={20} />Invite</button>}
         </div>
       </div>
+      </div>
 
+      <div className="col">
       <section className="stack" style={{ gap: 'var(--s2)' }} aria-label="Players">
         <h2 className="field-label" style={{ marginBottom: 0 }}>Players</h2>
         {snap.isHost && <PairsField always players={here} pairs={!!lobby.config.pairs} onChange={choosePairs} />}
@@ -328,6 +340,8 @@ function Lobby({ session }: { session: GameSession }) {
           <p className="dim small" style={{ textAlign: 'center', marginTop: -8 }}>The host starts the game.</p>
         </>
       )}
+      </div>
+      </div>
 
       <Sheet open={botSeat !== null} onClose={() => setBotSeat(null)} title="Add the computer">
         <div className="list">

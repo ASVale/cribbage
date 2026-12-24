@@ -19,6 +19,8 @@ interface CountPanelProps {
   message: string | null
   /** Done was pressed with nothing scored: say so before it is thrown away. */
   unscored?: boolean
+  /** How much larger than on a phone the cards may be: more than 1 on a wide screen. */
+  big?: number
 }
 
 /** How long a combination somebody else scored stays held up, if they do not score another first. */
@@ -56,6 +58,10 @@ const TIGHT = 440
 const TIGHT_REST = 263
 /** The height of one row of the list with its gap. */
 const ROW = 48
+/** The same three on a wide screen, where the text of the panel is larger (`.wide .count-panel` in game.css). */
+const WIDE_TIGHT = 560
+const WIDE_TIGHT_REST = 304
+const WIDE_ROW = 54
 
 /**
  * The list of what has been scored, when it is longer than the room for it: it scrolls, a newly scored row is brought
@@ -98,7 +104,7 @@ function useScrollingList(key: string, rows: number) {
  * A crib must never be taken for the hand before it, so it sits in a tray of its own colour, is announced as it
  * arrives, and the strip along the top shows where in the count the table is.
  */
-export function CountPanel({ view, me, width, height, selected, onPick, message, unscored = false }: CountPanelProps) {
+export function CountPanel({ view, me, width, height, selected, onPick, message, unscored = false, big = 1 }: CountPanelProps) {
   const t = useCribName()
   const c = view.claim!
   const owner = c.seat
@@ -106,9 +112,13 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
   const starter = view.starter
   const mine = owner === me
   const picking = (view.phase === 'count' && mine) || (view.phase === 'muggins' && c.pending.includes(me))
-  const tight = height > 0 && height < TIGHT
-  const roomy = Math.round(Math.max(48, Math.min(height > 480 ? 112 : 96, (width - 52) / 5.3, (height * 0.4) / 1.4)))
-  const cw = tight ? Math.min(roomy, Math.max(46, Math.floor((height - TIGHT_REST) / 1.4))) : roomy
+  const tight = height > 0 && height < (big > 1 ? WIDE_TIGHT : TIGHT)
+  const rest = big > 1 ? WIDE_TIGHT_REST : TIGHT_REST
+  const row = big > 1 ? WIDE_ROW : ROW
+  // On a wide screen the panel keeps to the middle of the felt (`.wide .count-panel`), with wider margins.
+  const roomW = big > 1 ? Math.min(width, 860) - 28 : width
+  const roomy = Math.round(Math.max(48, Math.min((height > 480 ? 112 : 96) * big, (roomW - 52) / 5.3, (height * 0.4) / 1.4)))
+  const cw = tight ? Math.min(roomy, Math.max(46, Math.floor((height - rest) / 1.4))) : roomy
   const steps = countSteps(view)
   const at = countAt(view)
   const crib = c.item === 'crib'
@@ -134,7 +144,7 @@ export function CountPanel({ view, me, width, height, selected, onPick, message,
   // The list keeps room for two of its rows (or for what it holds, if that is fewer). When even that cannot be had,
   // because the hint above it has wrapped on a short screen, it gives way as far as one row before the panel scrolls.
   const listRows = Math.min(2, rows.length + taken + missed.length)
-  const listRoom = { flexBasis: listRows * ROW, minHeight: Math.min(1, listRows) * ROW }
+  const listRoom = { flexBasis: listRows * row, minHeight: Math.min(1, listRows) * row }
 
   // Nineteen is the one small score no hand can make, so players say it for a hand worth nothing.
   const nineteen = view.phase === 'reveal' && !c.available?.length
